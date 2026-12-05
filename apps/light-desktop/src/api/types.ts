@@ -226,6 +226,18 @@ export interface HelpTopic {
 	markdown: string;
 	live: boolean;
 }
+export interface HelpSearchResult {
+	id: string;
+	title: string;
+	heading: string | null;
+	line: number;
+	column: number;
+	snippet: string;
+}
+export interface HelpSearchResponse {
+	results: HelpSearchResult[];
+	truncated: boolean;
+}
 export interface FileRoot {
 	network?: boolean;
 	id: string;

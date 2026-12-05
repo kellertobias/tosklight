@@ -166,6 +166,7 @@ describe("Desk Setup autosave", () => {
 	it("serializes an Attribute edit through its revisioned owner", async () => {
 		const first = renderHook(useSetupWindowController);
 		act(() => first.result.current.setSection("preferences-attributes"));
+		expect(first.result.current.attributeTab).toBe("attributes");
 		await waitFor(() =>
 			expect(first.result.current.attributeConfiguration).not.toBeNull(),
 		);

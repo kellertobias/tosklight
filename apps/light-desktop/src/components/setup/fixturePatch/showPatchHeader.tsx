@@ -6,25 +6,23 @@ import {
 	type ShowPatchSettingsTab,
 } from "./ShowPatchSettings";
 
-export type ShowPatchView = "fixtures" | "points" | "media" | "tracking";
+export type ShowPatchView = "fixtures" | "media" | "tracking";
 
 /** Every Show Patch view, in the order the view switch shows them. */
 export const SHOW_PATCH_VIEWS: readonly ShowPatchView[] = [
 	"fixtures",
-	"points",
 	"media",
 	"tracking",
 ];
 
 const VIEW_LABELS: Record<ShowPatchView, string> = {
 	fixtures: "Fixtures",
-	points: "Points",
 	media: "Media Servers",
 	tracking: "Tracking",
 };
 
 /**
- * The Fixtures / Points / Media Servers / Tracking switch, built the same way on every Show Patch view so
+ * The Fixtures / Media Servers / Tracking switch, built the same way on every Show Patch view so
  * it keeps its place and width when the operator moves between them.
  */
 export function showPatchViewGroup(
@@ -49,13 +47,15 @@ export function settingsTabFor(view: ShowPatchView): ShowPatchSettingsTab {
 	return view === "media" ? "media" : "columns";
 }
 
-/** Header for the Points, Media Servers and Tracking views; Fixtures adds its own actions to the same shape. */
+/** Fixtures uses the same header layout with its own actions. */
 export function ShowPatchViewHeader({
 	view,
 	compact,
 	onView,
 	groups = [],
 	onImportCsv,
+	onOpenPaperwork,
+	onOpenStageWindow,
 }: {
 	view: Exclude<ShowPatchView, "fixtures">;
 	compact: boolean;
@@ -64,6 +64,8 @@ export function ShowPatchViewHeader({
 	groups?: TitleActionGroup[];
 	/** Import CSV from Settings; it switches to Fixtures and opens the import there. */
 	onImportCsv?: () => void;
+	onOpenPaperwork: () => void;
+	onOpenStageWindow?: () => void;
 }) {
 	const [anchor, setAnchor] = useState<DOMRect | null>(null);
 	return (
@@ -84,6 +86,8 @@ export function ShowPatchViewHeader({
 					initialTab={settingsTabFor(view)}
 					onClose={() => setAnchor(null)}
 					onImportCsv={onImportCsv}
+					onOpenPaperwork={onOpenPaperwork}
+					onOpenStageWindow={onOpenStageWindow}
 				/>
 			) : null}
 		</>

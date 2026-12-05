@@ -401,6 +401,8 @@ export type ModalFrameProps = Omit<ModalLayerProps, "children"> & {
 	closeDisabled?: boolean;
 	closeLabel?: string;
 	search?: TitleSearch;
+	/** Give the dialog a scrolling body below its title and actions. */
+	bodyClassName?: string;
 	children: ReactNode;
 };
 
@@ -412,15 +414,21 @@ export function ModalFrame({
 	toolbar,
 	closeDisabled,
 	closeLabel,
+	bodyClassName,
 	children,
 	policy,
 	onClose,
 	...props
 }: ModalFrameProps) {
-	const { search, ...layerProps } = props;
+	const { search, dialogClassName = "", ...layerProps } = props;
 	const resolvedPolicy = requiredPolicy(policy ?? {});
 	return (
-		<ModalLayer {...layerProps} policy={resolvedPolicy} onClose={onClose}>
+		<ModalLayer
+			{...layerProps}
+			dialogClassName={bodyClassName === undefined ? dialogClassName : `ui-modal-frame ${dialogClassName}`.trim()}
+			policy={resolvedPolicy}
+			onClose={onClose}
+		>
 			<ModalTitleBar
 				title={title}
 				details={details}
@@ -432,7 +440,9 @@ export function ModalFrame({
 				closeDisabled={closeDisabled}
 				closeLabel={closeLabel}
 			/>
-			{children}
+			{bodyClassName === undefined ? children : (
+				<div className={`ui-modal-frame-body ${bodyClassName}`.trim()}>{children}</div>
+			)}
 		</ModalLayer>
 	);
 }

@@ -24,6 +24,9 @@
 }
 
 .ui-modal-titlebar {
+	position: sticky;
+	top: 0;
+	z-index: 3;
 	min-height: 54px;
 	display: flex;
 	align-items: stretch;
@@ -929,6 +932,26 @@ section.number-field-modal .modal-number-input.numeric-pad .enter {
 
 .ui-modal-stack-layer.ui-modal-wide > [role="dialog"] {
 	width: min(1100px, 100%);
+}
+
+.ui-modal-stack-layer > .ui-modal-frame[role="dialog"] {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100dvh - 36px);
+	padding: 0;
+	overflow: hidden;
+}
+
+.ui-modal-frame > .ui-modal-titlebar {
+	flex: none;
+	margin: 0;
+}
+
+.ui-modal-frame-body {
+	min-height: 0;
+	padding: 16px;
+	overflow: auto;
+	overscroll-behavior: contain;
 }
 
 .ui-modal-stack-layer.role-dialog {

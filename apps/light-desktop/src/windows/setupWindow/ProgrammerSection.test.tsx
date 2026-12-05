@@ -384,9 +384,13 @@ describe("Desk Setup direct timing and Preload defaults", () => {
 			/>,
 		);
 
-		expect(
-			screen.getByLabelText("Direct entry uses Programmer Fade"),
-		).not.toBeChecked();
+		const directTiming = screen.getByRole("switch", { name: "Direct entry uses Programmer Fade" });
+		expect(directTiming).not.toBeChecked();
+		expect(directTiming).toHaveAccessibleDescription(/AT 50.*current Programmer Fade time.*TIME value/i);
+		const timingField = directTiming.closest(".ui-form-field");
+		const help = screen.getByText(/^Choose whether direct value entries/);
+		expect(help.closest(".ui-form-field")).toBe(timingField);
+		expect(directTiming.closest(".ui-form-control")?.nextElementSibling).toContainElement(help);
 		expect(screen.getByText("Immediate")).toBeInTheDocument();
 		expect(screen.getByLabelText("Preload programmer changes")).toBeChecked();
 		expect(

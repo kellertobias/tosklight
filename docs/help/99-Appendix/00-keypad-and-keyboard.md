@@ -25,8 +25,8 @@ Keyboard positions describe the position of the key on a German keyboard. The so
 | `[PBK]`  | Playback   | -                 | Select or target a unified Playback. Repeated presses keep `PBK`. |
 | `[REC]`  | Record     | `[KBD:END]`       | Store cues, presets, and groups. Press twice to choose how to record. Hold for record options. |
 | `[PRELD]`| Preload    | `[KBD:^]`         | Run Preload or Preload GO. Hold to inspect and edit the pending Preload. |
-| `[CLR]`  | Clear      | `[KBD:DELETE]`    | First Click: Clear Selection, Second Click: Clear Programmer |
-| `[DEL]`  | Delete     | -                 | Delete a cue, preset, or other supported element.  |
+| `[CLR]`  | Clear      | `[KBD:DELETE]` outside Show Patch | First Click: Clear Selection, Second Click: Clear Programmer |
+| `[DEL]`  | Delete     | `[KBD:DELETE]` in Show Patch | Delete a cue, preset, or other supported element. Show Patch asks for confirmation after you choose a target. |
 | `[MOV]`  | Move       | -                 | Move a cue or preset. |
 | `[CPY]`  | Copy       | -                 | Copy a cue or preset. Not available on touch only, reach with `[^MOV]` |
 | `[SET]`  | Set        | `[KBD:HOME]`      | Edit a value or open the selected object's configuration. |

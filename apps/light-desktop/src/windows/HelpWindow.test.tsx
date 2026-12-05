@@ -6,11 +6,9 @@ import {
 	screen,
 	within,
 } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HelpCatalogEntry } from "../api/types";
 import {
-	filterHelpEntries,
 	HelpMarkdown,
 	HelpNavigation,
 	HelpWindow,
@@ -20,6 +18,8 @@ import {
 const helpClient = vi.hoisted(() => ({
 	helpCatalog: vi.fn(),
 	helpTopic: vi.fn(),
+	helpSearch: vi.fn(),
+	helpAssetUrl: vi.fn((path: string) => `http://127.0.0.1:5004${path}`),
 }));
 vi.mock("../api/client/api", () => ({
 	createLightApi: () => ({ help: helpClient }),
@@ -209,46 +209,40 @@ describe("help navigation", () => {
 		expect(child.closest(".help-nav-row")).toHaveStyle({ paddingLeft: "28px" });
 	});
 
-	it("filters nested topics while retaining their real folder hierarchy", () => {
-		expect(filterHelpEntries(entries, "fixtures")).toEqual([
-			{
-				...entries[1],
-				children: [entries[1].children[0]],
-			},
-		]);
-		expect(filterHelpEntries(entries, "show setup")).toEqual([entries[1]]);
-		expect(filterHelpEntries(entries, "missing")).toEqual([]);
-	});
+	it("lists content matches and opens the exact passage in its article", async () => {
+		vi.useFakeTimers();
+		const id = entries[1].children[0].id!;
+		const result = {
+			id, title: "Fixtures & Patch", heading: "Tracker source", line: 7, column: 1,
+			snippet: "Enter the server port here.",
+		};
+		helpClient.helpCatalog.mockResolvedValue({ topics: entries, errors: [], live: false });
+		helpClient.helpTopic.mockImplementation(async (topicId) => topicId === id
+			? { id, title: result.title, markdown: "# Fixtures & Patch\n\nKeep this intro.\n\n## Tracker source\n\nEnter the **server port** here.\n\nChoose Test connection.", live: false }
+			: { id: topicId, title: "Quickstart", markdown: "# Quickstart", live: false });
+		helpClient.helpSearch.mockImplementation(async (query) => ({
+			results: query === "server port" ? [result] : [], truncated: false,
+		}));
+		render(<HelpWindow />);
+		await act(async () => undefined);
+		const input = screen.getByRole("textbox", { name: "Search Help" });
+		fireEvent.change(input, { target: { value: "server port" } });
+		await act(() => vi.advanceTimersByTimeAsync(180));
+		const results = screen.getByRole("navigation", { name: "Help search results" });
+		expect(within(results).getByRole("list")).toBeInTheDocument();
+		fireEvent.click(within(results).getByRole("button", { name: /Fixtures & Patch, Tracker source, Enter the server port here/ }));
+		await act(async () => undefined);
+		const matches = document.querySelectorAll("[data-help-match]");
+		expect(matches).toHaveLength(1);
+		expect(matches[0]).toHaveTextContent("Enter the server port here.");
+		expect(matches[0]).toHaveAttribute("data-help-line", "7");
 
-	it("uses typed window search and preserves a clear empty-result state", () => {
-		function SearchableHelp() {
-			const [query, setQuery] = useState("");
-			return (
-				<HelpWindowView
-					catalog={{ topics: entries, errors: [], live: true }}
-					onQueryChange={setQuery}
-					onSelect={vi.fn()}
-					query={query}
-					selected={null}
-					topic={null}
-				/>
-			);
-		}
-		render(<SearchableHelp />);
-		expect(screen.getByText("Live documentation")).toBeInTheDocument();
-		fireEvent.change(screen.getByRole("textbox", { name: "Search Help" }), {
-			target: { value: "Fixtures" },
-		});
-		expect(
-			screen.queryByRole("button", { name: "Quickstart" }),
-		).not.toBeInTheDocument();
-		expect(
-			screen.getByRole("button", { name: "Show Setup" }),
-		).toBeInTheDocument();
-		fireEvent.change(screen.getByRole("textbox", { name: "Search Help" }), {
-			target: { value: "No such topic" },
-		});
-		expect(screen.getByText("No matching help topics.")).toBeInTheDocument();
+		fireEvent.change(input, { target: { value: "No such passage" } });
+		await act(() => vi.advanceTimersByTimeAsync(180));
+		expect(screen.getByText("No matching help passages.")).toBeInTheDocument();
+		fireEvent.change(input, { target: { value: "" } });
+		expect(screen.getByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "Fixtures & Patch" })).toBeInTheDocument();
 	});
 
 	it("centers illustrated loading and empty states in the topic pane", () => {
@@ -326,7 +320,7 @@ describe("live Help adapter", () => {
 		helpClient.helpTopic.mockResolvedValue({
 			id: "00-quickstart.md",
 			title: "Quickstart",
-			markdown: "# Quickstart",
+			markdown: "# Quickstart\n\n![Desk overview](assets/screenshots/default-desk-overview.png)",
 			live: true,
 		});
 
@@ -335,6 +329,10 @@ describe("live Help adapter", () => {
 		await act(async () => undefined);
 		expect(helpClient.helpCatalog).toHaveBeenCalledOnce();
 		expect(helpClient.helpTopic).toHaveBeenCalledWith("00-quickstart.md");
+		expect(screen.getByRole("img", { name: "Desk overview" })).toHaveAttribute(
+			"src",
+			"http://127.0.0.1:5004/api/v2/help/assets/assets/screenshots/default-desk-overview.png",
+		);
 		expect(
 			screen.getByRole("heading", { name: "Quickstart" }),
 		).toBeInTheDocument();

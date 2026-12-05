@@ -17,6 +17,7 @@ import {
 	revealPatchRow,
 } from "@tosklight/patch";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import { Button, type TitleActionGroup } from "@tosklight/ui";
 import {
 	type ComponentProps,
@@ -127,6 +128,7 @@ function ArchitectPatchSheet(
 				props.scope === "patch" ? "dmx" : (props.scope ?? "all")
 			}`}
 			onImportVenueModel={props.scope === "patch" ? importVenueModel : undefined}
+			printPaperwork={() => invoke<void>("print_patch_paperwork")}
 		/>
 	);
 }

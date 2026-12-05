@@ -258,7 +258,7 @@ export interface AppState {
 	presetSetArmed: boolean;
 	cuelistBuiltInView: "pool" | "cues";
 	cuelistBuiltInNumber: number | null;
-	patchBuiltInView: "fixtures" | "points" | "media" | "tracking";
+	patchBuiltInView: "fixtures" | "media" | "tracking";
 	/** A one-shot request for the built-in Show Patch; each one carries a new id. */
 	patchBuiltInRequest: { id: number; kind: "create_point" } | null;
 	cueListSetArmed: boolean;

@@ -368,6 +368,6 @@ export async function openTrackingTab(page: Page, desk: { open(url: string): Pro
 	const header = showPatchHeader(page);
 	await header.getByRole("tab", { name: "Tracking", exact: true }).click();
 	const tab = page.locator(".psn-setup");
-	await expect(tab.getByRole("switch", { name: /Receive PosiStageNet/ })).toBeVisible();
+	await expect(tab.getByRole("heading", { name: "Trackers" })).toBeVisible();
 	return tab;
 }

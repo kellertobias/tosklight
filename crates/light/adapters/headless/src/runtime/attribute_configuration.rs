@@ -3,8 +3,7 @@ use crate::tolerant_json::TolerantJson;
 use light_wire::v2::attribute_configuration as wire;
 use std::collections::VecDeque;
 
-pub(super) const ATTRIBUTE_CONFIGURATION_KIND: &str = "attribute_configuration";
-pub(super) const ATTRIBUTE_CONFIGURATION_ID: &str = "default";
+pub(super) use light_show::{ATTRIBUTE_CONFIGURATION_ID, ATTRIBUTE_CONFIGURATION_KIND};
 const REPLAY_LIMIT: usize = 1_024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

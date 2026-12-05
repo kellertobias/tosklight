@@ -18,7 +18,7 @@ import { reopenFromSavedFile } from "./bench/tracking/psnTracking";
 
 /**
  * docs/testing/34-position-operator-controls.md POSITION-CONTROLS-012 and 013 (TL-651): Points
- * are created and managed from the Position Point encoder, through Show Patch › Points, and the
+ * are created and managed from the Position Point encoder, through Show Patch › Tracking, and the
  * Point encoder steps through patched and unpatched Points alike.
  *
  * GATE: production reports programming contract 1, so the semantic Position pages are published
@@ -156,7 +156,7 @@ test.describe("Position Points (TL-651)", () => {
 		let encoder = await pointEncoder(page);
 		await expect.poll(() => encoderText(encoder)).toBe("No Points");
 
-		// 2. Its picker explains why and offers Create Point, which opens Show Patch › Points
+		// 2. Its picker explains why and offers Create Point, which opens Show Patch › Tracking
 		// with one new aim Point, unpatched, at the stage origin.
 		await encoder.getByRole("button", { name: /^Set Enc \d+ · Point value$/ }).click();
 		const picker = page.getByRole("dialog").filter({ hasText: "Target reference" });
@@ -164,7 +164,7 @@ test.describe("Position Points (TL-651)", () => {
 		await expect(picker.getByRole("button", { name: "Origin" })).toBeVisible();
 		await picker.getByRole("button", { name: "Create Point", exact: true }).click();
 		const header = page.locator("header.ui-window-header").filter({ hasText: "Show Patch" }).first();
-		await expect(header.getByRole("tab", { name: "Points", exact: true })).toHaveAttribute("aria-selected", "true");
+		await expect(header.getByRole("tab", { name: "Tracking", exact: true })).toHaveAttribute("aria-selected", "true");
 		const table = page.getByRole("table", { name: "Points" });
 		const row = table.getByRole("row", { name: "3 · Point 1" });
 		await expect(row).toBeVisible();
@@ -277,7 +277,7 @@ test.describe("Position Points (TL-651)", () => {
 		await page.getByRole("button", { name: /Open show menu/ }).click();
 		await page.getByRole("button", { name: "Show Patch", exact: true }).click();
 		const header = page.locator("header.ui-window-header").filter({ hasText: "Show Patch" }).first();
-		await header.getByRole("tab", { name: "Points", exact: true }).click();
+		await header.getByRole("tab", { name: "Tracking", exact: true }).click();
 		await header.getByRole("button", { name: "+ Create Point" }).click();
 		const table = page.getByRole("table", { name: "Points" });
 		await expect(table.getByRole("row", { name: "902 · Point 2" })).toContainText("Unpatched");
@@ -294,10 +294,10 @@ test.describe("Position Points (TL-651)", () => {
 		}
 		await expect.poll(() => encoderText(encoder)).toBe("902 · Point 2");
 
-		// Delete it in Show Patch › Points (two touches), keeping the Programmer's Target.
+		// Delete it in Show Patch › Tracking (two touches), keeping the Programmer's Target.
 		await page.getByRole("button", { name: /Open show menu/ }).click();
 		await page.getByRole("button", { name: "Show Patch", exact: true }).click();
-		await header.getByRole("tab", { name: "Points", exact: true }).click();
+		await header.getByRole("tab", { name: "Tracking", exact: true }).click();
 		await page.getByRole("button", { name: "Delete Point 902" }).click();
 		await page.getByRole("button", { name: "Confirm delete" }).click();
 		await expect(table.getByRole("row", { name: /^902 · / })).toHaveCount(0);

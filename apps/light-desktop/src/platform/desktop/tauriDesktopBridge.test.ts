@@ -88,6 +88,11 @@ describe("Tauri desktop bridge", () => {
 		expect(mocks.invoke).toHaveBeenCalledWith("open_visualizer", undefined);
 	});
 
+	it("opens the native print dialog through the desktop command", async () => {
+		await tauriDesktopBridge.printPatchPaperwork?.();
+		expect(mocks.invoke).toHaveBeenCalledWith("print_patch_paperwork", undefined);
+	});
+
 	it("chooses one native media-library folder and treats cancel as neutral", async () => {
 		mocks.openDialog.mockResolvedValueOnce("/Volumes/Show/Audio");
 		await expect(tauriDesktopBridge.selectFolder()).resolves.toBe(

@@ -5,12 +5,14 @@ import type { PsnBinding } from "../../../api/client/psn";
 import type { PatchedFixture } from "../../../api/types";
 import { fixtureDisplayId } from "../fixturePatch/fixtureIds";
 import { formatFixturePatch } from "../fixturePatch/patchModel";
+import { ShowPatchDeleteDialog } from "../fixturePatch/ShowPatchDeleteDialog";
+import { type ShowPatchDeleteTarget, showPatchDeleteTargetProps } from "../fixturePatch/showPatchDelete";
 import type { PointAxis } from "./pointManagement";
 import type { PointManagement } from "./usePointManagement";
 
 const AXES: readonly PointAxis[] = ["x", "y", "z"];
 
-/** The Points view's **+ Create Point** title action, beside the Show Patch view switch. */
+/** **+ Create Point**, next to the Show Patch view switch on Tracking. */
 export function pointsCreateGroup(points: PointManagement): TitleActionGroup {
 	return {
 		id: "points-actions",
@@ -26,20 +28,23 @@ export function pointsCreateGroup(points: PointManagement): TitleActionGroup {
 }
 
 /**
- * Show Patch › Points (TL-651): every 3D Point the Position encoders can aim at, whether it has a
- * DMX address or not and whether a tracker moves it. A Point is created without an address, named
- * and placed here; patching it stays in Fixtures, binding it to a tracker in Tracking.
+ * Lists every 3D Point and edits its name and resting position. Fixtures holds the DMX patch.
  */
-export function PointsSetup({ points }: { points: PointManagement }) {
+export function PointsSetup({
+	points,
+	bindings,
+	deleteTarget,
+}: {
+	points: PointManagement;
+	bindings?: readonly PsnBinding[];
+	deleteTarget: ShowPatchDeleteTarget;
+}) {
+	const bindingByPoint = new Map(
+		bindings?.map((binding) => [binding.pointFixtureId, binding]),
+	);
 	return (
 		<section className="points-setup" aria-label="Points">
-			<h2>Points</h2>
-			<p className="points-setup-hint">
-				A Point is a place on stage the Position encoders aim at. It needs no DMX
-				address. Its location is where it rests; Point X/Y/Z, a tracker or a cue
-				can move it from there. Patch a Point in Fixtures to send its pose over
-				DMX, and bind it to a tracker in Tracking.
-			</p>
+			<h3>Points</h3>
 			{points.message ? (
 				<p
 					className={points.error ? "points-setup-error" : "points-setup-status"}
@@ -73,9 +78,10 @@ export function PointsSetup({ points }: { points: PointManagement }) {
 							<PointRow
 								key={point.fixture_id}
 								point={point}
-								binding={points.bindings.get(point.fixture_id)}
+								binding={bindingByPoint.get(point.fixture_id)}
 								created={points.createdId === point.fixture_id}
 								points={points}
+								deleteTarget={deleteTarget}
 							/>
 						))}
 					</tbody>
@@ -90,20 +96,29 @@ function PointRow({
 	binding,
 	created,
 	points,
+	deleteTarget,
 }: {
 	point: PatchedFixture;
 	binding: PsnBinding | undefined;
 	created: boolean;
 	points: PointManagement;
+	deleteTarget: ShowPatchDeleteTarget;
 }) {
 	const id = fixtureDisplayId(point);
 	const label = `Point ${id}`;
-	const [deleteArmed, setDeleteArmed] = useState(false);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const deleteProps = showPatchDeleteTargetProps(deleteTarget.armed && !points.busy, () => {
+		if (confirmDelete || !deleteTarget.consume()) return false;
+		setConfirmDelete(true);
+		return true;
+	});
 	return (
 		<tr
 			className={created ? "is-created" : undefined}
 			aria-label={`${id} · ${point.name}`}
 			aria-current={created ? "true" : undefined}
+			tabIndex={-1}
+			{...deleteProps}
 		>
 			<td>{id}</td>
 			<td>
@@ -132,28 +147,19 @@ function PointRow({
 			</td>
 			<td>
 				<div className="media-server-row-actions">
-					{deleteArmed ? (
-						<>
-							<Button
-								variant="danger"
-								disabled={points.busy}
-								onClick={() => {
-									setDeleteArmed(false);
-									void points.remove(point);
-								}}
-							>
-								Confirm delete
-							</Button>
-							<Button onClick={() => setDeleteArmed(false)}>Keep</Button>
-						</>
-					) : (
-						<Button
-							aria-label={`Delete ${label}`}
-							disabled={points.busy}
-							onClick={() => setDeleteArmed(true)}
-						>
-							Delete
-						</Button>
+					<Button
+						aria-label={`Delete ${label}`}
+						disabled={points.busy}
+						onClick={() => setConfirmDelete(true)}
+					>
+						Delete
+					</Button>
+					{confirmDelete && (
+						<ShowPatchDeleteDialog
+							title={`Delete ${label}${point.name ? ` · ${point.name}` : ""}?`}
+							onConfirm={() => points.remove(point)}
+							onClose={() => setConfirmDelete(false)}
+						/>
 					)}
 				</div>
 			</td>

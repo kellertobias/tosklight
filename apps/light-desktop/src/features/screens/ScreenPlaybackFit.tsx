@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { requiredMainPlaybackHeight } from "./requiredMainPlaybackHeight";
+import { requiredMainPlaybackBankHeight } from "./requiredMainPlaybackHeight";
 
-/** A screen fits its authored rows; only personal panes offer scrolling. */
+/** Preserve authored touch targets and keep Main's oversized banks inside its control area. */
 export function ScreenPlaybackFit({
 	children,
 	className = "",
@@ -14,9 +14,7 @@ export function ScreenPlaybackFit({
 	useEffect(() => {
 		const host = element.current;
 		if (!host) return;
-		const shell = host.closest<HTMLElement>(".app-shell");
 		let frame = 0;
-		let ownsMainHeight = false;
 		let observedBank: HTMLElement | null = null;
 		const measure = () => {
 			cancelAnimationFrame(frame);
@@ -29,26 +27,19 @@ export function ScreenPlaybackFit({
 				}
 				if (!bank || !bank.classList.contains("touch-layout")) {
 					if (bank) bank.inert = false;
-					if (ownsMainHeight)
-						shell?.style.removeProperty("--screen-playback-required-height");
+					host.style.removeProperty("--main-playback-bank-min-height");
 					setInsufficient(false);
 					return;
 				}
 				const initialBounds = bank.getBoundingClientRect();
 				if (!initialBounds.width || !initialBounds.height) return;
-				if (shell && bank.dataset.playbackSurface === "main") {
-					ownsMainHeight = true;
-					const base = getComputedStyle(
-						document.documentElement,
-					).getPropertyValue("--control-height");
-					shell.style.setProperty("--screen-playback-base-height", base);
-					shell.style.setProperty(
-						"--screen-playback-required-height",
-						`${requiredMainPlaybackHeight(bank)}px`,
-					);
-				}
-				// Allocating Main's required height can reflow the bank in this frame.
-				// Validate controls and position feedback against that resulting geometry.
+				const mainBank = bank.dataset.playbackSurface === "main" && Boolean(host.closest(".app-shell"));
+				if (mainBank) host.style.setProperty(
+					"--main-playback-bank-min-height",
+					`${requiredMainPlaybackBankHeight(bank)}px`,
+				);
+				else host.style.removeProperty("--main-playback-bank-min-height");
+				// Check geometry after Main allocates space inside its scroller.
 				const bounds = bank.getBoundingClientRect();
 				if (!bounds.width || !bounds.height) return;
 				const targets = bank.querySelectorAll<HTMLElement>(
@@ -76,10 +67,10 @@ export function ScreenPlaybackFit({
 				bank.inert = invalid;
 				const origin = host.getBoundingClientRect();
 				for (const [name, value] of Object.entries({
-					top: bounds.top - origin.top,
+					top: mainBank ? 0 : bounds.top - origin.top,
 					left: bounds.left - origin.left,
 					width: bounds.width,
-					height: bounds.height,
+					height: mainBank ? Math.min(bounds.height, origin.height) : bounds.height,
 				})) {
 					host.style.setProperty(`--screen-fit-${name}`, `${value}px`);
 				}
@@ -107,15 +98,14 @@ export function ScreenPlaybackFit({
 			cancelAnimationFrame(frame);
 			const bank = host.querySelector<HTMLElement>(".playback-fader-bank");
 			if (bank) bank.inert = false;
-			if (ownsMainHeight)
-				shell?.style.removeProperty("--screen-playback-required-height");
-			if (ownsMainHeight)
-				shell?.style.removeProperty("--screen-playback-base-height");
+			host.style.removeProperty("--main-playback-bank-min-height");
 		};
 	}, []);
 	return (
 		<div ref={element} className={`screen-playback-fit ${className}`.trim()}>
-			<div className="screen-playback-fit-content">{children}</div>
+			<div className="screen-playback-fit-viewport">
+				<div className="screen-playback-fit-content">{children}</div>
+			</div>
 			{insufficient && (
 				<div className="screen-playback-fit-status" role="status">
 					This Playback layout needs more space for 44px touch controls.

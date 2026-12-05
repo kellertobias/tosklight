@@ -180,7 +180,7 @@ export function ShapersDialog({
 	};
 
 	if (!controls.length && !rotationAttribute && !irisAttribute)
-		return <p>No shaper attributes exist on the selected fixtures.</p>;
+		return <p className="shapers-empty-state">No shaper attributes exist on the selected fixtures.</p>;
 
 	return (
 		<div className="shapers-special-dialog">

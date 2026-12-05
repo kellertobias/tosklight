@@ -3,10 +3,28 @@
 
 use super::*;
 
-/// Copy the desk's defaults for new shows into a show this desk has just created. Only a new
-/// show takes them: uploaded, imported, and existing shows keep exactly what they store, and a
-/// later change to the desk default reinterprets nothing.
-pub(super) fn apply_new_show_defaults(
+pub(super) fn initialise_new_show(
+    state: &AppState,
+    path: &std::path::Path,
+    name: &str,
+) -> Result<(), ApiError> {
+    let model = state
+        .installation
+        .configuration()
+        .color_programming_model_default;
+    if model == light_core::ColorProgrammingModel::Direct {
+        initialise_show(path, name).map_err(ApiError::store)?;
+        return Ok(());
+    }
+
+    let mut attributes = light_core::AttributeConfiguration::recommended();
+    attributes.color_model = model;
+    ActiveShowRepository::create_with_attribute_configuration(path, name, &attributes)
+        .map_err(ApiError::store)
+}
+
+/// Applies the same desk default after the bundled stage template is written.
+pub(super) fn apply_new_show_defaults_to_seeded_show(
     state: &AppState,
     path: &std::path::Path,
 ) -> Result<(), ApiError> {

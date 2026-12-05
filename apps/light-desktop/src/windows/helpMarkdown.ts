@@ -18,6 +18,34 @@ interface HelpMarkdownNode {
   };
 }
 
+interface HelpHtmlNode {
+  tagName?: string;
+  position?: { start: { line: number; column: number }; end: { line: number } };
+  properties?: Record<string, unknown>;
+  children?: HelpHtmlNode[];
+}
+
+const passageElements = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "pre", "th", "td"]);
+
+/** Use the rendered block's original Markdown coordinates as the search anchor. */
+export function rehypeHelpPassages() {
+  return (tree: HelpHtmlNode) => {
+    function visit(node: HelpHtmlNode) {
+      if (node.tagName && node.position && passageElements.has(node.tagName)) {
+        const { start, end } = node.position;
+        node.properties = {
+          ...node.properties,
+          "data-help-line": start.line,
+          "data-help-column": start.column,
+          "data-help-end": end.line,
+        };
+      }
+      node.children?.forEach(visit);
+    }
+    visit(tree);
+  };
+}
+
 function calloutTitle(type: string): string {
   return type.charAt(0).toLocaleUpperCase() + type.slice(1);
 }
@@ -80,6 +108,7 @@ export function safeHelpUrl(
   url: string,
   kind: "link" | "image",
   topicId?: string,
+  assetUrl: (path: string) => string = (path) => path,
 ): string | undefined {
   const trimmed = url.trim();
   if (/^https:\/\//i.test(trimmed)) return trimmed;
@@ -100,7 +129,7 @@ export function safeHelpUrl(
   ) {
     const path = resolveHelpPath(trimmed, topicId);
     if (path)
-      return `/api/v2/help/assets/${path.split("/").map(encodeURIComponent).join("/")}`;
+      return assetUrl(`/api/v2/help/assets/${path.split("/").map(encodeURIComponent).join("/")}`);
   }
   return undefined;
 }

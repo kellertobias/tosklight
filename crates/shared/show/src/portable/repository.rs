@@ -1,4 +1,5 @@
 use super::{PortableShowObjectKey, PortableShowObjectRedo, PortableShowObjectUndo, bump_revision};
+use crate::show_store::{ATTRIBUTE_CONFIGURATION_ID, ATTRIBUTE_CONFIGURATION_KIND};
 use crate::{AtomicObjectDelete, AtomicObjectWrite, StoreError};
 use chrono::Utc;
 use light_core::Revision;
@@ -17,6 +18,21 @@ struct HistoryEntry {
 
 pub(crate) fn immediate_transaction(conn: &Connection) -> Result<Transaction<'_>, StoreError> {
     Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(Into::into)
+}
+
+pub(crate) fn seed_attribute_configuration(
+    tx: &Transaction<'_>,
+    attributes: &light_core::AttributeConfiguration,
+) -> Result<(), StoreError> {
+    write_checked(
+        tx,
+        ATTRIBUTE_CONFIGURATION_KIND,
+        ATTRIBUTE_CONFIGURATION_ID,
+        &serde_json::to_value(attributes)?,
+        0,
+        &timestamp(),
+    )?;
+    Ok(())
 }
 
 /// `writer_contract` is the programming contract of the writing runtime: a direct write of

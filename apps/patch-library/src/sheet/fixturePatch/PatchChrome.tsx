@@ -67,7 +67,12 @@ export function PatchHeader() {
 	return (
 		<>
 		{paperworkOpen && (
-			<PaperworkDialog fixtures={controller.patch.fixtures} onClose={() => setPaperworkOpen(false)} />
+			<PaperworkDialog
+				fixtures={controller.patch.fixtures}
+				fixtureNotes={controller.library?.fixtureNotes}
+				print={props.printPaperwork}
+				onClose={() => setPaperworkOpen(false)}
+			/>
 		)}
 		<WindowHeader
 			title={props.title}

@@ -8,7 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { FixtureDefinition, PatchedFixture } from "../../../api/types";
+import type { FixtureDefinition, MultiPatchInstance, PatchedFixture } from "../../../api/types";
 import type { PatchColumn } from "../../../types";
 import { useFixtureLibrary } from "../../../features/fixtureLibrary/FixtureLibraryContext";
 import {
@@ -33,6 +33,7 @@ import {
 import { definitionSplits } from "./patchModel";
 import { usePatchSelection } from "./selection";
 import { positionReferenceColumnAvailable } from "./positionReference";
+import { useShowPatchDeleteTarget } from "./showPatchDelete";
 import { DEFAULT_PATCH_SORT, type PatchSort, sortPatchFixtures } from "./tableSort";
 import type { ShowPatchView } from "./showPatchHeader";
 
@@ -96,6 +97,7 @@ export type FixturePatchSetupProps = {
 	stagePreviewClearance?: number;
 	onStagePreview?: () => void;
 	onOpenStageWindow?: () => void;
+	onOpenPaperwork?: () => void;
 	/** A pane: its own settings button owns the column choice, so the header has none. */
 	compact?: boolean;
 	/** The pane's hidden columns; the desk-wide choice applies when this is not a pane. */
@@ -239,10 +241,10 @@ function usePatchEditState() {
 	const [editCloseConfirm, setEditCloseConfirm] = useState<
 		"fixture" | "multipatch" | null
 	>(null);
-	const [deleteArmed, setDeleteArmed] = useState(false);
-	const [deleteConfirm, setDeleteConfirm] = useState<PatchedFixture | null>(
-		null,
-	);
+	const [deleteConfirm, setDeleteConfirm] = useState<{
+		fixture: PatchedFixture;
+		instance: MultiPatchInstance | null;
+	} | null>(null);
 	const [editingSplit, setEditingSplit] = useState<number | null>(null);
 	const selectionAnchor = useRef<string | null>(null);
 	const physicalSelectionAnchor = useRef<string | null>(null);
@@ -286,8 +288,6 @@ function usePatchEditState() {
 		setPhysicalSelectionIds,
 		editCloseConfirm,
 		setEditCloseConfirm,
-		deleteArmed,
-		setDeleteArmed,
 		deleteConfirm,
 		setDeleteConfirm,
 		editingSplit,
@@ -494,6 +494,7 @@ function useFixturePatchController(props: FixturePatchSetupProps) {
 	const stagePositions3d = useStagePositions3d();
 	const stageActions = useStageLayoutActions();
 	const app = useApp();
+	const deleteTarget = useShowPatchDeleteTarget(props.active ?? true);
 	const ui = usePatchUiState(props.csvImportRequest);
 	const data = usePatchDerivedState(server, patch, ui);
 	useEffect(() => {
@@ -510,6 +511,7 @@ function useFixturePatchController(props: FixturePatchSetupProps) {
 		patch,
 		refreshReplacementReviewAuthority,
 		selection,
+		deleteTarget,
 		stagePositions3d,
 		stageActions,
 		appState: app.state,
@@ -523,6 +525,7 @@ function useFixturePatchController(props: FixturePatchSetupProps) {
 			stagePreviewClearance: props.stagePreviewClearance ?? 0,
 			onStagePreview: props.onStagePreview,
 			onOpenStageWindow: props.onOpenStageWindow,
+			onOpenPaperwork: props.onOpenPaperwork,
 			compact: props.compact ?? false,
 			hiddenColumns: new Set<PatchColumn>([
 				...(props.compact

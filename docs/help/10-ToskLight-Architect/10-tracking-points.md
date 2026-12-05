@@ -2,11 +2,11 @@
 
 A **3D Point** gives the show a named position. Fixtures can aim at it, and fixtures or scenery can use it as a Position Reference. Plan its resting position in the rig before programming movement in Control.
 
-Use Architect to place the point as a **ToskLight > 3D Point** fixture. The Points view and Position Reference assignments described here are Control's operator controls.
+Use Architect to place the point as a **ToskLight > 3D Point** fixture. The Points list in Tracking and the Position Reference assignments are in Control.
 
 ## Points
 
-**Show Patch > Points** lists every 3D Point of the show in fixture ID order: the places the Position encoders aim at.
+**Show Patch > Tracking > Points** lists every 3D Point in fixture ID order. The Position encoders use these points as aim targets.
 A Point is an ordinary **ToskLight → 3D Point** fixture, so it keeps one identity whether it has a
 DMX address, has none, or is moved by a tracker, and it is saved with the show like any fixture.
 
@@ -23,7 +23,7 @@ Each row shows:
 | **Name** | Type a new name and press Enter, or use the keyboard button. The Point encoder and the Position Reference column use this name. |
 | **X**, **Y**, **Z** | Where the Point rests on stage, in metres. **Point X/Y/Z** on the Point's own encoders, a cue or a tracker move it from there. |
 | **Patch** | **Unpatched**, or the `universe.address` it sends its pose to. Patch or unpatch it in **Fixtures**. |
-| **Tracking** | The PosiStageNet tracker bound to it, or `—`. Bind trackers in **Tracking**. |
+| **Tracking** | The PosiStageNet tracker bound to it, or `—`. Bind trackers in the **Trackers** list above. |
 
 **Delete** asks once more with **Confirm delete** before the Point is removed. Programming that still
 aims at it keeps the reference and reads **Missing point** on the Point encoder until you choose

@@ -198,7 +198,7 @@ export function NewShowDefaultsSettings({
 				<SelectField
 					label="Color programming model"
 					ariaLabel="Default color programming model for new shows"
-					value={draft.color_programming_model_default ?? "direct"}
+					value={draft.color_programming_model_default ?? "intent"}
 					options={MODEL_OPTIONS.map((option) => ({ ...option }))}
 					onChange={(value) =>
 						controller.editDraft({

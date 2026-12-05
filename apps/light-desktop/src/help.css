@@ -27,6 +27,46 @@
 	border-right: 1px solid var(--line);
 	overflow: auto;
 }
+.help-layout > nav > p {
+	margin: 8px 14px;
+}
+.help-search-results {
+	margin: 0;
+	padding: 0 8px;
+	list-style: none;
+}
+.help-search-results li + li {
+	border-top: 1px solid var(--line);
+}
+.help-search-results .help-search-result {
+	display: grid;
+	justify-items: start;
+	gap: 4px;
+	width: 100%;
+	height: auto;
+	padding: 10px 8px;
+	border-color: transparent;
+	background: transparent;
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.help-search-results .help-search-result:hover,
+.help-search-results .help-search-result[aria-current="location"] {
+	background: var(--panel2);
+}
+.help-search-heading,
+.help-search-excerpt {
+	font-size: 0.875em;
+	font-weight: 400;
+	line-height: 1.4;
+}
+.help-search-heading {
+	color: var(--cyan);
+}
+.help-search-excerpt {
+	color: var(--muted);
+}
 .help-nav-row {
 	display: flex;
 	align-items: stretch;
@@ -109,6 +149,11 @@
 	padding: 18px 24px 40px;
 	overflow: auto;
 	line-height: 1.55;
+}
+.help-content [data-help-match] {
+	outline: 1px solid var(--cyan);
+	outline-offset: 3px;
+	scroll-margin-top: 12px;
 }
 .help-topic-pane .ui-window-empty-state {
 	gap: 11px;

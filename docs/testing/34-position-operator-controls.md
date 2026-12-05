@@ -31,7 +31,7 @@ Executable coverage:
 - POSITION-CONTROLS-012 and 013 (TL-651, Points) are in `tests/128-position-points.spec.ts`, under
   `npm run test:e2e` and `npm run test:e2e-semantic`. Vitest
   covers the picker's Create Point and Manage Points on the software and hardware-connected Point
-  slot (`familyEncoders/FamilyEncoderSlotSurface.point.test.tsx`), the Points view and its
+  slot (`familyEncoders/FamilyEncoderSlotSurface.point.test.tsx`), the Points list and its
   one-shot Create Point request (`windows/PatchWindow.test.tsx`) and the Point helpers
   (`components/setup/points/pointManagement.test.ts`).
 - POSITION-CONTROLS-005 has no Playwright case yet. Its provenance and range wording is covered by
@@ -221,12 +221,12 @@ fixture UUID, serves an unpatched aim Point, a patched Point and a tracked Point
    the **Position** tab. Verify that Point reads **No Points**, not **—**.
 2. Tap the middle of the Point encoder. Verify that the picker offers **Origin**, says that the show
    has no Points yet, and offers **Create Point** and **Manage Points** in its title.
-3. Choose **Create Point**. Verify that **Show > Show Patch** opens on **Points** with one new row,
+3. Choose **Create Point**. Verify that **Show > Show Patch** opens on **Tracking** with one new row in **Points**,
    highlighted, named **Point 1**, with the next fixture ID after the highest one, **Unpatched**
    and at 0, 0, 0 m.
 4. Rename it **Singer** and set X −1 m, Y 2 m and Z 1.5 m. Verify that the Patch stores the name and
    the location in millimetres and that the Point stays unpatched.
-5. Add a second 3D Point patched at 2.1. Verify that the Points view lists it with its address.
+5. Add a second 3D Point patched at 2.1. Verify that the Points list shows it with its address.
 6. On the desk, step Point. Verify **Origin**, then **3 · Singer**, then the patched Point, then
    **Origin** again; that the group's Target names each Point by its UUID; that the movers have a
    commanded pose aimed at the unpatched Point; that Pan reads **From Point**; and that the pose
@@ -240,10 +240,10 @@ fixture UUID, serves an unpatched aim Point, a patched Point and a tracked Point
 
 ## POSITION-CONTROLS-013 — A deleted Point is reported, never replaced
 
-1. With a patched 3D Point in the show, open **Show Patch > Points** and press **+ Create Point**.
+1. With a patched 3D Point in the show, open **Show Patch > Tracking > Points** and press **+ Create Point**.
    Verify that a second, unpatched Point is added.
 2. Aim the group at the unpatched Point with the Point encoder.
-3. Delete that Point in the Points view; **Delete** asks **Confirm delete** first.
+3. Delete that Point in the Points list; **Delete** asks **Confirm delete** first.
 4. Verify that the group still holds its Target at the deleted Point's UUID and that the Point
    encoder reads **Missing point**.
 5. Step Point. Verify that the steps go on to **Origin** and then the remaining Point, and that the

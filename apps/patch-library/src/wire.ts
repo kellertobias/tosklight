@@ -14,6 +14,7 @@ export interface PatchedFixture {
 	fixture_number?: number | null;
 	virtual_fixture_number?: number | null;
 	name?: string;
+	note?: string | null;
 	universe: number | null;
 	address: number | null;
 	layer_id?: string;

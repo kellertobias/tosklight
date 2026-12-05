@@ -16,7 +16,7 @@ bytes are checked against the Rust encoder (`crates/shared/psn/src/encode.rs`) b
 
 | Section | ID | Covered |
 | --- | --- | --- |
-| Nothing is bound | `PSN-NOTHING-BOUND` | Steps 1–4 (tab, switch, tracker rows, status line, unchanged DMX, Point pose and Programmer). The port is stored through the API first; the switch is touched on the tab. |
+| Nothing is bound | `PSN-NOTHING-BOUND` | Steps 1–4 (tab, switch, tracker rows, status line, unchanged DMX, Point pose and Programmer). The test stores the port through the API and toggles receive in Tracking Settings. |
 | Coordinate boundary | `PSN-COORDINATE-BOUNDARY` | Steps 1–3 on the tracker readout and the bound Point's output pose. Step 4 (displayed beam against desk Aim with compound mount and Point rotations) is native Stage rendering and stays manual; the Aim side is Rust (`aim_point_tests.rs`, `engine/src/tests/mount_projection.rs`), calibration reprojection is Rust (`psn/service_tests.rs` `calibration_*`). |
 | A marker moves a point | `PSN-MARKER-MOVES-POINT` | Steps 1–5: binding through the tab's 3D Point choice; Point output pose follows the marker; a mover programmed to Position Target at the Point changes its Pan/Tilt DMX with it (gated by `requireSemanticContract`); a recorded cue and a Programmer Point value do not take the Point; switching the binding off returns the Point to the show in the next output frame while the tracker keeps moving. The Stage view drawing itself is native and not asserted. |
 | Silence holds | `PSN-SILENCE-HOLDS`, `PSN-SILENCE-HOLDS-NEW-SOURCE` | Steps 1–5 with the same sender socket stopping and resuming; `PSN-SILENCE-HOLDS-NEW-SOURCE` restarts the sender from a new source port, which is tracked again and reads as receiving once the old socket is stale. |
@@ -33,8 +33,8 @@ without `--host` to check it on a rig.
 
 1. Open **Show Patch → Tracking** in a show that has never used tracking. Confirm the tab reads as
    off, with nothing bound and no error.
-2. Switch **Receive PosiStageNet** on and transmit a PSN frame with two trackers from a sender on
-   the configured group.
+2. Open **Tracking Settings** and switch **Receive PosiStageNet** on. Transmit a PSN frame with two
+   trackers from a sender on the configured group.
 3. Confirm both trackers appear with their positions in show metres and their age, and that the
    status line names the sender.
 4. Confirm no fixture value and no DMX output changed. Traffic alone moves nothing.
@@ -65,8 +65,8 @@ without `--host` to check it on a rig.
    tracker row is marked stale.
 3. Confirm the light has not moved: the point holds the last position that arrived.
 4. Start the sender again. Confirm the point picks the marker up without an operator action.
-5. Switch **Receive PosiStageNet** off. Confirm every bound point returns to the show at once, and
-   that the bindings are still listed for when it is switched back on.
+5. Open **Tracking Settings** and switch **Receive PosiStageNet** off. Confirm every bound point
+   returns to the show at once and the bindings stay listed.
 
 ## Zones run Macros
 
@@ -94,9 +94,9 @@ without `--host` to check it on a rig.
 1. In a short window, open **Show Patch** and switch between **Fixtures**, **Media Servers**, and
    **Tracking**. Confirm the tabs and **⚙** stay in exactly the same place, and that Media Servers
    and Tracking each scroll to their last control with Settings-sized inner margins.
-2. On the Tracking tab, press **⚙**. Confirm Settings opens on **Tracking** with **Multicast
-   group**, **Port**, and **Stale after (ms)** holding the stored values, and that these fields are
-   no longer on the Tracking tab itself.
+2. Confirm the Tracking view shows **Trackers**, **Bound points**, **Points** and **Zones**. Press
+   **⚙**. Confirm Settings opens on **Tracking** with **Receive PosiStageNet**, **Multicast
+   group**, **Port**, **Stale after (ms)** and **Calibration** showing the stored values.
 3. Enter a group outside `224.0.0.0`–`239.255.255.255` and apply. Confirm the field names the
    problem and nothing is stored.
 4. Enter a valid group, port, and Stale after, apply, close and reopen Settings. Confirm the values

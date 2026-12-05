@@ -14,7 +14,7 @@ Drag to orbit, scroll to zoom, middle-drag to pan, and secondary-drag to slide. 
 
 Pane Settings selects **Stage view**, **Follow Preload**, and **Show group shortcuts**. **Floor grid** adds metre-spaced reference lines. In 3D, **Beam direction guidelines** shows aim without rendering light beams.
 
-Edit installed positions and rotations in [Show Patch](../../10-ToskLight-Architect/02-Fixtures-and-Patch/02-add-and-patch-fixtures.md) or Architect. **Open Stage Renderer** in Show Patch opens the separate Visualizer for rendered feedback. Venue scenery stays in the shared rig and has no DMX output.
+Edit installed positions and rotations in [Show Patch](../../10-ToskLight-Architect/02-Fixtures-and-Patch/02-add-and-patch-fixtures.md) or Architect. **Open Stage Renderer** under **Show Patch > Settings > Actions** opens the separate Visualizer for rendered feedback. Venue scenery stays in the shared rig and has no DMX output.
 
 ## Render a 4K image
 

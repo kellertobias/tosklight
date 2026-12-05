@@ -24,6 +24,8 @@ export function LegacySpecialDialogCard({
 			>
 				<section
 					className={`modal-card special-dialog-card ${entry?.cardClassName ?? ""}`}
+					role="dialog"
+					aria-label={`${family} Special Dialog`}
 				>
 					<ModalTitleBar title={`${family} · Special Dialog`} onClose={close} />
 					{!entry?.ownsProgrammerWrites && (

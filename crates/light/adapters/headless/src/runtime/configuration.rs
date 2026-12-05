@@ -373,7 +373,7 @@ impl Default for DeskConfiguration {
             release_fade_millis: default_release_fade_millis(),
             cuelist_auto_off_at_zero_default: false,
             cuelist_auto_off_flash_release_default: false,
-            color_programming_model_default: light_core::ColorProgrammingModel::Direct,
+            color_programming_model_default: light_core::ColorProgrammingModel::Intent,
             start_after_first_recording: false,
             preload_programmer_changes: true,
             patch_preview_highlight_dmx: false,
@@ -646,6 +646,30 @@ mod highlight_look_tests {
         let decoded: DeskConfiguration = serde_json::from_value(stored).unwrap();
         assert!(decoded.command_line_at_uses_programmer_fade);
         assert!(!decoded.preload_programmer_changes);
+    }
+
+    #[test]
+    fn unset_new_show_color_models_default_to_intent_and_explicit_direct_is_kept() {
+        use light_core::ColorProgrammingModel::{Direct, Intent};
+
+        let fresh = DeskConfiguration::default();
+        assert_eq!(fresh.color_programming_model_default, Intent);
+
+        let mut stored = serde_json::to_value(fresh).unwrap();
+        stored
+            .as_object_mut()
+            .unwrap()
+            .remove("color_programming_model_default");
+        let previous_installation: DeskConfiguration =
+            serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(
+            previous_installation.color_programming_model_default,
+            Intent
+        );
+
+        stored["color_programming_model_default"] = serde_json::json!("direct");
+        let direct_installation: DeskConfiguration = serde_json::from_value(stored).unwrap();
+        assert_eq!(direct_installation.color_programming_model_default, Direct);
     }
 
     #[test]

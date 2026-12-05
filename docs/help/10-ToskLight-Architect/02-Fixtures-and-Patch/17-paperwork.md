@@ -1,26 +1,19 @@
 # Lighting paperwork
 
-The patch sheet builds the paperwork a crew hangs, patches and focuses from. It always reads the current patch and positions, so it is up to date whenever you open it.
-
-Choose **Paperwork** in the patch sheet header. It is the same in Architect and in Control (**Show > Show Patch**). Choose a report in **Report**:
+Paperwork reads the current fixture patch, positions and gels. In Control, open **Show Patch**, then choose **Settings > Actions > Paperwork**. For a Show Patch pane, use **Pane Settings > Show Patch Actions > Paperwork**. In Architect, choose **Paperwork** in the patch sheet header.
 
 | Report | Lists | Order |
 | --- | --- | --- |
-| **Channel Hookup** | Every instrument: fixture ID, name, type, mode, DMX address, position, unit and colour. | Fixture ID |
-| **Instrument Schedule** | The same instruments by hanging position: position, unit, fixture, type, mode, DMX, colour and accessories. | Position, then unit |
-| **DMX Sheet** | Every patched split: universe, start and end address, fixture, type, mode and split. | Universe, then address |
-| **Color Pull List** | Each gel with its count and fixtures. Open white is left out. | Colour |
-| **Accessory Pull List** | Shaper modules, manual lenses and shutter cuts, with counts and fixtures. | Accessory |
-| **Symbol Key** | Each fixture type with its count, how many are unpatched, and its modes. | Type |
+| **Fixture List** | Fixture ID, name, type, mode, DMX, position and color or gel. Select **Include notes** to add the fixture note. | Fixture ID |
+| **DMX Sheet** | Each occupied address with its fixture, split, slot and channel. Fine bytes and reserved slots have their own rows. | Universe, then address |
+| **Packing List** | Fixture types and quantities, including multi-patch copies. | Type |
 
-A fixture's position is the 3D Point it follows as its Position Reference. Units are numbered along a position from the lowest X (stage left) upwards. A fixture without a Position Reference is listed under **No position**. Venue objects are scenery and are not listed.
-
-An unpatched fixture still hangs, so every report lists it. Its DMX address reads **Unpatched**, highlighted, and the DMX Sheet lists it after all patched splits.
+The Fixture List uses the Position Reference name when assigned and stage coordinates in metres for fixtures placed directly on the stage. **Unpatched** fixtures appear in the Fixture List and count toward the Packing List. The DMX Sheet lists assigned addresses. Venue objects stay out of the reports.
 
 ## Export
 
-- **Export CSV** saves the shown report as a CSV file named after it.
-- **Copy CSV** copies the same CSV to the clipboard, for pasting into a spreadsheet.
-- **Print / PDF** prints only the report, with its title and date. Choose **Save as PDF** in the print dialog for a PDF.
+- **Export CSV** saves the selected report as a CSV file.
+- **Copy CSV** copies the same data to the clipboard.
+- **Print / PDF** opens the print dialog with the selected report. Choose **Save as PDF** in the print dialog to write a PDF.
 
-Plans with fixture symbols and labels print from Architect's print pages; see [Draw and print plans](../05-draw-and-print-plans.md).
+To print a plot with fixture symbols and labels, use Architect's [plan pages](../05-draw-and-print-plans.md).

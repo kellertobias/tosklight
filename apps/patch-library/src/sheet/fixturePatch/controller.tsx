@@ -108,6 +108,7 @@ export type FixturePatchSetupProps = {
 	 * to the placed object's fixture ID, or `null` when the operator cancelled (Architect only).
 	 */
 	onImportVenueModel?: (layerId: string) => Promise<string | null>;
+	printPaperwork?: () => Promise<void>;
 };
 
 export type PatchFixtureScope =
@@ -590,6 +591,7 @@ function useFixturePatchController(props: FixturePatchSetupProps) {
 			onOpenStageWindow: props.onOpenStageWindow,
 			onFixturesAdded: props.onFixturesAdded,
 			onImportVenueModel: props.onImportVenueModel,
+			printPaperwork: props.printPaperwork,
 			quickViews: props.quickViews ?? false,
 			titleGroups: props.titleGroups ?? [],
 			trailingTitleGroups: props.trailingTitleGroups ?? [],

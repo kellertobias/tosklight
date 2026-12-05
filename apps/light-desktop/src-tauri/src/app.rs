@@ -1,3 +1,8 @@
+#[tauri::command]
+fn print_patch_paperwork(webview: tauri::Webview) -> Result<(), String> {
+    webview.print().map_err(|error| error.to_string())
+}
+
 pub(crate) fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -5,6 +10,7 @@ pub(crate) fn run() {
         .manage(crate::stage_pane::StagePanes::default())
         .on_menu_event(crate::menu::handle_event)
         .invoke_handler(tauri::generate_handler![
+            print_patch_paperwork,
             crate::windows::current_window_fullscreen,
             crate::windows::set_current_window_fullscreen,
             crate::windows::list_console_displays,

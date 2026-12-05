@@ -65,6 +65,7 @@ vi.mock("../../windows/fixtureSheetCuelistAuthority", () => ({
 }));
 vi.mock("../../platform/desktop", () => ({
 	useDesktopBridge: () => ({
+		available: true,
 		sendStagePaneInput: mocks.sendStagePaneInput,
 		stagePaneStatus: mocks.stagePaneStatus,
 	}),
@@ -174,6 +175,25 @@ describe("Show Patch pane settings", () => {
 			id: "patch-pane",
 			columns: [],
 		});
+	});
+
+	it("opens the selected action in the pane that owns the settings", () => {
+		mocks.state.paneSettingsId = "patch-pane";
+		const launch = vi.fn();
+		window.addEventListener("light:patch-pane-action", launch);
+		try {
+			render(<PaneSettingsModal />);
+			fireEvent.click(screen.getByRole("tab", { name: "Show Patch Actions" }));
+			fireEvent.click(screen.getByRole("button", { name: "Open Stage Renderer" }));
+			expect(launch.mock.calls[0]?.[0].detail).toEqual({
+				paneId: "patch-pane",
+				action: "stage-renderer",
+			});
+			expect(mocks.dispatch).toHaveBeenCalledWith({ type: "SET_PANE_SETTINGS", id: null });
+		} finally {
+			window.removeEventListener("light:patch-pane-action", launch);
+			mocks.state.paneSettingsId = null;
+		}
 	});
 });
 

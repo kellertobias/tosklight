@@ -1,0 +1,86 @@
+.show-details > button.show-status-explanation {
+	width: 100%;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.show-details > button.show-status-explanation:hover {
+	background: var(--panel2);
+}
+
+.show-details > button.show-status-explanation:focus-visible {
+	outline: 2px solid var(--cyan);
+	outline-offset: 2px;
+}
+
+.show-status-explanation .show-information-chevron {
+	justify-self: end;
+	align-self: center;
+	color: var(--muted);
+}
+
+.ui-modal-stack-layer > .show-information-modal[role="dialog"] {
+	width: min(760px, 100%);
+}
+
+.show-information-content {
+	display: grid;
+	gap: 16px;
+}
+
+.show-information-content h3 {
+	margin: 0 0 8px;
+	font-size: 15px;
+}
+
+.show-information-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+	gap: 8px 16px;
+	margin: 0;
+}
+
+.show-information-facts > div {
+	min-width: 0;
+	padding-top: 6px;
+	border-top: 1px solid var(--line);
+}
+
+.show-information-facts dt {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.show-information-facts dd {
+	margin: 2px 0 0;
+	overflow-wrap: anywhere;
+}
+
+.show-information-fixture-types {
+	width: 100%;
+	margin-top: 12px;
+	border-collapse: collapse;
+}
+
+.show-information-fixture-types :is(th, td) {
+	padding: 4px 0;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+}
+
+.show-information-fixture-types thead th {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.show-information-fixture-types tbody th {
+	font-weight: normal;
+}
+
+.show-information-fixture-types :is(th, td):last-child {
+	padding-left: 12px;
+	text-align: right;
+}

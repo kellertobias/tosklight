@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PsnBinding } from "../../../api/client/psn";
 import type { PatchedFixture } from "../../../api/types";
 import { useFixtureLibrary } from "../../../features/fixtureLibrary/FixtureLibraryContext";
 import { useOptionalPatch } from "../../../features/patch/PatchContext";
-import { usePsn } from "../../../features/psn/PsnContext";
 import { mergeFixtureDefinitions } from "../fixtureProfileModel";
 import { positionPoints } from "../fixturePatch/positionReference";
 import {
@@ -18,8 +16,6 @@ const NO_FIXTURES: readonly PatchedFixture[] = [];
 export interface PointManagement {
 	/** Every 3D Point of the show, in Patch table order. */
 	points: readonly PatchedFixture[];
-	/** The tracker binding of each Point, by its fixture UUID. */
-	bindings: ReadonlyMap<string, PsnBinding>;
 	/** The Point created last from this view, highlighted until the next one. */
 	createdId: string | null;
 	busy: boolean;
@@ -39,11 +35,10 @@ export interface PointManagement {
  * change of a 3D Point fixture, so it is validated, undoable and saved with the show exactly as
  * the Fixtures view's changes are.
  */
-export function usePointManagement(active: boolean): PointManagement {
+export function usePointManagement(): PointManagement {
 	// Show Patch always sits under the desk's Patch boundary; without one there is nothing to manage.
 	const patch = useOptionalPatch();
 	const library = useFixtureLibrary();
-	const psn = usePsn();
 	const definitions = useMemo(
 		() =>
 			mergeFixtureDefinitions(
@@ -55,36 +50,11 @@ export function usePointManagement(active: boolean): PointManagement {
 	const definition = pointDefinition(definitions);
 	const fixtures = patch?.fixtures ?? NO_FIXTURES;
 	const points = useMemo(() => positionPoints(fixtures), [fixtures]);
-	const [bindings, setBindings] = useState<ReadonlyMap<string, PsnBinding>>(
-		() => new Map(),
-	);
 	const [createdId, setCreatedId] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
 		null,
 	);
-
-	useEffect(() => {
-		if (!active || !psn) return;
-		let current = true;
-		psn
-			.snapshot()
-			.then((snapshot) => {
-				if (current)
-					setBindings(
-						new Map(
-							snapshot.configuration.bindings.map((binding) => [
-								binding.pointFixtureId,
-								binding,
-							]),
-						),
-					);
-			})
-			.catch(() => undefined);
-		return () => {
-			current = false;
-		};
-	}, [active, psn]);
 
 	const run = useCallback(
 		async (progress: string, action: () => Promise<boolean>, failure: string) => {
@@ -135,7 +105,6 @@ export function usePointManagement(active: boolean): PointManagement {
 
 	return {
 		points,
-		bindings,
 		createdId,
 		busy,
 		message: message?.text ?? null,

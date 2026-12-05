@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import type { OutputRoute, PatchedFixture, VersionedObject } from "../../api/types";
 import { ShowLifecycleProvider } from "../../features/showLifecycle/ShowLifecycleContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerController } from "../../features/server/model";
@@ -19,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   lifecycleAvailable: true,
   realLifecycleProvider: false,
   setupOpen: true,
+  colorModel: "intent" as "intent" | "direct",
+  fixtures: [] as PatchedFixture[],
+  outputRoutes: [] as VersionedObject<OutputRoute>[],
   desktopAvailable: false,
   updatePlaybackSurface: vi.fn(),
   screensSnapshot: null as any,
@@ -100,6 +104,17 @@ vi.mock("../../features/deskSnapshot/DeskSnapshotState", async (importOriginal) 
 	...(await importOriginal<object>()),
 	useBootstrapSnapshot: () => mocks.server.bootstrap,
 	useSessionSnapshot: () => mocks.server.session ?? null,
+	useColorModel: () => mocks.colorModel,
+	useAttributeRegistry: () => [{ retired: false }, { retired: true }],
+}));
+vi.mock("../../features/patch/PatchState", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	usePatchedFixturesView: () => mocks.fixtures,
+	usePatchStatus: () => ({ status: "ready", error: null }),
+}));
+vi.mock("../../features/dmxDiagnostics/DmxDiagnosticsContext", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useDmxDiagnostics: () => ({ outputRoutes: mocks.outputRoutes }),
 }));
 vi.mock(
 	"../../features/showLifecycle/ShowLifecycleContext",
@@ -150,6 +165,9 @@ beforeEach(() => {
     mocks.lifecycleAvailable = true;
     mocks.realLifecycleProvider = false;
     mocks.setupOpen = true;
+    mocks.colorModel = "intent";
+    mocks.fixtures = [];
+    mocks.outputRoutes = [];
     mocks.desktopAvailable = false;
     mocks.screensSnapshot = null;
     mocks.surfaces = { playback_surfaces: {} };
@@ -700,6 +718,46 @@ describe("QuickSetupModal show workflows", () => {
 });
 
 describe("QuickSetupModal operator actions", () => {
+	it("opens the current show information and reflects live programming and patch changes", async () => {
+		const fixture = {
+			fixture_id: "wash-1",
+			universe: 3,
+			address: 20,
+			definition: { manufacturer: "ToskLight", name: "Wash", footprint: 8 },
+		} as PatchedFixture;
+		mocks.fixtures = [fixture];
+		mocks.outputRoutes = [
+			{ body: { logical_universe: 3, enabled: true } },
+			{ body: { logical_universe: 7, enabled: false } },
+		] as VersionedObject<OutputRoute>[];
+		const { rerender } = render(<QuickSetupModal />);
+		const currentShow = screen.getByRole("button", { name: "Current show: Tour-rev-3-2026-07-17" });
+		fireEvent.click(currentShow);
+		const dialog = within(screen.getByRole("dialog", { name: "Show Information" }));
+		const fact = (name: string) => dialog.getByText(name, { selector: "dt" }).nextElementSibling;
+		expect(dialog.getByRole("heading", { name: "Tour-rev-3-2026-07-17" })).toBeVisible();
+		expect(fact("Color programming model")).toHaveTextContent("Color Intent");
+		expect(fact("Attributes")).toHaveTextContent(/^1$/);
+		expect(fact("Patched DMX universes")).toHaveTextContent("1 (3)");
+		expect(fact("Configured output universes")).toHaveTextContent("2 (3, 7)");
+		expect(fact("Enabled output routes")).toHaveTextContent(/^1$/);
+		expect(fact("Parameters sent")).toHaveTextContent(/^8$/);
+		expect(fact("Fixture types")).toHaveTextContent(/^1$/);
+		expect(dialog.getByRole("rowheader", { name: "ToskLight Wash" })).toBeVisible();
+
+		mocks.colorModel = "direct";
+		mocks.fixtures = [fixture, { ...fixture, fixture_id: "wash-2", universe: null, address: null }];
+		rerender(<QuickSetupModal />);
+		expect(fact("Color programming model")).toHaveTextContent("Direct Color");
+		expect(fact("Fixtures")).toHaveTextContent(/^2$/);
+		expect(fact("Unpatched fixtures")).toHaveTextContent(/^1$/);
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(screen.queryByRole("dialog", { name: "Show Information" })).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Show" })).toBeVisible();
+		expect(mocks.dispatch).not.toHaveBeenCalled();
+		await waitFor(() => expect(currentShow).toBeVisible());
+	});
+
   it("locks the desk directly from the Show menu and closes the menu", async () => {
     mocks.lockDesk.mockResolvedValue(undefined);
     render(<QuickSetupModal />);

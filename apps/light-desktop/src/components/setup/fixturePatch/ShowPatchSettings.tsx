@@ -1,4 +1,4 @@
-import { SwitchField, type TitleActionGroup } from "@tosklight/ui";
+import { Button, SwitchField, type TitleActionGroup } from "@tosklight/ui";
 import { WindowSettings } from "@tosklight/ui/window-kit";
 import { useApp } from "../../../state/AppContext";
 import { PATCH_COLUMNS, type PatchColumn } from "../../../types";
@@ -47,6 +47,26 @@ export type ShowPatchSettingsTab = "columns" | "media" | "tracking";
 
 /** Event a pane's settings send so that pane's Show Patch opens Import CSV. */
 export const PATCH_IMPORT_CSV_EVENT = "light:patch-import-csv";
+export const PATCH_PANE_ACTION_EVENT = "light:patch-pane-action";
+
+export type PatchSettingsAction = "paperwork" | "stage-renderer";
+
+export function PatchSettingsActions({
+	onOpenPaperwork,
+	onOpenStageWindow,
+}: {
+	onOpenPaperwork?: () => void;
+	onOpenStageWindow?: () => void;
+}) {
+	return (
+		<div className="show-patch-settings-actions">
+			{onOpenPaperwork && <Button onClick={onOpenPaperwork}>Paperwork</Button>}
+			{onOpenStageWindow && (
+				<Button onClick={onOpenStageWindow}>Open Stage Renderer</Button>
+			)}
+		</div>
+	);
+}
 
 /**
  * The Show Patch settings title action that starts a regular-fixture CSV import. Pressing it
@@ -81,14 +101,23 @@ export function ShowPatchSettings({
 	initialTab = "columns",
 	onClose,
 	onImportCsv,
+	onOpenPaperwork,
+	onOpenStageWindow,
 }: {
 	anchor: DOMRect;
 	initialTab?: ShowPatchSettingsTab;
 	onClose: () => void;
 	/** Opens the Fixtures view's CSV import; the title action is hidden without it. */
 	onImportCsv?: () => void;
+	onOpenPaperwork?: () => void;
+	onOpenStageWindow?: () => void;
 }) {
 	const { state, dispatch } = useApp();
+	const closeAndRun = (action: (() => void) | undefined) =>
+		action && (() => {
+			onClose();
+			action();
+		});
 	return (
 		<WindowSettings
 			modal={false}
@@ -123,6 +152,20 @@ export function ShowPatchSettings({
 					label: "Tracking",
 					content: <TrackingSettingsForm />,
 				},
+				...(onOpenPaperwork || onOpenStageWindow
+					? [
+							{
+								id: "actions",
+								label: "Actions",
+								content: (
+									<PatchSettingsActions
+										onOpenPaperwork={closeAndRun(onOpenPaperwork)}
+										onOpenStageWindow={closeAndRun(onOpenStageWindow)}
+									/>
+								),
+							},
+						]
+					: []),
 			]}
 		/>
 	);

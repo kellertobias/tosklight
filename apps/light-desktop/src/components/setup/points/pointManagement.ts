@@ -9,7 +9,7 @@ import { positionPoints } from "../fixturePatch/positionReference";
 /**
  * TL-651: Points are the show's 3D Points — ordinary fixtures of the shipped **ToskLight → 3D
  * Point** profile, so a Point keeps one stable identity (its fixture UUID) whether it is patched,
- * left without an address, or bound to a PosiStageNet tracker. The Points view creates and edits
+ * left without an address, or bound to a PosiStageNet tracker. Tracking creates and edits
  * exactly those fixtures; there is no second target store.
  */
 export const POINT_MANUFACTURER = "ToskLight";

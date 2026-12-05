@@ -146,6 +146,7 @@ export function patchedFixtureCandidate(
 			fixtureNumber: fixture.fixture_number ?? null,
 			virtualFixtureNumber: fixture.virtual_fixture_number ?? null,
 			name: fixture.name || fixture.definition.name,
+			note: fixture.note,
 			profileId,
 			profileRevision,
 			modeId,
@@ -248,6 +249,42 @@ function definitionFromSnapshot(
 	}
 }
 
+function withModeCalibration(
+	definition: FixtureDefinition,
+	profile: PatchProfileRevision,
+	modeId: string,
+): FixtureDefinition {
+	const referencedMode = profile.referencedModes.find((mode) => mode.modeId === modeId);
+	const identities = referencedMode?.nativeColorIdentities;
+	const identity = referencedMode?.positionCalibrationIdentity;
+	const snapshot = profile.profileSnapshot;
+	const mode = snapshot?.modes.find((mode) => mode.id === modeId);
+	// Never retain an earlier mode's calibration context through a fallback definition.
+	const {
+		color_calibration_context: _oldContext,
+		position_calibration_context: _oldPosition,
+		...base
+	} = definition;
+	const geometry = mode && snapshot ? modeGeometry(snapshot, mode) : null;
+	const bindings = mode?.position_physical?.bindings;
+	const axes = bindings
+		?.filter((binding, index) => bindings.findIndex((other) => other.node_id === binding.node_id) === index)
+		.map((binding) => ({
+			node_id: binding.node_id,
+			role: binding.role,
+			name: geometry?.nodes.find((node) => node.id === binding.node_id)?.name ?? "Axis",
+		}));
+	return {
+		...base,
+		...(identities?.length && mode
+			? { color_calibration_context: { identities, mode } }
+			: {}),
+		...(identity && axes
+			? { position_calibration_context: { identity, axes } }
+			: {}),
+	};
+}
+
 export function projectionToPatchedFixture(
 	projection: PatchFixtureProjection,
 	profile: PatchProfileRevision,
@@ -273,46 +310,8 @@ export function projectionToPatchedFixture(
 		fixture_number: projection.fixtureNumber,
 		virtual_fixture_number: projection.virtualFixtureNumber,
 		name: projection.name,
-		definition: (() => {
-			const identities = profile.referencedModes.find(
-				(m) => m.modeId === projection.modeId,
-			)?.nativeColorIdentities;
-			const mode = profile.profileSnapshot?.modes.find(
-				(m) => m.id === projection.modeId,
-			);
-			// Never retain an earlier mode's calibration context through a fallback definition.
-			const {
-				color_calibration_context: _oldContext,
-				position_calibration_context: _oldPosition,
-				...base
-			} = definition;
-			const identity = profile.referencedModes.find(
-				(m) => m.modeId === projection.modeId,
-			)?.positionCalibrationIdentity;
-			const geometry =
-				mode && profile.profileSnapshot
-					? modeGeometry(profile.profileSnapshot, mode)
-					: null;
-			const bindings = mode?.position_physical?.bindings;
-			const axes = bindings
-				?.filter(
-					(b, i) => bindings.findIndex((a) => a.node_id === b.node_id) === i,
-				)
-				.map((b) => ({
-					node_id: b.node_id,
-					role: b.role,
-					name: geometry?.nodes.find((n) => n.id === b.node_id)?.name ?? "Axis",
-				}));
-			return {
-				...base,
-				...(identities?.length && mode
-					? { color_calibration_context: { identities, mode } }
-					: {}),
-				...(identity && axes
-					? { position_calibration_context: { identity, axes } }
-					: {}),
-			};
-		})(),
+		note: projection.note,
+		definition: withModeCalibration(definition, profile, projection.modeId),
 		universe: primary?.universe ?? null,
 		address: primary?.address ?? null,
 		split_patches: [...projection.splitPatches],

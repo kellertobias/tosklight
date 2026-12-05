@@ -1,16 +1,25 @@
 import { formatErrorDetails } from "@tosklight/ui";
 import { ErrorAlert } from "@tosklight/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { HelpCatalog, HelpCatalogEntry, HelpTopic } from "../api/types";
+import type { HelpCatalog, HelpCatalogEntry, HelpSearchResponse, HelpSearchResult, HelpTopic } from "../api/types";
 import { createLightApi } from "../api/client/api";
 import type { WindowProps } from "./windowTypes";
-import { prepareHelpMarkdown, remarkObsidianCallouts, safeHelpUrl } from "./helpMarkdown";
+import { prepareHelpMarkdown, rehypeHelpPassages, remarkObsidianCallouts, safeHelpUrl } from "./helpMarkdown";
 import { WindowHeader, WindowScrollArea } from "@tosklight/ui/window-kit";
 import { Button } from "@tosklight/ui";
 
 export type HelpUrlTransform = (url: string, kind: "link" | "image") => string | undefined;
+
+type HelpAssetUrl = (path: string) => string;
+
+function HelpImage({ src, alt, title }: { src?: string; alt?: string; title?: string }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed
+    ? <img src={src} alt={alt ?? ""} title={title} loading="lazy" onError={() => setFailed(true)} />
+    : <ErrorAlert as="span" className="help-image-error">Image unavailable: {alt}</ErrorAlert>;
+}
 
 function HelpLoadingIcon() {
   return <svg className="help-state-icon" viewBox="0 0 48 48" aria-hidden="true">
@@ -50,22 +59,25 @@ function HelpDeskKey({ label }: { label: string }) {
   return <span className={`help-key desk-key desk-key-${category}`}><kbd>{category === "shift" && <span className="help-shift-icon" aria-hidden="true">^</span>}{label}</kbd></span>;
 }
 
-export function HelpMarkdown({
+export const HelpMarkdown = memo(function HelpMarkdown({
   markdown,
   topicId,
   onSelectTopic,
+  assetUrl,
   urlTransform = safeHelpUrl,
 }: {
   markdown: string;
   topicId?: string;
   onSelectTopic?: (id: string) => void;
+  assetUrl?: HelpAssetUrl;
   urlTransform?: HelpUrlTransform;
 }) {
   return <ReactMarkdown
     remarkPlugins={[remarkGfm, remarkObsidianCallouts]}
+    rehypePlugins={[rehypeHelpPassages]}
     urlTransform={(url, key) =>
       (urlTransform === safeHelpUrl
-        ? safeHelpUrl(url, key === "src" ? "image" : "link", topicId)
+        ? safeHelpUrl(url, key === "src" ? "image" : "link", topicId, assetUrl)
         : urlTransform(url, key === "src" ? "image" : "link")) ?? ""
     }
     components={{
@@ -102,10 +114,10 @@ export function HelpMarkdown({
           {...props}
         >{children}</a>;
       },
-      img({ src, alt, ...props }) { return src ? <img src={src} alt={alt ?? ""} loading="lazy" {...props} /> : <ErrorAlert as="span" className="help-image-error">Image unavailable: {alt}</ErrorAlert>; },
+      img({ src, alt, title }) { return <HelpImage key={src} src={src} alt={alt} title={title} />; },
     }}
   >{prepareHelpMarkdown(markdown)}</ReactMarkdown>;
-}
+});
 
 function containsTopic(items: HelpCatalogEntry[], id: string): boolean {
   return items.some((item) => item.id === id || containsTopic(item.children, id));
@@ -118,16 +130,6 @@ function firstTopic(items: HelpCatalogEntry[]): string | null {
     if (child) return child;
   }
   return null;
-}
-
-export function filterHelpEntries(entries: HelpCatalogEntry[], query: string): HelpCatalogEntry[] {
-  const normalized = query.trim().toLocaleLowerCase();
-  if (!normalized) return entries;
-  return entries.flatMap((entry) => {
-    if (entry.title.toLocaleLowerCase().includes(normalized)) return [entry];
-    const children = filterHelpEntries(entry.children, normalized);
-    return children.length ? [{ ...entry, children }] : [];
-  });
 }
 
 export function HelpNavigation({
@@ -167,6 +169,73 @@ export function HelpNavigation({
   });
 }
 
+type HelpSearchState = { query: string } & (
+  { response: HelpSearchResponse; error?: never } | { response?: never; error: string }
+);
+
+function useHelpSearch(client: ReturnType<typeof createLightApi>["help"], query: string) {
+  const [state, setState] = useState<HelpSearchState | null>(null);
+  const normalized = query.trim();
+  useEffect(() => {
+    if (!normalized) return;
+    const request = new AbortController();
+    const timer = window.setTimeout(() => {
+      void client.helpSearch(normalized, request.signal).then(
+        (response) => { if (!request.signal.aborted) setState({ query: normalized, response }); },
+        (error) => { if (!request.signal.aborted) setState({ query: normalized, error: formatErrorDetails(error) }); },
+      );
+    }, 180);
+    return () => { window.clearTimeout(timer); request.abort(); };
+  }, [client, normalized]);
+  return state?.query === normalized ? state : null;
+}
+
+function HelpSearchResults({
+  state,
+  passage,
+  onSelect,
+}: {
+  state?: HelpSearchState | null;
+  passage?: HelpSearchResult | null;
+  onSelect?: (result: HelpSearchResult) => void;
+}) {
+  if (!state) return <p role="status">Searching Help…</p>;
+  if (state.error) return <ErrorAlert as="p">Unable to search Help: {state.error}</ErrorAlert>;
+  const response = state.response;
+  if (!response?.results.length) return <p role="status">No matching help passages.</p>;
+  return <>
+    <ul className="help-search-results">
+      {response.results.map((result) => (
+        <li key={`${result.id}:${result.line}:${result.column}`}>
+          <Button
+            className="help-search-result"
+            aria-label={[...new Set([result.title, result.heading, result.snippet].filter(Boolean))].join(", ")}
+            aria-current={passage?.id === result.id && passage.line === result.line && passage.column === result.column ? "location" : undefined}
+            onClick={() => onSelect?.(result)}
+          >
+            <strong>{result.title}</strong>
+            {result.heading && result.heading !== result.snippet && <span className="help-search-heading">{result.heading}</span>}
+            {result.title !== result.snippet && <span className="help-search-excerpt">{result.snippet}</span>}
+          </Button>
+        </li>
+      ))}
+    </ul>
+    {response.truncated && <p role="status">Refine the search to see more matches.</p>}
+  </>;
+}
+
+function targetPassage(content: HTMLElement, passage: HelpSearchResult) {
+  const matches = [...content.querySelectorAll<HTMLElement>(`[data-help-line="${passage.line}"]`)];
+  const excerpt = passage.snippet.replace(/^…|…$/g, "");
+  const textMatch = [...matches].reverse().find((node) => node.textContent?.replace(/\s+/g, " ").includes(excerpt));
+  const ranked = matches.sort((left, right) =>
+    Math.abs(Number(left.dataset.helpColumn) - passage.column) - Math.abs(Number(right.dataset.helpColumn) - passage.column),
+  );
+  return textMatch ?? ranked[0] ?? [...content.querySelectorAll<HTMLElement>("[data-help-line]")].reverse().find((node) =>
+    Number(node.dataset.helpLine) <= passage.line && Number(node.dataset.helpEnd) >= passage.line,
+  );
+}
+
 export function HelpWindow({ compact }: WindowProps) {
   const client = useMemo(() => createLightApi().help, []);
   const [catalog, setCatalog] = useState<HelpCatalog | null>(null);
@@ -174,6 +243,18 @@ export function HelpWindow({ compact }: WindowProps) {
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [passage, setPassage] = useState<HelpSearchResult | null>(null);
+  const search = useHelpSearch(client, query);
+
+  const selectTopic = useCallback((id: string) => {
+    setPassage(null);
+    setSelected(id);
+  }, []);
+  const selectPassage = useCallback((result: HelpSearchResult) => {
+    setSelected(result.id);
+    setPassage({ ...result });
+  }, []);
+  const assetUrl = useCallback((path: string) => client.helpAssetUrl(path), [client]);
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -183,29 +264,44 @@ export function HelpWindow({ compact }: WindowProps) {
       setError(null);
     } catch (reason) { setError(formatErrorDetails(reason)); }
   }, [client]);
-  const loadTopic = useCallback(async (id: string) => {
-    try { setTopic(await client.helpTopic(id)); setError(null); }
-    catch (reason) { setTopic(null); setError(formatErrorDetails(reason)); }
-  }, [client]);
-
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
-  useEffect(() => { if (selected) void loadTopic(selected); else setTopic(null); }, [selected, loadTopic]);
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    let request = 0;
+    const loadTopic = async () => {
+      const current = ++request;
+      try {
+        const next = await client.helpTopic(selected);
+        if (active && current === request) { setTopic(next); setError(null); }
+      } catch (reason) {
+        if (active && current === request) { setTopic(null); setError(formatErrorDetails(reason)); }
+      }
+    };
+    void loadTopic();
+    const timer = catalog?.live ? window.setInterval(() => { void loadTopic(); }, 1_000) : undefined;
+    return () => { active = false; window.clearInterval(timer); };
+  }, [client, catalog?.live, selected]);
   useEffect(() => {
     if (!catalog?.live) return;
-    const timer = window.setInterval(() => { void loadCatalog(); if (selected) void loadTopic(selected); }, 1_000);
+    const timer = window.setInterval(() => { void loadCatalog(); }, 1_000);
     return () => window.clearInterval(timer);
-  }, [catalog?.live, selected, loadCatalog, loadTopic]);
+  }, [catalog?.live, loadCatalog]);
 
   return <HelpWindowView
     catalog={catalog}
     compact={compact}
     error={error}
     loading={!catalog && !error}
-    onSelect={setSelected}
+    onSelect={selectTopic}
+    onSelectPassage={selectPassage}
     onQueryChange={setQuery}
     query={query}
     selected={selected}
-    topic={topic}
+    topic={topic?.id === selected ? topic : null}
+    passage={passage}
+    search={search}
+    assetUrl={assetUrl}
   />;
 }
 
@@ -218,9 +314,13 @@ export interface HelpWindowViewProps {
   compact?: boolean;
   defaultExpanded?: readonly string[];
   onSelect: (id: string) => void;
+  onSelectPassage?: (result: HelpSearchResult) => void;
+  search?: HelpSearchState | null;
+  passage?: HelpSearchResult | null;
   query: string;
   onQueryChange: (value: string) => void;
   urlTransform?: HelpUrlTransform;
+  assetUrl?: HelpAssetUrl;
 }
 
 export function HelpWindowView({
@@ -232,10 +332,16 @@ export function HelpWindowView({
   compact,
   defaultExpanded = [],
   onSelect,
+  onSelectPassage,
+  search,
+  passage,
   query,
   onQueryChange,
   urlTransform,
+  assetUrl,
 }: HelpWindowViewProps) {
+  const content = useRef<HTMLElement>(null);
+  const lastTopicId = useRef<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded));
   const toggleFolder = useCallback((id: string) => {
     setExpanded((current) => {
@@ -244,10 +350,22 @@ export function HelpWindowView({
       return next;
     });
   }, []);
-  const visibleTopics = useMemo(
-    () => filterHelpEntries(catalog?.topics ?? [], query),
-    [catalog?.topics, query],
-  );
+  const searching = Boolean(query.trim());
+  const topicId = topic?.id;
+  const markdown = topic?.markdown;
+  useLayoutEffect(() => {
+    if (!content.current || !topicId) return;
+    const navigated = lastTopicId.current !== topicId;
+    lastTopicId.current = topicId;
+    if (passage?.id === topicId) {
+      const match = targetPassage(content.current, passage);
+      if (!match) return;
+      match.dataset.helpMatch = "true";
+      match.scrollIntoView?.({ block: "start", inline: "nearest" });
+      return () => { delete match.dataset.helpMatch; };
+    }
+    if (navigated) content.current.querySelector("h1")?.scrollIntoView?.({ block: "start" });
+  }, [topicId, markdown, passage]);
   const emptyState = loading && !error
     ? { icon: <HelpLoadingIcon/>, title: "Loading help" }
     : catalog && catalog.topics.length === 0 && !error
@@ -261,17 +379,18 @@ export function HelpWindowView({
       search={{ value: query, onSearch: onQueryChange, ariaLabel: "Search Help" }}
     />}
     <div className="help-layout">
-      <nav aria-label="Help topics">
-        {catalog && <HelpNavigation entries={visibleTopics} expanded={expanded} selected={selected} onSelect={onSelect} onToggle={toggleFolder}/>}
-        {catalog && catalog.topics.length > 0 && visibleTopics.length === 0 && <p>No matching help topics.</p>}
+      <nav aria-label={searching ? "Help search results" : "Help topics"}>
+        {searching
+          ? <HelpSearchResults state={search} passage={passage} onSelect={onSelectPassage} />
+          : catalog && <HelpNavigation entries={catalog.topics} expanded={expanded} selected={selected} onSelect={onSelect} onToggle={toggleFolder}/>}
       </nav>
-      <WindowScrollArea className="help-topic-pane" emptyState={emptyState}><main className="help-content">
+      <WindowScrollArea className="help-topic-pane" emptyState={emptyState}><main className="help-content" ref={content}>
         {error && <ErrorAlert as="p" className="modal-error">Unable to load help: {error}</ErrorAlert>}
         {catalog?.errors.map((message) => <ErrorAlert as="div" className="help-catalog-warning" key={message}>
           <HelpWarningIcon/>
           <span><strong>Help catalog warning</strong><small>{message}</small></span>
         </ErrorAlert>)}
-        {topic && <HelpMarkdown markdown={topic.markdown} topicId={topic.id} onSelectTopic={onSelect} urlTransform={urlTransform}/>}
+        {topic && <HelpMarkdown markdown={topic.markdown} topicId={topic.id} onSelectTopic={onSelect} urlTransform={urlTransform} assetUrl={assetUrl}/>}
       </main></WindowScrollArea>
     </div>
   </div>;

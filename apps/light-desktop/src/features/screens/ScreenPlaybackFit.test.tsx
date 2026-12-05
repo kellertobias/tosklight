@@ -36,7 +36,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 describe("Screen fit height ownership", () => {
-	it("unmounting a mirrored pane retains the height measured by Main", () => {
+	it("sets the minimum inside Main and leaves the desk shell height alone", () => {
 		const frames = new Map<number, FrameRequestCallback>();
 		let next = 0;
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -62,38 +62,21 @@ describe("Screen fit height ownership", () => {
 			height: 500,
 			toJSON: () => ({}),
 		});
-		document.documentElement.style.setProperty("--control-height", "348px");
 		const mounted = render(<Layout pane />);
 		act(() => {
 			for (const callback of [...frames.values()]) callback(0);
 			frames.clear();
 		});
 		const shell = requireElement(mounted.container, ".app-shell");
-		const height = shell.style.getPropertyValue(
-			"--screen-playback-required-height",
-		);
-		expect(height).toBe("71px");
-		expect(shell.style.getPropertyValue("--screen-playback-base-height")).toBe(
-			"348px",
-		);
-		expect(
-			mounted.container.querySelector(".screen-playback-fit.screen-bank-fit"),
-		).not.toBeNull();
+		const main = requireElement(mounted.container, ".screen-playback-fit");
+		const measuredHeight = "50px";
+		expect(main.style.getPropertyValue("--main-playback-bank-min-height")).toBe(measuredHeight);
+		expect(shell.style.length).toBe(0);
 		mounted.rerender(<Layout pane={false} />);
-		expect(
-			shell.style.getPropertyValue("--screen-playback-required-height"),
-		).toBe(height);
-		expect(shell.style.getPropertyValue("--screen-playback-base-height")).toBe(
-			"348px",
-		);
+		expect(main.style.getPropertyValue("--main-playback-bank-min-height")).toBe(measuredHeight);
 		mounted.unmount();
-		expect(
-			shell.style.getPropertyValue("--screen-playback-required-height"),
-		).toBe("");
-		expect(shell.style.getPropertyValue("--screen-playback-base-height")).toBe(
-			"",
-		);
-		document.documentElement.style.removeProperty("--control-height");
+		expect(main.style.getPropertyValue("--main-playback-bank-min-height")).toBe("");
+
 	});
 });
 
@@ -166,10 +149,9 @@ describe("Screen fit geometry", () => {
 		const harness = geometryHarness();
 		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
 			function (this: HTMLElement) {
-				const shell = this.closest<HTMLElement>(".app-shell");
-				// The shell's height allocation reflows both the bank and its authored row.
-				const height = shell?.style.getPropertyValue(
-					"--screen-playback-required-height",
+				const host = this.closest<HTMLElement>(".screen-playback-fit");
+				const height = host?.style.getPropertyValue(
+					"--main-playback-bank-min-height",
 				)
 					? 150
 					: 50;
@@ -213,7 +195,7 @@ describe("Screen fit geometry", () => {
 			"44px touch controls",
 		);
 	});
-	it("still blocks controls below 44px after the shell height allocation", () => {
+	it("still blocks controls below 44px after the Main bank height allocation", () => {
 		const harness = geometryHarness();
 		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
 			rectangle(40),

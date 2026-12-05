@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PsnConfiguration, PsnSnapshot } from "../../api/client/psn";
 import { PsnProvider } from "../../features/psn/PsnContext";
@@ -107,6 +107,27 @@ describe("Tracking Settings", () => {
 		);
 		expect(screen.getByLabelText("Port")).toHaveValue("56570");
 		expect(screen.getByLabelText("Stale after (ms)")).toHaveValue("2500");
+	});
+
+	it("changes receive and calibration independently of the unsubmitted network fields", async () => {
+		const { psn, mount } = desk();
+		mount();
+		const group = await screen.findByLabelText("Multicast group");
+		fireEvent.change(group, { target: { value: "239.1.2.3" } });
+		const receive = screen.getByRole("switch", { name: /Receive PosiStageNet/ });
+		fireEvent.click(receive);
+		await waitFor(() => expect(receive).not.toBeChecked());
+		expect(psn.update).toHaveBeenLastCalledWith({ enabled: false });
+		expect(group).toHaveValue("239.1.2.3");
+
+		const origin = screen.getByLabelText("Origin x (m)");
+		fireEvent.change(origin, { target: { value: "1.5" } });
+		fireEvent.blur(origin);
+		await waitFor(() => expect(screen.getByLabelText("Origin x (m)")).toBeEnabled());
+		expect(psn.update).toHaveBeenLastCalledWith({
+			calibration: { offsetMetres: [1.5, 0, 0], rotationDegrees: 0, scale: 1 },
+		});
+		expect(group).toHaveValue("239.1.2.3");
 	});
 
 	it("names what is wrong beside the field and sends nothing", async () => {

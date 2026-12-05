@@ -39,6 +39,8 @@ Unpatched fixtures remain in the show and are information, not errors. Intention
 
 The Help pane renders the same numbered Markdown catalog used to build this manual. Folder navigation selects a topic, safe relative images are loaded from Help assets, and desk buttons, keyboard keys, tables, and links receive their documentation styling. When live Help is enabled, the catalog refreshes automatically.
 
+Enter a term in the Help window's **Search** field. Each result shows the article and a matching excerpt. Select a result to open the article at that passage. Clear the field to return to the topic list.
+
 The catalog remains in a left column and the selected topic remains in a right column, including when Help is embedded as a pane. External links are restricted to safe HTTPS targets and local images cannot traverse outside Help assets.
 
 **Pane configuration:** only common size and removal controls. The selected topic is navigation state rather than a persistent pane-setting field.

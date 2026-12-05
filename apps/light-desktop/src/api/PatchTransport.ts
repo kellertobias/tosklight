@@ -389,6 +389,7 @@ export function toWireFixture(fixture: PatchFixtureWrite): PatchFixtureInput {
 		fixture_number: fixture.fixtureNumber,
 		virtual_fixture_number: fixture.virtualFixtureNumber,
 		name: fixture.name,
+		note: fixture.note,
 		profile_id: fixture.profileId,
 		profile_revision: fixture.profileRevision,
 		mode_id: fixture.modeId,

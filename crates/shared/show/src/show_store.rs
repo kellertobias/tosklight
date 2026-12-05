@@ -2,12 +2,14 @@ use crate::{
     PortableShowObjectRedo, PortableShowObjectUndo, PortableShowRevision, RevisionCopySource,
     StoreError, VersionedObject, connection::configure, portable,
 };
-use light_core::{Revision, ShowId};
+use light_core::{AttributeConfiguration, Revision, ShowId};
 use rusqlite::{Connection, MAIN_DB, OpenFlags, OptionalExtension, params};
 use std::path::Path;
 use uuid::Uuid;
 
 pub const DESK_LAYOUT_ID: &str = "desk";
+pub const ATTRIBUTE_CONFIGURATION_KIND: &str = "attribute_configuration";
+pub const ATTRIBUTE_CONFIGURATION_ID: &str = "default";
 
 /// What identifies one stored object's content without reading it: a write changes the revision,
 /// the time or the length, and a delete and re-create at the same revision still changes the time.
@@ -99,6 +101,20 @@ impl ShowStore {
     }
 
     pub fn create(path: impl AsRef<Path>, name: &str) -> Result<(Self, ShowId), StoreError> {
+        Self::create_with_attribute_configuration(path, name, None)
+    }
+
+    /// Commits the initial attributes with the new show identity at the creation baseline.
+    pub fn create_with_attribute_configuration(
+        path: impl AsRef<Path>,
+        name: &str,
+        attributes: Option<&AttributeConfiguration>,
+    ) -> Result<(Self, ShowId), StoreError> {
+        if let Some(attributes) = attributes {
+            attributes
+                .validate()
+                .map_err(|error| StoreError::Invalid(error.to_string()))?;
+        }
         let mut conn = Connection::open(path)?;
         configure(&conn)?;
         portable::migrate_show(&mut conn)?;
@@ -110,6 +126,9 @@ impl ShowStore {
         )?;
         transaction.execute("INSERT INTO metadata(key,value) VALUES ('name',?1)", [name])?;
         portable::initialise_revision(&transaction)?;
+        if let Some(attributes) = attributes {
+            portable::seed_attribute_configuration(&transaction, attributes)?;
+        }
         portable::stamp_writer_application_version(&transaction)?;
         transaction.commit()?;
         Ok((Self { conn }, id))

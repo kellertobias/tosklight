@@ -125,6 +125,7 @@ function mapFixtureProjection(
 		location: { ...fixture.location },
 		stagePositionSet: fixture.stage_position_set,
 		rotation: { ...fixture.rotation },
+		note: fixture.note,
 		logicalHeads: fixture.logical_heads.map((head) => ({
 			profileHeadId: head.profile_head_id,
 			headIndex: head.head_index,

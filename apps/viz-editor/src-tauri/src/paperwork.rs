@@ -4,6 +4,11 @@ use serde::Deserialize;
 use uuid::Uuid;
 use viz_document::PaperworkMetadata;
 
+#[tauri::command]
+pub fn print_patch_paperwork(webview: tauri::Webview) -> Result<(), String> {
+    webview.print().map_err(|error| error.to_string())
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaperworkInput {

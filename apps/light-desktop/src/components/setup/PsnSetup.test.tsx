@@ -61,7 +61,18 @@ function mount(initial: PsnSnapshot, update = vi.fn().mockResolvedValue({})) {
 	};
 	render(
 		<PsnProvider psn={psn}>
-			<PsnSetup />
+			<PsnSetup pointManagement={{
+				points: [],
+				createdId: null,
+				busy: false,
+				message: null,
+				error: false,
+				canCreate: true,
+				create: vi.fn(),
+				rename: vi.fn(),
+				move: vi.fn(),
+				remove: vi.fn(),
+			}} />
 		</PsnProvider>,
 	);
 	return psn;
@@ -73,15 +84,13 @@ describe("the Tracking tab", () => {
 	it("leaves the source settings to Tracking Settings", async () => {
 		mount(snapshot());
 
-		expect(
-			await screen.findByRole("switch", { name: /Receive PosiStageNet/ }),
-		).toBeInTheDocument();
+		expect(await screen.findByRole("heading", { name: "Zones" })).toBeVisible();
+		expect(screen.getByRole("heading", { name: "Points" })).toBeVisible();
+		expect(screen.queryByRole("switch", { name: /Receive PosiStageNet/ })).toBeNull();
 		expect(screen.queryByLabelText("Multicast group")).toBeNull();
 		expect(screen.queryByLabelText("Port")).toBeNull();
 		expect(screen.queryByLabelText("Stale after (ms)")).toBeNull();
-		expect(
-			screen.getByText(/Multicast group, port and Stale after are in Settings/),
-		).toBeInTheDocument();
+		expect(screen.queryByRole("heading", { name: "Calibration" })).toBeNull();
 	});
 
 	it("says what is arriving, and from whom", async () => {
@@ -138,23 +147,6 @@ describe("the Tracking tab", () => {
 		expect(edit.bindings).toEqual([
 			expect.objectContaining({ trackerId: 3, pointFixtureId: POINT }),
 		]);
-	});
-
-	it("turns the source off without forgetting the bindings", async () => {
-		const update = vi.fn().mockResolvedValue({});
-		const initial = snapshot();
-		initial.configuration.bindings = [
-			{ id: BINDING, trackerId: 3, pointFixtureId: POINT, enabled: true },
-		];
-		mount(initial, update);
-
-		await userEvent.click(
-			await screen.findByRole("switch", { name: /Receive PosiStageNet/ }),
-		);
-
-		await waitFor(() => expect(update).toHaveBeenCalled());
-		// Only what changed travels, so the desk keeps which tracker was which point.
-		expect(update.mock.calls[0][0]).toEqual({ enabled: false });
 	});
 
 	it("shows where a bound point ended up, and when it could not reach", async () => {

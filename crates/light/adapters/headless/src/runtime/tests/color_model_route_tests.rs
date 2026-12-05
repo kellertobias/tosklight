@@ -111,6 +111,7 @@ async fn a_show_without_the_setting_stays_direct_and_an_empty_show_switches_free
     let (state, data_dir) = test_state();
     let app = router(state.clone());
     let (token, _) = login(&app, "Operator").await;
+    set_desk_default(&app, &token, "direct").await;
     let show = create_show(&app, &token, "Legacy colour").await;
     let show_id = show["id"].as_str().unwrap().to_owned();
     let path = show["path"].as_str().unwrap().to_owned();
@@ -168,6 +169,7 @@ async fn switching_a_programmed_show_is_refused_until_its_lossy_impact_is_acknow
     let (state, data_dir) = test_state();
     let app = router(state.clone());
     let (token, _) = login(&app, "Operator").await;
+    set_desk_default(&app, &token, "direct").await;
     let show = create_show(&app, &token, "Programmed colour").await;
     let show_id = show["id"].as_str().unwrap().to_owned();
     let path = show["path"].as_str().unwrap().to_owned();
@@ -260,18 +262,12 @@ async fn the_desk_default_is_copied_into_new_shows_only() {
     let (state, data_dir) = test_state();
     let app = router(state.clone());
     let (token, _) = login(&app, "Operator").await;
-    let before = create_show(&app, &token, "Before the default").await;
-
-    set_desk_default(&app, &token, "intent").await;
     let intent = create_show(&app, &token, "Intent by default").await;
-    assert_eq!(
-        stored_object(intent["path"].as_str().unwrap()).unwrap()["color_model"],
-        "intent"
-    );
-    assert!(
-        stored_object(before["path"].as_str().unwrap()).is_none(),
-        "an existing show is not reinterpreted"
-    );
+    let intent_path = intent["path"].as_str().unwrap();
+    let repository = ActiveShowRepository::open(intent_path).unwrap();
+    let intent_baseline = repository.portable_revision().unwrap();
+    drop(repository);
+    assert_eq!(stored_object(intent_path).unwrap()["color_model"], "intent");
 
     let intent_id = intent["id"].as_str().unwrap().to_owned();
     open(&app, &token, &intent_id).await;
@@ -285,17 +281,36 @@ async fn the_desk_default_is_copied_into_new_shows_only() {
     );
 
     set_desk_default(&app, &token, "direct").await;
+    let direct = create_show(&app, &token, "Direct by choice").await;
+    let direct_path = direct["path"].as_str().unwrap();
+    assert_eq!(
+        ActiveShowRepository::open(direct_path)
+            .unwrap()
+            .portable_revision()
+            .unwrap(),
+        intent_baseline,
+        "the seeded color model is part of the same creation revision"
+    );
     assert_eq!(
         stored_object(intent["path"].as_str().unwrap()).unwrap()["color_model"],
         "intent",
         "changing the desk default later keeps the show's own model"
     );
-    let before_id = before["id"].as_str().unwrap().to_owned();
-    open(&app, &token, &before_id).await;
+    assert!(stored_object(direct_path).is_none());
+    let direct_id = direct["id"].as_str().unwrap();
+    open(&app, &token, direct_id).await;
     assert_eq!(
         state.output.engine().color_model(),
         light_core::ColorProgrammingModel::Direct,
         "opening another show installs that show's model"
+    );
+    set_desk_default(&app, &token, "intent").await;
+    open(&app, &token, &intent_id).await;
+    open(&app, &token, direct_id).await;
+    assert_eq!(
+        snapshot(&app, &token, direct_id).await["configuration"]["color_model"],
+        "direct",
+        "a show created with Direct retains its model when the desk default is Intent"
     );
     let _ = std::fs::remove_dir_all(data_dir);
 }

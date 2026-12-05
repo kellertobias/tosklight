@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { ApiDriver } from "./bench/core/api";
 import { expect, test } from "./bench/core/fixtures";
 import type { LightBench } from "./bench/core/lightBench";
@@ -105,6 +105,17 @@ async function toggle(control: Locator) {
 	await control.locator("..").locator(".ui-switch-track").click();
 }
 
+async function toggleReceive(page: Page) {
+	await showPatchHeader(page).getByRole("button", { name: "Settings", exact: true }).click();
+	const settings = page.getByRole("dialog", { name: "Show Patch" });
+	const receive = settings.getByRole("switch", { name: /Receive PosiStageNet/ });
+	const enabled = await receive.isChecked();
+	await toggle(receive);
+	if (enabled) await expect(receive).not.toBeChecked();
+	else await expect(receive).toBeChecked();
+	await settings.getByRole("button", { name: "Close settings" }).click();
+}
+
 async function universeOne(api: ApiDriver, bench: LightBench) {
 	await bench.tick(25);
 	return (await outputFrame(api)).universes.find((universe) => universe.universe === 1)?.slots ?? [];
@@ -132,8 +143,7 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 	}) => {
 		const rig = await patchTrackingRig(api, show.id);
 		const port = await freePsnPort();
-		// Where the desk listens is a Settings value (PSN-SETTINGS-IN-REACH); this case uses only the
-		// tab's switch, so the bench's own port is stored first while tracking stays off.
+		// Store the bench's port while receiving is off, then turn receiving on in Tracking Settings.
 		await updatePsn(api, { port });
 		const tab = await openTrackingTab(page, desk, api.baseUrl);
 		await expect(tab.locator(".psn-status")).toHaveText("Not listening. Tracking is switched off.");
@@ -147,7 +157,7 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 				.projection.revision;
 		const programmerBefore = await programmerRevision();
 
-		await toggle(tab.getByRole("switch", { name: /Receive PosiStageNet/ }));
+		await toggleReceive(page);
 		await expect(tab.locator(".psn-status")).toContainText(`Listening on 236.10.10.10:${port}`);
 		const stream = track(await openPsnStream(port, "127.0.0.1", "Bench tracking server"));
 		stream.update(
@@ -327,7 +337,7 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 		if (semantic) expect(await moverSlots(api, rig)).not.toEqual(held);
 
 		// 5. Receive off: every bound Point returns to the show at once; the binding stays listed.
-		await toggle(tab.getByRole("switch", { name: /Receive PosiStageNet/ }));
+		await toggleReceive(page);
 		await expect(tab.locator(".psn-status")).toHaveText("Not listening. Tracking is switched off.");
 		expect(near(await framePoint(api, bench, rig), rig.pointOrigin)).toBe(true);
 		await expect(tab.locator(".psn-bindings")).toContainText("Tracker 1 → Presenter point");
@@ -517,9 +527,12 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 			await header.getByRole("tab", { name, exact: true }).click();
 			expect(await places()).toBe(onTracking);
 		}
-		// Tracking fetches again on remount. Wait for the full calibration form
-		// before scrolling or measuring the final control.
-		await expect(page.locator(".psn-setup").getByLabel("Scale", { exact: true })).toBeAttached();
+		// Tracking fetches again on remount. Wait for the zone editor before measuring it.
+		const tracking = page.locator(".psn-setup");
+		await expect(tracking.getByRole("heading", { name: "Zones" })).toBeAttached();
+		await expect(tracking.getByRole("heading", { name: "Points", exact: true })).toBeAttached();
+		await expect(tracking.getByRole("heading", { name: "Calibration" })).toHaveCount(0);
+		await expect(tracking.getByRole("switch", { name: /Receive PosiStageNet/ })).toHaveCount(0);
 		const scroller = page.locator(".patch-configuration-window .patch-configuration-scroll .ui-window-scroller");
 		await scroller.evaluate((node) => {
 			node.scrollTop = node.scrollHeight;
@@ -536,6 +549,9 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 		const group = settings.getByLabel("Multicast group");
 		const port = settings.getByLabel("Port", { exact: true });
 		const stale = settings.getByLabel("Stale after (ms)");
+		await expect(settings.getByRole("switch", { name: /Receive PosiStageNet/ })).toBeChecked();
+		const rotation = settings.getByLabel("Rotation (°)");
+		await expect(rotation).toHaveValue(String(stored.calibration.rotation_degrees));
 		await expect(group).toHaveValue(stored.group);
 		await expect(port).toHaveValue(String(stored.port));
 		await expect(stale).toHaveValue(String(stored.stale_after_millis));
@@ -561,6 +577,9 @@ test.describe("docs/testing/19-tracking-with-posistagenet.md", () => {
 		await expect(group).toHaveValue("239.1.2.3");
 		await expect(port).toHaveValue(String(nextPort));
 		await expect(stale).toHaveValue("2500");
+		await rotation.fill("12.5");
+		await rotation.press("Tab");
+		await expect.poll(async () => (await readPsn(api)).configuration.calibration.rotation_degrees).toBe(12.5);
 		expect((await readPsn(api)).configuration).toMatchObject({
 			group: "239.1.2.3",
 			port: nextPort,

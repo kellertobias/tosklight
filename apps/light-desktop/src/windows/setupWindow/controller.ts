@@ -166,7 +166,7 @@ export function useSetupWindowController() {
 	const [screenCanUndo, setScreenCanUndo] = useState(false);
 	const [screenCanAdd, setScreenCanAdd] = useState(false);
 	const [attributeTab, setAttributeTab] =
-		useState<AttributeSettingsTab>("encoder-groups");
+		useState<AttributeSettingsTab>("attributes");
 	const [networkTab, setNetworkTab] =
 		useState<NetworkSettingsTab>("control-server");
 	const [defaultsTab, setDefaultsTab] =

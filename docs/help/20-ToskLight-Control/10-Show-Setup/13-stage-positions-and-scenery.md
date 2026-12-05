@@ -6,7 +6,7 @@ Control Stage provides a 2D plan and a lightweight 3D wireframe view. For full l
 
 In 2D, choose a view from above, front, back, or either wing in Stage settings. Moving a fixture in Patch updates every view. The 2D view has no separate fixture arrangement to maintain.
 
-Choose **Select fixtures** to work on the Programmer selection, or **Navigate** to orbit and inspect. Navigation leaves fixture positions unchanged. **Open Stage Renderer** in Show Patch opens the dedicated Visualizer beside the patch.
+Choose **Select fixtures** to work on the Programmer selection, or **Navigate** to orbit and inspect. Navigation leaves fixture positions unchanged. **Open Stage Renderer** under **Show Patch > Settings > Actions** opens the dedicated Visualizer beside the patch.
 
 ![Stage selection and view controls](../../assets/screenshots/workflows/stage-window-2d.png)
 

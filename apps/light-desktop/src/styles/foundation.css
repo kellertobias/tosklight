@@ -1516,7 +1516,11 @@ button {
 	background: #10161b;
 	box-shadow: 0 24px 80px #000;
 }
-.modal-card h2 {
+.modal-card:where(:has(> .ui-modal-titlebar)) {
+	max-height: calc(100dvh - 36px);
+	overflow: auto;
+}
+.modal-card h2:not(.ui-modal-title-heading) {
 	margin: 0 0 12px;
 }
 .modal-close {

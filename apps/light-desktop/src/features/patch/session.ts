@@ -268,6 +268,25 @@ export class PatchSession {
 		return this.patchFixtures([], [fixtureId]);
 	}
 
+	deleteMultipatch(fixtureId: string, instanceId: string): Promise<PatchMutationOutcome> {
+		const remove = (fixture: PatchedFixture | undefined) => {
+			const copies = fixture?.multipatch ?? [];
+			if (!fixture || !copies.some((copy) => copy.id === instanceId))
+				throw new Error("The multi-patch copy no longer exists");
+			return changedPatchFixtureCandidate(fixture, {
+				multipatch: copies.filter((copy) => copy.id !== instanceId),
+			});
+		};
+		try {
+			const fixture = this.store.getSnapshot().fixtures.find((candidate) => candidate.fixture_id === fixtureId);
+			return this.queuePatch([remove(fixture)], [], (requestId) => [
+				remove(this.store.fixtureBefore(requestId, fixtureId)),
+			]);
+		} catch (reason) {
+			return Promise.reject(asError(reason));
+		}
+	}
+
 	private queuePatch(
 		initial: readonly PatchFixtureCandidate[],
 		removeFixtureIds: readonly string[],

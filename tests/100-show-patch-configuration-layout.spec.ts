@@ -152,9 +152,8 @@ for (const size of SIZES) {
 		);
 
 		await header.getByRole("tab", { name: "Tracking", exact: true }).click();
-		await expect(
-			page.getByRole("switch", { name: /Receive PosiStageNet/ }),
-		).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Zones" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Points", exact: true })).toBeVisible();
 		expect(await headerPlaces(page)).toEqual(fixtures);
 		await expect(page.getByLabel("Multicast group")).toHaveCount(0);
 		await expectLastReachable(page, page.locator(".psn-setup > :last-child"));

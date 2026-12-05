@@ -8,11 +8,12 @@ import type {
 	PsnZone,
 } from "../../api/client/psn";
 import { usePsn } from "../../features/psn/PsnContext";
+import { useShowPatchDeleteTarget } from "./fixturePatch/showPatchDelete";
 import { PsnBindingList } from "./PsnBindingList";
-import { PsnCalibrationForm } from "./PsnCalibrationForm";
-import { PsnReceiveSwitch } from "./PsnSourceForm";
 import { PsnTrackerTable } from "./PsnTrackerTable";
 import { PsnZoneEditor } from "./PsnZoneEditor";
+import { PointsSetup } from "./points/PointsSetup";
+import type { PointManagement } from "./points/usePointManagement";
 
 /** How often the tab asks again while it is open. */
 const REFRESH_MILLIS = 500;
@@ -25,8 +26,15 @@ const REFRESH_MILLIS = 500;
  * Points, whether a position is stale, where a point ends up — all of that is the desk's answer,
  * read from one request.
  */
-export function PsnSetup({ active = true }: { active?: boolean }) {
+export function PsnSetup({
+	active = true,
+	pointManagement,
+}: {
+	active?: boolean;
+	pointManagement: PointManagement;
+}) {
 	const psn = usePsn();
+	const deleteTarget = useShowPatchDeleteTarget(active);
 	const [snapshot, setSnapshot] = useState<PsnSnapshot | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -61,20 +69,11 @@ export function PsnSetup({ active = true }: { active?: boolean }) {
 		}
 	};
 
-	if (!snapshot) {
-		return (
-			<section className="psn-setup">
-				<h2>Tracking</h2>
-				<ErrorAlert as="p" role={error ? "alert" : undefined}>{error ?? "Reading the tracking configuration…"}</ErrorAlert>
-			</section>
-		);
-	}
-
-	const { configuration, status, points, macros } = snapshot;
-	const bind = (trackerId: number, pointFixtureId: string) =>
-		edit({
+	const bind = (trackerId: number, pointFixtureId: string) => {
+		if (!snapshot) return;
+		void edit({
 			bindings: [
-				...configuration.bindings.filter(
+				...snapshot.configuration.bindings.filter(
 					(binding) => binding.trackerId !== trackerId,
 				),
 				{
@@ -85,16 +84,19 @@ export function PsnSetup({ active = true }: { active?: boolean }) {
 				},
 			],
 		});
+	};
 	return (
 		<section className="psn-setup">
 			<h2>Tracking</h2>
-			<p className="psn-status" role="status">
-				{describeStatus(snapshot)}
-			</p>
-			{status.error && (
-				<ErrorAlert as="p" className="psn-error" role="alert">
-					{status.error}
-				</ErrorAlert>
+			{(snapshot || !error) && (
+				<p className="psn-status" role="status">
+					{snapshot
+						? describeStatus(snapshot)
+						: psn ? "Reading tracking…" : "Live tracking is unavailable."}
+				</p>
+			)}
+			{snapshot?.status.error && (
+				<ErrorAlert as="p" className="psn-error" role="alert">{snapshot.status.error}</ErrorAlert>
 			)}
 			{error && (
 				<ErrorAlert as="p" className="psn-error" role="alert">
@@ -102,46 +104,45 @@ export function PsnSetup({ active = true }: { active?: boolean }) {
 				</ErrorAlert>
 			)}
 
-			<PsnReceiveSwitch
-				configuration={configuration}
-				busy={busy}
-				onEdit={(change) => void edit(change)}
+			{snapshot && (
+				<>
+					<h3>Trackers</h3>
+					<PsnTrackerTable
+						trackers={snapshot.status.trackers}
+						bindings={snapshot.configuration.bindings}
+						points={snapshot.points}
+						busy={busy}
+						onBind={bind}
+					/>
+					<h3>Bound points</h3>
+					<PsnBindingList
+						bindings={snapshot.configuration.bindings}
+						points={snapshot.points}
+						placements={snapshot.status.placements}
+						busy={busy}
+						onEdit={edit}
+						deleteTarget={deleteTarget}
+					/>
+				</>
+			)}
+			<PointsSetup
+				points={pointManagement}
+				bindings={snapshot?.configuration.bindings}
+				deleteTarget={deleteTarget}
 			/>
-			<p className="psn-settings-hint">
-				Multicast group, port and Stale after are in Settings (⚙, top right)
-				under Tracking.
-			</p>
-
-			<h3>Trackers</h3>
-			<PsnTrackerTable
-				trackers={status.trackers}
-				bindings={configuration.bindings}
-				points={points}
-				busy={busy}
-				onBind={(trackerId, pointFixtureId) =>
-					void bind(trackerId, pointFixtureId)
-				}
-			/>
-
-			<h3>Bound points</h3>
-			<PsnBindingList
-				bindings={configuration.bindings}
-				points={points}
-				placements={status.placements}
-				busy={busy}
-				onEdit={edit}
-			/>
-
-			<h3>Zones</h3>
-			<PsnZoneEditor
-				zones={configuration.zones}
-				macros={macros}
-				occupiedZoneIds={status.occupiedZoneIds}
-				busy={busy}
-				onChange={(zones: PsnZone[]) => void edit({ zones })}
-			/>
-
-			<PsnCalibrationForm configuration={configuration} onEdit={edit} />
+			{snapshot && (
+				<>
+					<h3>Zones</h3>
+					<PsnZoneEditor
+						zones={snapshot.configuration.zones}
+						macros={snapshot.macros}
+						occupiedZoneIds={snapshot.status.occupiedZoneIds}
+						busy={busy}
+						onChange={(zones: PsnZone[]) => edit({ zones })}
+						deleteTarget={deleteTarget}
+					/>
+				</>
+			)}
 		</section>
 	);
 }

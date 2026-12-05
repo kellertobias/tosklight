@@ -1823,6 +1823,15 @@ button:not(:disabled):active {
 .shapers-special-dialog-card .special-dialog-content {
 	height: min(480px, calc(100vh - 180px));
 }
+.shapers-empty-state {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	margin: 0;
+	padding: 16px;
+	color: var(--muted);
+	text-align: center;
+}
 .shapers-special-dialog {
 	height: 100%;
 	display: grid;
@@ -2391,15 +2400,17 @@ button:not(:disabled):active {
 	min-width: 0;
 	padding: 12px;
 }
-.patch-configuration-content .psn-setup > h2:first-child,
-.patch-configuration-content .points-setup > h2:first-child {
+.patch-configuration-content .psn-setup > h2:first-child {
 	margin-top: 0;
 }
-/* Show Patch > Points (TL-651): the table reuses the Media Servers table. */
 .points-setup {
 	display: grid;
 	gap: 8px;
 	min-width: 0;
+	margin-top: 16px;
+}
+.points-setup > h3 {
+	margin: 0;
 }
 .points-setup > p {
 	margin: 0;
@@ -2430,6 +2441,11 @@ button:not(:disabled):active {
 }
 .tracking-settings > h3 {
 	margin: 0;
+}
+.show-patch-settings-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 .tracking-settings-actions {
 	display: flex;

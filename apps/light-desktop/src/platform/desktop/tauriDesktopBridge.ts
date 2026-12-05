@@ -144,6 +144,7 @@ export const tauriDesktopBridge: DesktopBridge = {
 	closeConsoleScreen: (screenId) =>
 		invoke("close_console_screen", { screenId }),
 	openVisualizer: () => invoke("open_visualizer"),
+	printPatchPaperwork: () => invoke("print_patch_paperwork"),
 	setStagePaneSelection: (paneId, fixtures) => {
 		const snapshot = [...fixtures];
 		return stagePaneCommands.run(paneId, () => invoke("set_stage_pane_selection", { paneId, fixtures: snapshot }));

@@ -364,6 +364,7 @@ fn main() {
         .manage(network_sources::NetworkSourcesMonitor::default())
         .manage(Arc::new(verify::SurfaceReady::default()))
         .invoke_handler(tauri::generate_handler![
+            paperwork::print_patch_paperwork,
             session::create_document,
             session::open_document,
             mcp::mcp_configuration,

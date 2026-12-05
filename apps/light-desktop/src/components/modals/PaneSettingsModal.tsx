@@ -43,7 +43,10 @@ import { PlaybackPaneSettings } from "./PlaybackPaneSettings";
 import {
 	importCsvGroup,
 	PATCH_IMPORT_CSV_EVENT,
+	PATCH_PANE_ACTION_EVENT,
 	PatchColumnSwitches,
+	type PatchSettingsAction,
+	PatchSettingsActions,
 } from "../setup/fixturePatch/ShowPatchSettings";
 import { TrackingSettingsForm } from "../setup/PsnSourceForm";
 import { PoolColorSettings } from "../shared/PoolColorSettings";
@@ -600,8 +603,6 @@ export function PatchPaneSettings({ pane }: { pane: PaneModel }) {
 					})
 				}
 			/>
-			<h3>Tracking</h3>
-			<TrackingSettingsForm />
 		</section>
 	);
 }
@@ -612,6 +613,7 @@ function paneSpecificTabs(
 	fixturePaneCueLists: readonly FixtureSheetCuelistOption[],
 	fixturePaneSelectedCueListId: string,
 	close: () => void,
+	stageRendererAvailable: boolean,
 ) {
 	const tabs: WindowSettingsTab[] = [];
 	if (pane.kind === "cues")
@@ -681,12 +683,38 @@ function paneSpecificTabs(
 				/>
 			),
 		});
-	if (pane.kind === "patch")
-		tabs.push({
-			id: "patch",
-			label: "Show Patch",
-			content: <PatchPaneSettings pane={pane} />,
-		});
+	if (pane.kind === "patch") {
+		const launch = (action: PatchSettingsAction) => {
+			close();
+			window.dispatchEvent(
+				new CustomEvent(PATCH_PANE_ACTION_EVENT, {
+					detail: { paneId: pane.id, action },
+				}),
+			);
+		};
+		tabs.push(
+			{
+				id: "patch",
+				label: "Show Patch",
+				content: <PatchPaneSettings pane={pane} />,
+			},
+			{
+				id: "patch-tracking",
+				label: "Tracking",
+				content: <TrackingSettingsForm />,
+			},
+			{
+				id: "patch-actions",
+				label: "Show Patch Actions",
+				content: (
+					<PatchSettingsActions
+						onOpenPaperwork={() => launch("paperwork")}
+						onOpenStageWindow={stageRendererAvailable ? () => launch("stage-renderer") : undefined}
+					/>
+				),
+			},
+		);
+	}
 	if (pane.kind === "playbacks")
 		tabs.push(
 			{
@@ -732,6 +760,7 @@ export function PaneSettingsModal() {
 
 function PaneSettingsDialog({ pane }: { pane: PaneModel }) {
 	const { state, dispatch } = useApp();
+	const desktop = useDesktopBridge();
 	const cuePaneCueLists = useCuePaneCuelistPlaybacks(pane.kind === "cues");
 	const fixturePaneCuelists = useFixtureSheetCuelistAuthority({
 		enabled: pane.kind === "fixtures",
@@ -747,6 +776,7 @@ function PaneSettingsDialog({ pane }: { pane: PaneModel }) {
 			fixturePaneCuelists.cueLists,
 			fixturePaneCuelists.selectedCueListId,
 			close,
+			desktop.available,
 		),
 	];
 	// A Show Patch pane has no header ⚙ of its own, so its Import CSV lives here.

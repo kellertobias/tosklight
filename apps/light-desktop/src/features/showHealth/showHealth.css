@@ -1,7 +1,8 @@
-.show-health-window {
-	width: min(1000px, 95vw);
-	max-height: 90vh;
-	overflow: auto;
+.ui-modal-stack-layer > .show-health-window[role="dialog"] {
+	width: min(1000px, 100%);
+}
+.show-health-body > p:first-child {
+	margin-top: 0;
 }
 .show-health-actions {
 	display: flex;

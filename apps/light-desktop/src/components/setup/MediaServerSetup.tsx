@@ -15,6 +15,8 @@ import {
 	MediaServerTable,
 	type RowMessage,
 } from "./MediaServerTable";
+import { ShowPatchDeleteDialog } from "./fixturePatch/ShowPatchDeleteDialog";
+import { useShowPatchDeleteTarget } from "./fixturePatch/showPatchDelete";
 import {
 	DEFAULT_MEDIA_HTTP_PORT,
 	fixtureDraft,
@@ -48,6 +50,8 @@ export function MediaServerSetup({
 	const server = useMediaServers();
 	const patch = usePatch();
 	usePatchView(active);
+	const deleteTarget = useShowPatchDeleteTarget(active);
+	const [serverToDelete, setServerToDelete] = useState<PatchedFixture | null>(null);
 	const own = useMediaServerDiscovery(active && !shared);
 	const discovery = shared ?? own;
 	const mediaFixtures = useMemo(
@@ -82,8 +86,24 @@ export function MediaServerSetup({
 						{patch.error}
 					</ErrorAlert>
 				)}
-				<MediaServerTable rows={rows} />
+				<MediaServerTable
+					rows={rows}
+					requestDelete={deleteTarget.armed ? (fixture) => {
+						if (serverToDelete || patch.pendingFixtureIds.has(fixture.fixture_id) || !deleteTarget.consume()) return false;
+						setServerToDelete(fixture);
+						return true;
+					} : undefined}
+				/>
 			</section>
+			{serverToDelete && (
+				<ShowPatchDeleteDialog
+					title={`Delete Media Server ${serverToDelete.name || serverToDelete.definition.name}?`}
+					onConfirm={() => patch.deleteFixture(serverToDelete.fixture_id)}
+					onClose={() => setServerToDelete(null)}
+				>
+					<p>Remove this Media Server fixture from the show?</p>
+				</ShowPatchDeleteDialog>
+			)}
 			<DiscoveredMediaServers
 				controller={discovery}
 				fixtures={mediaFixtures}

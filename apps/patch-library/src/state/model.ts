@@ -135,6 +135,7 @@ export function patchedFixtureCandidate(
 			fixtureNumber: fixture.fixture_number ?? null,
 			virtualFixtureNumber: fixture.virtual_fixture_number ?? null,
 			name: fixture.name || fixture.definition.name,
+			note: fixture.note,
 			profileId,
 			profileRevision,
 			modeId,
@@ -256,6 +257,7 @@ export function projectionToPatchedFixture(
 		fixture_number: projection.fixtureNumber,
 		virtual_fixture_number: projection.virtualFixtureNumber,
 		name: projection.name,
+		note: projection.note,
 		definition: (() => {
 			const identities = profile.referencedModes.find(
 				(m) => m.modeId === projection.modeId,

@@ -14,6 +14,7 @@ import {
 	type ProgrammerValuesMutation,
 } from "./bench/programmer/programmerValues";
 import { BrowserPatch } from "./bench/show-setup/patchScenario";
+import { loadCanonicalCopy } from "./support/catalog";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -55,21 +56,27 @@ interface ColorShow {
 }
 
 test.describe("docs/testing/26-color-intent.md", () => {
-	test("COLORINTENT-001 @ui › existing and Direct-default shows stay Direct; the desk default only seeds new shows", async ({
+	test("COLORINTENT-001 @ui › new shows start in Color Intent and existing shows keep their model", async ({
 		api,
 		bench,
 		desk,
 		page,
-		show: existing,
+		show: fresh,
 	}) => {
 		test.setTimeout(120_000);
-		// A show that existed before the feature stores no colour model and reads Direct.
+		expect(await colorModel(api, fresh.id)).toBe("intent");
+		expect(await storedColorModel(api, fresh.id)).toBe("intent");
+		const existing = await loadCanonicalCopy(api, bench, "legacy-color-model", "compact-rig");
 		expect(await colorModel(api, existing.id)).toBe("direct");
 		expect(await storedColorModel(api, existing.id)).toBeUndefined();
 
 		await desk.open(api.baseUrl);
+		await openSetup(page, "Attributes & encoders");
+		await expect(page.getByRole("tab", { name: "Attributes", exact: true })).toHaveAttribute("aria-selected", "true");
 		await openSetup(page, "Defaults", "New shows");
-		await expect(defaultModelField(page)).toContainText("Direct");
+		await expect(defaultModelField(page)).toContainText("Color Intent");
+		await chooseOption(page, defaultModelField(page), "Direct");
+		await expect.poll(async () => (await deskConfiguration(api)).color_programming_model_default).toBe("direct");
 
 		// Created while the desk default reads Direct: Direct and nothing stored. Since programming
 		// contract 1 the Color dialog programs the whole colour on `color` in every model, never a
@@ -543,7 +550,7 @@ test.describe("docs/testing/26-color-intent.md", () => {
 		page,
 	}) => {
 		test.setTimeout(120_000);
-		const show = await createRiggedShow(api, page, desk, "Direct");
+		const show = await createRiggedShow(api, page, desk, "Direct", "direct");
 		// A fixture-native colour value that a contract-1 show can hold: a colour-wheel slot on
 		// a wheel fixture. (A single colour-channel percentage such as White is legacy
 		// programming since programming contract 1 and is refused before it is stored.)
@@ -1257,7 +1264,7 @@ async function saveMeasuredWheelProfile(api: ApiDriver) {
 // ---------------------------------------------------------------------------------------------
 // Operator UI
 
-async function openSetup(page: Page, section: string, tab: string) {
+async function openSetup(page: Page, section: string, tab?: string) {
 	const setup = page.locator(".setup-window");
 	if (!(await setup.isVisible())) {
 		await page.getByRole("button", { name: /Open show menu/ }).click();
@@ -1270,7 +1277,7 @@ async function openSetup(page: Page, section: string, tab: string) {
 		.locator("nav")
 		.getByRole("button", { name: section, exact: true })
 		.click();
-	await page.getByRole("tab", { name: tab, exact: true }).click();
+	if (tab) await page.getByRole("tab", { name: tab, exact: true }).click();
 }
 
 function defaultModelField(page: Page) {

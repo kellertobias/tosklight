@@ -1,5 +1,5 @@
 import { createContext, type PropsWithChildren, useContext } from "react";
-import type { PsnEdit, PsnSnapshot } from "../../api/client/psn";
+import type { PsnConfiguration, PsnEdit, PsnSnapshot } from "../../api/client/psn";
 
 /**
  * What the Tracking tab is allowed to do: read everything at once, and edit what changed.
@@ -10,7 +10,7 @@ import type { PsnEdit, PsnSnapshot } from "../../api/client/psn";
  */
 export interface PsnState {
 	snapshot: () => Promise<PsnSnapshot>;
-	update: (edit: PsnEdit) => Promise<unknown>;
+	update: (edit: PsnEdit) => Promise<PsnConfiguration>;
 }
 
 const PsnContext = createContext<PsnState | null>(null);

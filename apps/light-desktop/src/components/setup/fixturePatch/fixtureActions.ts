@@ -1,4 +1,4 @@
-import type { PatchedFixture } from "../../../api/types";
+import type { MultiPatchInstance, PatchedFixture } from "../../../api/types";
 import { changedPatchFixtureCandidate } from "../../../features/patch/PatchContext";
 import { isVisualOnly } from "../patchUtils";
 import type { PatchController, PatchRowMouseEvent } from "./controller";
@@ -66,39 +66,39 @@ export async function unpatchCurrentFixture(controller: PatchController) {
 export function requestFixtureDelete(
 	controller: PatchController,
 	fixture: PatchedFixture,
+	instance: MultiPatchInstance | null = null,
 ) {
-	controller.ui.setSelectedFixture(fixture.fixture_id);
-	controller.ui.setDeleteConfirm(fixture);
-	controller.ui.setDeleteArmed(false);
+	if (controller.ui.deleteConfirm || !controller.deleteTarget.consume()) return false;
+	controller.ui.setDeleteConfirm({ fixture, instance });
+	return true;
 }
 
 export async function deleteFixture(controller: PatchController) {
-	const fixture = controller.ui.deleteConfirm;
-	if (!fixture) return;
-	if (await controller.patch.deleteFixture(fixture.fixture_id)) {
-		controller.ui.setDeleteConfirm(null);
-		controller.ui.setDeleteArmed(false);
-		if (controller.ui.selectedFixture === fixture.fixture_id)
-			controller.ui.setSelectedFixture(null);
-		cancelEdit(controller);
-	}
+	const target = controller.ui.deleteConfirm;
+	if (!target) return false;
+	const fixtureId = target.fixture.fixture_id;
+	const removed = target.instance
+		? await controller.patch.deleteMultipatch(fixtureId, target.instance.id)
+		: await controller.patch.deleteFixture(fixtureId);
+	if (!removed) return false;
+	controller.ui.setDeleteConfirm(null);
+	if (!target.instance && controller.ui.selectedFixture === fixtureId)
+		controller.ui.setSelectedFixture(null);
+	return true;
 }
 
 export async function unpatchFixtureFromDeleteConfirm(
 	controller: PatchController,
 ) {
-	const fixture = controller.ui.deleteConfirm;
-	if (!fixture) return;
-	if (
-		await controller.patch.updateFixture(
-			fixture.fixture_id,
-			unpatchFixtureChanges(fixture),
-		)
-	) {
-		controller.ui.setDeleteConfirm(null);
-		controller.ui.setDeleteArmed(false);
-		cancelEdit(controller);
-	}
+	const target = controller.ui.deleteConfirm;
+	const fixture = controller.data.all.find((candidate) => candidate.fixture_id === target?.fixture.fixture_id);
+	if (!fixture || target?.instance) return false;
+	const unpatched = await controller.patch.updateFixture(
+		fixture.fixture_id,
+		unpatchFixtureChanges(fixture),
+	);
+	if (unpatched) controller.ui.setDeleteConfirm(null);
+	return unpatched;
 }
 
 export async function unpatchConflictsAndApply(controller: PatchController) {
@@ -198,10 +198,6 @@ export function selectPatchFixture(
 	event: PatchRowMouseEvent,
 ) {
 	const { ui, appState } = controller;
-	if (ui.deleteArmed) {
-		requestFixtureDelete(controller, fixture);
-		return;
-	}
 	ui.setSelectedFixture(fixture.fixture_id);
 	if (appState.patchSetArmed) return;
 	const ordered = controller.data.visible;

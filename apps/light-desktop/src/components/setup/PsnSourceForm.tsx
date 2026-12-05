@@ -4,36 +4,14 @@ import {
 	Button,
 	FormLayout,
 	NumberField,
+	SelectField,
 	SwitchField,
 	TextField,
 } from "@tosklight/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PsnConfiguration, PsnEdit } from "../../api/client/psn";
 import { usePsn } from "../../features/psn/PsnContext";
-
-/** The receive switch stays on the Tracking page: it is what an operator reaches for there. */
-export function PsnReceiveSwitch({
-	configuration,
-	busy,
-	onEdit,
-}: {
-	configuration: PsnConfiguration;
-	busy: boolean;
-	onEdit: (edit: PsnEdit) => void;
-}) {
-	return (
-		<FormLayout columns={1}>
-			<SwitchField
-				label="Receive PosiStageNet"
-				offLabel="Off"
-				onLabel="Listening"
-				checked={configuration.enabled}
-				disabled={busy}
-				onChange={(event) => onEdit({ enabled: event.target.checked })}
-			/>
-		</FormLayout>
-	);
-}
+import { PsnCalibrationForm } from "./PsnCalibrationForm";
 
 type SourceDraft = { group: string; port: string; staleAfter: string };
 type SourceErrors = Partial<Record<keyof SourceDraft, string>>;
@@ -67,6 +45,55 @@ function draftOf(configuration: PsnConfiguration): SourceDraft {
 	};
 }
 
+function sourceEdit(stored: PsnConfiguration, draft: SourceDraft): PsnEdit {
+	const group = draft.group.trim();
+	const port = Number(draft.port);
+	const staleAfterMillis = Number(draft.staleAfter);
+	return {
+		...(group !== stored.group ? { group } : {}),
+		...(port !== stored.port ? { port } : {}),
+		...(staleAfterMillis !== stored.staleAfterMillis ? { staleAfterMillis } : {}),
+	};
+}
+
+function TrackingAddressFields({ draft, errors, busy, onChange }: {
+	draft: SourceDraft;
+	errors: SourceErrors;
+	busy: boolean;
+	onChange: (field: keyof SourceDraft, value: string) => void;
+}) {
+	return (
+		<>
+			<TextField
+				label="Multicast group"
+				value={draft.group}
+				error={errors.group}
+				disabled={busy}
+				onChange={(event) => onChange("group", event.target.value)}
+			/>
+			<NumberField
+				label="Port"
+				min="1"
+				max="65535"
+				value={draft.port}
+				error={errors.port}
+				disabled={busy}
+				onChange={(event) => onChange("port", event.target.value)}
+			/>
+			<NumberField
+				label="Stale after (ms)"
+				description="How long without a packet before a tracker is called stale. A stale tracker still holds its last position."
+				min="50"
+				max="60000"
+				value={draft.staleAfter}
+				error={errors.staleAfter}
+				disabled={busy}
+				onChange={(event) => onChange("staleAfter", event.target.value)}
+			/>
+		</>
+	);
+}
+
 /**
  * Tracking Settings: where the desk listens and when a silent tracker counts as stale.
  *
@@ -80,7 +107,9 @@ export function TrackingSettingsForm() {
 	const [errors, setErrors] = useState<SourceErrors>({});
 	const [failure, setFailure] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
-	const [busy, setBusy] = useState(false);
+	const [pending, setPending] = useState<"source" | "settings" | null>(null);
+	const saving = useRef(false);
+	const busy = pending !== null;
 
 	const load = useCallback(async () => {
 		if (!psn) return;
@@ -116,69 +145,67 @@ export function TrackingSettingsForm() {
 		setErrors((current) => ({ ...current, [field]: undefined }));
 		setSaved(false);
 	};
-	const edit: PsnEdit = {};
-	if (draft.group.trim() !== stored.group) edit.group = draft.group.trim();
-	if (Number(draft.port) !== stored.port) edit.port = Number(draft.port);
-	if (Number(draft.staleAfter) !== stored.staleAfterMillis)
-		edit.staleAfterMillis = Number(draft.staleAfter);
+	const edit = sourceEdit(stored, draft);
 	const dirty = Object.keys(edit).length > 0;
 
-	const apply = async () => {
+	const save = async (change: PsnEdit, kind: "source" | "settings") => {
+		if (saving.current) return;
+		saving.current = true;
+		setPending(kind);
+		setFailure(null);
+		try {
+			const configuration = await psn.update(change);
+			setStored(configuration);
+			if (kind === "source") {
+				setDraft(draftOf(configuration));
+				setSaved(true);
+			}
+		} catch (cause) {
+			setFailure(
+				`The desk refused the tracking settings: ${formatErrorDetails(cause)}. ${
+					kind === "source" ? "Correct the value and apply again." : "Check the value and try again."
+				}`,
+			);
+		} finally {
+			saving.current = false;
+			setPending(null);
+		}
+	};
+	const apply = () => {
 		const found = validateTrackingSource(draft);
 		setErrors(found);
 		setSaved(false);
-		if (Object.keys(found).length) return;
-		setBusy(true);
-		setFailure(null);
-		try {
-			await psn.update(edit);
-			await load();
-			setSaved(true);
-		} catch (cause) {
-			setFailure(
-				`The desk refused the tracking settings: ${formatErrorDetails(cause)}. Correct the value and apply again.`,
-			);
-		} finally {
-			setBusy(false);
-		}
+		if (!Object.keys(found).length) void save(edit, "source");
 	};
 
 	return (
 		<section className="tracking-settings">
 			<h3>PosiStageNet source</h3>
 			<FormLayout columns={1} labelPlacement="top">
-				<TextField
-					label="Multicast group"
-					value={draft.group}
-					error={errors.group}
+				<SwitchField
+					label="Receive PosiStageNet"
+					offLabel="Off"
+					onLabel="Listening"
+					checked={stored.enabled}
 					disabled={busy}
-					onChange={(event) => change("group", event.target.value)}
+					onChange={(event) => void save({ enabled: event.target.checked }, "settings")}
 				/>
-				<NumberField
-					label="Port"
-					min="1"
-					max="65535"
-					value={draft.port}
-					error={errors.port}
+				<TrackingAddressFields draft={draft} errors={errors} busy={busy} onChange={change} />
+				<SelectField
+					label="Interface"
+					value={stored.interface ?? ""}
 					disabled={busy}
-					onChange={(event) => change("port", event.target.value)}
-				/>
-				<NumberField
-					label="Stale after (ms)"
-					description="How long without a packet before a tracker is called stale. A stale tracker still holds its last position."
-					min="50"
-					max="60000"
-					value={draft.staleAfter}
-					error={errors.staleAfter}
-					disabled={busy}
-					onChange={(event) => change("staleAfter", event.target.value)}
+					options={[
+						{ value: "", label: "Any network card" },
+						...(stored.interface ? [{ value: stored.interface, label: stored.interface }] : []),
+					]}
+					onChange={(value) => void save({ interface: value || null }, "settings")}
 				/>
 			</FormLayout>
-			{failure && <ErrorAlert as="p" role="alert">{failure}</ErrorAlert>}
 			<div className="tracking-settings-actions">
 				{saved && !dirty && <span role="status">Tracking settings saved.</span>}
-				<Button disabled={busy || !dirty} onClick={() => void apply()}>
-					{busy ? "Applying…" : "Apply tracking settings"}
+				<Button disabled={busy || !dirty} onClick={apply}>
+					{pending === "source" ? "Applying…" : "Apply tracking settings"}
 				</Button>
 				<Button
 					disabled={busy || !dirty}
@@ -190,6 +217,12 @@ export function TrackingSettingsForm() {
 					Revert
 				</Button>
 			</div>
+			<PsnCalibrationForm
+				configuration={stored}
+				disabled={busy}
+				onEdit={(change) => void save(change, "settings")}
+			/>
+			{failure && <ErrorAlert as="p" role="alert">{failure}</ErrorAlert>}
 		</section>
 	);
 }

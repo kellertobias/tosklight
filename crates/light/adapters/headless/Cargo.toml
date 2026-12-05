@@ -44,9 +44,10 @@ light-patch-wire.workspace = true
 # MVR export turns a lamp's body about the bracket hinge the Visualizer uses (TL-477).
 viz-project.workspace = true
 parking_lot.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false }
 rustc-hash.workspace = true
 rusqlite.workspace = true
-rust-embed.workspace = true
+rust-embed = { workspace = true, features = ["include-exclude"] }
 serde.workspace = true
 serde_ignored.workspace = true
 serde_json.workspace = true

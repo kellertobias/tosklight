@@ -12,8 +12,13 @@ use std::{
     path::{Component, Path as FsPath, PathBuf},
 };
 
+#[path = "help/search.rs"]
+mod search;
+
 #[derive(RustEmbed)]
 #[folder = "../../../../docs/help"]
+#[exclude = ".tooling/**"]
+#[exclude = "**/.DS_Store"]
 struct EmbeddedHelp;
 
 #[derive(Clone, Debug, Serialize)]
@@ -49,6 +54,7 @@ where
 {
     Router::new()
         .route("/api/v2/help", get(catalog))
+        .route("/api/v2/help/search", get(search::search))
         .route("/api/v2/help/topics/{*id}", get(topic))
         .route("/api/v2/help/assets/{*path}", get(asset))
 }
@@ -68,9 +74,9 @@ fn live_help_dir() -> Option<PathBuf> {
 
 fn safe_relative(path: &str) -> bool {
     !path.is_empty()
-        && FsPath::new(path)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
+        && FsPath::new(path).components().all(|part| {
+            matches!(part, Component::Normal(name) if !name.to_string_lossy().starts_with('.'))
+        })
 }
 
 fn is_markdown_path(path: &str) -> bool {
@@ -111,6 +117,9 @@ fn collect_live_markdown(
     let entries = std::fs::read_dir(directory)
         .map_err(|error| format!("Unable to read {}: {error}", directory.display()))?;
     for entry in entries.filter_map(Result::ok) {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         let path = entry.path();
         if path.is_dir() {
             collect_live_markdown(root, &path, files)?;
@@ -350,6 +359,7 @@ mod tests {
         assert!(safe_relative("images/console.png"));
         assert!(!safe_relative("../secret"));
         assert!(!safe_relative("/absolute"));
+        assert!(!safe_relative(".tooling/package.json"));
         assert!(is_markdown_path("00-Quick-Start/index.md"));
         assert!(is_markdown_path("folder/index.md"));
     }
@@ -386,5 +396,11 @@ mod tests {
                 |path| path == "20-ToskLight-Control/20-Programmer-and-Cues/01-command-line.md"
             )
         );
+    }
+
+    #[test]
+    fn embedded_help_includes_authored_images_and_excludes_authoring_tools() {
+        assert!(EmbeddedHelp::get("assets/branding/tosklight-suite.png").is_some());
+        assert!(!EmbeddedHelp::iter().any(|path| path.starts_with(".tooling/")));
     }
 }

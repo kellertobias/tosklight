@@ -7,6 +7,7 @@ test("@ui Show Health finds a broken Group, fixes once, undoes and opens the exa
 	page,
 	show,
 }) => {
+	await page.setViewportSize({ width: 1024, height: 420 });
 	const missing = crypto.randomUUID();
 	await api.seedShowObject(show.id, "group", "75", {
 		id: "75",
@@ -27,6 +28,15 @@ test("@ui Show Health finds a broken Group, fixes once, undoes and opens the exa
 	await expect(health).toBeVisible();
 	const broken = health.locator("li").filter({ hasText: missing });
 	await expect(broken).toHaveCount(1);
+	const title = health.getByRole("heading", { name: "Show Health" });
+	const runCheck = health.getByRole("button", { name: "Run check" });
+	const close = health.getByRole("button", { name: /^Close/ });
+	const beforeScroll = await Promise.all([title.boundingBox(), runCheck.boundingBox(), close.boundingBox()]);
+	const results = health.locator(".ui-modal-frame-body");
+	await results.evaluate((body) => { body.scrollTop = body.scrollHeight; });
+	await expect.poll(() => results.evaluate((body) => body.scrollTop)).toBeGreaterThan(0);
+	expect(await Promise.all([title.boundingBox(), runCheck.boundingBox(), close.boundingBox()])).toEqual(beforeScroll);
+	await expect(close).toBeInViewport();
 	await expect(health.getByText(/Intentionally empty/)).toHaveCount(0);
 	await broken.getByRole("button", { name: "Remove missing fixtures" }).click();
 	await expect(

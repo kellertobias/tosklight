@@ -50,6 +50,9 @@ async fn update_configuration(
 #[tokio::test]
 async fn attribute_configuration_defaults_persist_and_replay_without_eager_show_mutation() {
     let (state, data_dir) = test_state();
+    state.installation.update_configuration(|configuration| {
+        configuration.color_programming_model_default = light_core::ColorProgrammingModel::Direct;
+    });
     let app = router(state.clone());
     let (token, _) = login(&app, "Operator").await;
     let show = create_show(&app, &token, "Attribute configuration").await;

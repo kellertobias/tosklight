@@ -1,22 +1,26 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { build } from "esbuild";
-import path from "node:path";
 import { writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
-test("TL714 Screen pane fits 15 faders with three actions and 15 buttons, recovers after enlargement", async ({ page }, testInfo) => {
+async function loadPlaybackFixture(page: Page, testInfo: TestInfo, markup: string) {
 	const result = await build({
-		entryPoints: [path.resolve("tests/bench/playbacks/screenPlaybackFitGeometry.fixture.tsx")],
+		entryPoints: [fileURLToPath(new URL("./bench/playbacks/screenPlaybackFitGeometry.fixture.tsx", import.meta.url))],
 		bundle: true, write: false, format: "iife", jsx: "automatic",
 		outfile: testInfo.outputPath("screen-fit-fixture.js"),
 		define: { "process.env.NODE_ENV": '"production"' },
 		loader: { ".woff2": "dataurl", ".woff": "dataurl", ".svg": "dataurl", ".png": "dataurl" },
 	});
-	await page.setViewportSize({ width: 900, height: 500 });
-	await page.setContent('<div id="root"></div>');
+	await page.setContent(markup);
 	for (const file of result.outputFiles) {
 		if (file.path.endsWith(".css")) await page.addStyleTag({ content: file.text });
 		if (file.path.endsWith(".js")) await page.addScriptTag({ content: file.text });
 	}
+}
+
+test("TL714 Screen pane fits 15 faders with three actions and 15 buttons, recovers after enlargement", async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 900, height: 500 });
+	await loadPlaybackFixture(page, testInfo, '<div id="root"></div>');
 	const bank = page.locator(".playback-fader-bank");
 	await expect(bank.locator("article")).toHaveCount(30);
 
@@ -59,7 +63,7 @@ test("TL714 Screen pane fits 15 faders with three actions and 15 buttons, recove
 	expect(geometry.inert).toBe(false);
 	const fence = bank.locator(".playback-solo-fence-overlay");
 	await expect(fence).toBeVisible();
-	await expect.poll(() => fence.locator("line").count()).toBeGreaterThan(0);
+	await expect.poll(() => fence.locator("path[data-solo-region]").count()).toBeGreaterThan(0);
 	const fenceGeometry = await fence.evaluate((element) => {
 		const box = element.getBoundingClientRect();
 		const grid = element.parentElement!.getBoundingClientRect();
@@ -87,4 +91,20 @@ test("TL714 Screen pane fits 15 faders with three actions and 15 buttons, recove
 	await testInfo.attach("screen-pane-actual-card-geometry", {
 		path: geometryPath, contentType: "application/json",
 	});
+});
+
+test("Software Main scrolls a tall Playback bank inside the Programmer height", async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1400, height: 760 });
+	await loadPlaybackFixture(page, testInfo, '<div id="root" data-main></div>');
+	const controls = page.locator(".control-section");
+	const programmer = await controls.boundingBox();
+	await page.getByRole("button", { name: "Toggle control view" }).click();
+	const scroller = controls.locator(".screen-playback-fit-viewport");
+	await expect.poll(() => scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+	const last = controls.locator(".playback-fader-bank article").last().getByRole("button", { name: "GO", exact: true });
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport();
+	await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+	await expect(controls.locator(".screen-playback-fit-status")).toHaveCount(0);
+	expect(await controls.boundingBox()).toEqual(programmer);
 });

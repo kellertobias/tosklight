@@ -201,10 +201,10 @@ pub(super) async fn upload_show(
     } else if !path.exists() {
         if input.name == default_show::name() {
             default_show::initialise(&path).map_err(ApiError::store)?;
+            super::new_show_defaults::apply_new_show_defaults_to_seeded_show(&state, &path)?;
         } else {
-            initialise_show(&path, &input.name).map_err(ApiError::store)?;
+            super::new_show_defaults::initialise_new_show(&state, &path, &input.name)?;
         }
-        super::new_show_defaults::apply_new_show_defaults(&state, &path)?;
     }
     let entry = state
         .installation

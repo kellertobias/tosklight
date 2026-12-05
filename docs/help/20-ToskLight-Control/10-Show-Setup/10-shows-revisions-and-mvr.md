@@ -2,6 +2,10 @@
 
 Keep the native `.show` file as the production source. It contains the patch, installed positions, embedded fixture profiles, Groups, Presets, Cuelists, Playbacks, and other show objects. Desk configuration stays with the installation.
 
+## Inspect the current show
+
+Select **Current show** in the Show menu to open **Show Information**. It shows the current color programming model, available Attributes, fixture counts by type, and patch statistics. **Patched DMX universes** comes from the fixture patch. **Configured output universes** comes from the output routes, including disabled routes. **Parameters sent** counts the slots assigned by the patch across its splits and multi-patch copies.
+
 ## Create a show
 
 Open the Show menu and choose **New Show**. Start with an empty show, a clean Demo Show, a template, or [an MVR import](18-mvr-exchange.md).

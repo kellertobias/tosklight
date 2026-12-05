@@ -1,18 +1,23 @@
+import { PaperworkDialog } from "@tosklight/patch/paperwork";
 import { ErrorAlert } from "@tosklight/ui";
 import { WindowScrollArea } from "@tosklight/ui/window-kit";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { createLightApi } from "../api/client/api";
+import { configuredServerUrl } from "../api/client/serverLocation";
 import { FixturePatchSetupContent } from "../components/setup/FixturePatchSetup";
-import { PATCH_IMPORT_CSV_EVENT } from "../components/setup/fixturePatch/ShowPatchSettings";
+import {
+	PATCH_IMPORT_CSV_EVENT,
+	PATCH_PANE_ACTION_EVENT,
+	type PatchSettingsAction,
+} from "../components/setup/fixturePatch/ShowPatchSettings";
 import {
 	type ShowPatchView,
 	ShowPatchViewHeader,
 } from "../components/setup/fixturePatch/showPatchHeader";
+import { useShowPatchDeleteKey } from "../components/setup/fixturePatch/showPatchDelete";
 import { MediaServerSetup } from "../components/setup/MediaServerSetup";
 import { PsnSetup } from "../components/setup/PsnSetup";
-import {
-	PointsSetup,
-	pointsCreateGroup,
-} from "../components/setup/points/PointsSetup";
+import { pointsCreateGroup } from "../components/setup/points/PointsSetup";
 import {
 	useCreatePointRequest,
 	usePointManagement,
@@ -22,11 +27,21 @@ import {
 	useMediaServerDiscovery,
 } from "../components/setup/useMediaServerDiscovery";
 import { PatchFeatureBoundary } from "../features/patch/PatchFeatureBoundary";
+import { useOptionalPatch } from "../features/patch/PatchContext";
+import { useActiveShow, useSessionSnapshot } from "../features/deskSnapshot/DeskSnapshotState";
 import { useDesktopBridge } from "../platform/desktop";
 import { useHealthPatchTab } from "../features/showHealth/objectNavigation";
 import type { WindowProps } from "./windowTypes";
 
-export function PatchWindow({
+export function PatchWindow(props: WindowProps) {
+	return (
+		<PatchFeatureBoundary>
+			<PatchWindowSurface {...props} />
+		</PatchFeatureBoundary>
+	);
+}
+
+function PatchWindowSurface({
 	active = true,
 	compact = false,
 	patchView = "fixtures",
@@ -35,7 +50,23 @@ export function PatchWindow({
 	paneId,
 }: WindowProps) {
 	const [tab, setTabState] = useState<ShowPatchView>(patchView);
-    useHealthPatchTab(active, compact, setTabState);
+	useHealthPatchTab(active, compact, setTabState);
+	useShowPatchDeleteKey(active, compact);
+	const desktop = useDesktopBridge();
+	const [rendererError, setRendererError] = useState<string | null>(null);
+	const [paperworkOpen, setPaperworkOpen] = useState(false);
+	const openStageRenderer = useCallback(async () => {
+		setRendererError(null);
+		try {
+			await desktop.openVisualizer();
+		} catch (error) {
+			setRendererError(
+				error instanceof Error ? error.message :
+					(typeof error === "string" && error.trim()) ||
+					"The Stage renderer could not be opened.",
+			);
+		}
+	}, [desktop]);
 	// A pending Import CSV; cleared on every view change so a remount never reopens it.
 	const [csvImportRequest, setCsvImportRequest] = useState(0);
 	// A pending Create Point from the Point encoder (TL-651); cleared the same way.
@@ -48,28 +79,55 @@ export function PatchWindow({
 	const createPointRequestId =
 		patchRequest?.kind === "create_point" ? patchRequest.id : 0;
 	useEffect(() => {
+		setTabState(patchView);
+		setCsvImportRequest(0);
+		setCreatePointRequest(0);
+	}, [patchView]);
+	useEffect(() => {
 		if (!createPointRequestId) return;
-		setTabState("points");
+		setTabState("tracking");
 		setCreatePointRequest(createPointRequestId);
 	}, [createPointRequestId]);
-	const importCsv = () => {
+	const importCsv = useCallback(() => {
 		setTabState("fixtures");
+		setCreatePointRequest(0);
 		setCsvImportRequest((request) => request + 1);
-	};
+	}, []);
 	useEffect(() => {
 		if (!paneId) return;
 		const onRequest = (event: Event) => {
 			if ((event as CustomEvent<{ paneId?: string }>).detail?.paneId !== paneId)
 				return;
-			setTabState("fixtures");
-			setCsvImportRequest((request) => request + 1);
+			importCsv();
+		};
+		const onAction = (event: Event) => {
+			const detail = (event as CustomEvent<{
+				paneId: string;
+				action: PatchSettingsAction;
+			}>).detail;
+			if (detail?.paneId !== paneId) return;
+			if (detail.action === "paperwork") setPaperworkOpen(true);
+			if (detail.action === "stage-renderer" && desktop.available)
+				void openStageRenderer();
 		};
 		window.addEventListener(PATCH_IMPORT_CSV_EVENT, onRequest);
-		return () => window.removeEventListener(PATCH_IMPORT_CSV_EVENT, onRequest);
-	}, [paneId]);
+		window.addEventListener(PATCH_PANE_ACTION_EVENT, onAction);
+		return () => {
+			window.removeEventListener(PATCH_IMPORT_CSV_EVENT, onRequest);
+			window.removeEventListener(PATCH_PANE_ACTION_EVENT, onAction);
+		};
+	}, [paneId, desktop.available, importCsv, openStageRenderer]);
+	const actions = {
+		onOpenPaperwork: () => setPaperworkOpen(true),
+		onOpenStageWindow: desktop.available ? openStageRenderer : undefined,
+	};
 	return (
-		<PatchFeatureBoundary>
-			{tab !== "fixtures" && (
+		<div
+			className={tab === "fixtures" ? "patch-window" : "patch-window patch-configuration-window"}
+			data-view={tab}
+		>
+			{paperworkOpen && <PatchPaperwork onClose={() => setPaperworkOpen(false)} />}
+			{tab !== "fixtures" ? (
 				<PatchConfigurationWindow
 					view={tab}
 					active={active}
@@ -77,69 +135,64 @@ export function PatchWindow({
 					onView={setTab}
 					onImportCsv={importCsv}
 					createPointRequest={createPointRequest}
+					{...actions}
 				/>
-			)}
-			{tab === "fixtures" && (
-				<PatchWindowContent
+			) : (
+				<FixturePatchSetupContent
 					active={active}
 					compact={compact}
 					hiddenColumns={patchHiddenColumns}
 					csvImportRequest={csvImportRequest}
 					onView={setTab}
+					{...actions}
 				/>
 			)}
-		</PatchFeatureBoundary>
-	);
-}
-
-function PatchWindowContent({
-	active,
-	compact,
-	hiddenColumns,
-	csvImportRequest,
-	onView,
-}: {
-	active: boolean;
-	compact: boolean;
-	hiddenColumns: WindowProps["patchHiddenColumns"];
-	csvImportRequest: number;
-	onView: (view: Exclude<ShowPatchView, "fixtures">) => void;
-}) {
-	const desktop = useDesktopBridge();
-	const [rendererError, setRendererError] = useState<string | null>(null);
-	const openStageRenderer = async () => {
-		setRendererError(null);
-		try {
-			await desktop.openVisualizer();
-		} catch (error) {
-			setRendererError(
-				error instanceof Error
-					? error.message
-					: "The Stage renderer could not be opened.",
-			);
-		}
-	};
-	return (
-		<div className="patch-window">
-			<FixturePatchSetupContent
-				active={active}
-				compact={compact}
-				hiddenColumns={hiddenColumns}
-				csvImportRequest={csvImportRequest}
-				onView={onView}
-				onOpenStageWindow={desktop.available ? openStageRenderer : undefined}
-			/>
 			{rendererError && <ErrorAlert as="p" role="alert">{rendererError}</ErrorAlert>}
 		</div>
 	);
 }
 
+function PatchPaperwork({ onClose }: { onClose: () => void }) {
+	const patch = useOptionalPatch();
+	const desktop = useDesktopBridge();
+	const show = useActiveShow();
+	const session = useSessionSnapshot();
+	const showId = show?.id;
+	const [notes, setNotes] = useState<{
+		showId: string;
+		fixtures?: ReadonlyMap<string, { note: string }>;
+		error?: string;
+	}>();
+	useEffect(() => {
+		if (!showId || !session) return;
+		let current = true;
+		const api = createLightApi(configuredServerUrl());
+		api.runtime.restoreSession(session);
+		void api.showObjects.objects<{ note: string }>(showId, "fixture_note").then(
+			(objects) => {
+				if (current) setNotes({ showId, fixtures: new Map(objects.map(({ id, body }) => [id, body])) });
+			},
+			() => {
+				if (current) setNotes({ showId, error: "Could not load stored fixture notes. Reopen Paperwork to try again." });
+			},
+		);
+		return () => { current = false; };
+	}, [session, showId]);
+	const showNotes = notes?.showId === showId ? notes : undefined;
+	return (
+		<PaperworkDialog
+			fixtures={patch?.fixtures ?? []}
+			fixtureNotes={showNotes?.fixtures}
+			notesUnavailable={showId && !showNotes ? "Loading fixture notes…" : showNotes?.error}
+			showName={show?.name}
+			print={desktop.printPatchPaperwork}
+			onClose={onClose}
+		/>
+	);
+}
+
 /**
- * Points, Media Servers and Tracking as screens of the Show Patch.
- *
- * They sit beside Fixtures because that is what they are: part of setting the show up, done once
- * with the rig. Each gets the same header shape as Fixtures and one scroller filling the window,
- * with the same inner margins as Settings, so the last control is always reachable.
+ * Media Servers and Tracking use the same header and one scroller for their content.
  */
 function PatchConfigurationWindow({
 	view,
@@ -148,6 +201,8 @@ function PatchConfigurationWindow({
 	onView,
 	onImportCsv,
 	createPointRequest,
+	onOpenPaperwork,
+	onOpenStageWindow,
 }: {
 	view: Exclude<ShowPatchView, "fixtures">;
 	active: boolean;
@@ -155,38 +210,37 @@ function PatchConfigurationWindow({
 	onView: (view: ShowPatchView) => void;
 	onImportCsv: () => void;
 	createPointRequest: number;
+	onOpenPaperwork: () => void;
+	onOpenStageWindow?: () => void;
 }) {
 	// Discovery belongs to the window so Refresh Discovery can sit in the title.
 	const discovery = useMediaServerDiscovery(active && view === "media");
-	// So do the Points, so + Create Point can sit there too.
-	const points = usePointManagement(active && view === "points");
-	useCreatePointRequest(points, view === "points" ? createPointRequest : 0);
+	const points = usePointManagement();
+	useCreatePointRequest(points, active && view === "tracking" ? createPointRequest : 0);
 	return (
-		<div className="patch-window patch-configuration-window" data-view={view}>
+		<>
 			<ShowPatchViewHeader
 				view={view}
 				compact={compact}
 				onView={onView}
 				onImportCsv={onImportCsv}
+				onOpenPaperwork={onOpenPaperwork}
+				onOpenStageWindow={onOpenStageWindow}
 				groups={
 					view === "media"
 						? [mediaDiscoveryGroup(discovery)]
-						: view === "points"
-							? [pointsCreateGroup(points)]
-							: []
+						: [pointsCreateGroup(points)]
 				}
 			/>
 			<WindowScrollArea className="patch-configuration-scroll">
 				<main className="patch-configuration-content">
 					{view === "media" ? (
 						<MediaServerSetup active={active} discovery={discovery} />
-					) : view === "points" ? (
-						<PointsSetup points={points} />
 					) : (
-						<PsnSetup active={active} />
+						<PsnSetup active={active} pointManagement={points} />
 					)}
 				</main>
 			</WindowScrollArea>
-		</div>
+		</>
 	);
 }

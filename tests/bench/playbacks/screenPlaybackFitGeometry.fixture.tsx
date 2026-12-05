@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { CommandSection } from "@tosklight/ui/command";
 import { TouchPlaybackCardView } from "@tosklight/ui/playback";
 import { ScreenPlaybackFit } from "../../../apps/light-desktop/src/features/screens/ScreenPlaybackFit";
 import "../../../apps/light-desktop/src/applicationStyles";
@@ -12,20 +13,20 @@ const regions = [{
 }];
 
 /** Actual renderer and cascade; fixture supplies authored tracks and idle card data. */
-function Fixture() {
+function Fixture({ main }: { main: boolean }) {
 	const [bank, setBank] = useState<HTMLDivElement | null>(null);
-	return (
-		<div className="playback-pane" style={{ width: "100vw", height: "100vh" }}>
+	const [mode, setMode] = useState<"programmer" | "playbacks">("programmer");
+	const playbacks = (
 			<ScreenPlaybackFit className="screen-bank-fit">
 				<section className="playback-surface-controls">
 					<div className="playback-bank-fixed">
 						<div
 							ref={setBank}
 							className="playback-fader-bank touch-layout"
-							data-playback-surface="pane:test"
+							data-playback-surface={main ? "main" : "pane:test"}
 							style={{
 								gridTemplateColumns: "repeat(15, minmax(0, 1fr))",
-								gridTemplateRows: "minmax(0, 4fr) minmax(0, 1fr)",
+								gridTemplateRows: main ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 4fr) minmax(0, 1fr)",
 							}}
 						>
 							{Array.from({ length: 30 }, (_, index) => {
@@ -60,7 +61,27 @@ function Fixture() {
 					</div>
 				</section>
 			</ScreenPlaybackFit>
+	);
+	return main ? (
+		<div className="app-shell">
+			<CommandSection
+				className="screen-bank-fit"
+				mode={mode}
+				hardware={false}
+				commandLine={<div className="command-line-bar"><button type="button" onClick={() => setMode(mode === "programmer" ? "playbacks" : "programmer")}>Toggle control view</button></div>}
+				programmer={<div>Programmer controls</div>}
+				playbacks={playbacks}
+				programmerTools={null}
+				playbackTools={null}
+				hardwareTools={null}
+			/>
+		</div>
+	) : (
+		<div className="playback-pane" style={{ width: "100vw", height: "100vh" }}>
+			{playbacks}
 		</div>
 	);
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+
+const root = document.getElementById("root")!;
+createRoot(root).render(<Fixture main={root.hasAttribute("data-main")} />);

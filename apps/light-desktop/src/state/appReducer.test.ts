@@ -1435,16 +1435,16 @@ describe("appReducer Show Patch requests (TL-651)", () => {
 		const first = appReducer(initialState, {
 			type: "OPEN_BUILTIN",
 			kind: "patch",
-			patchView: "points",
+			patchView: "tracking",
 			patchRequest: "create_point",
 		});
 		expect(first.builtIn).toBe("patch");
-		expect(first.patchBuiltInView).toBe("points");
+		expect(first.patchBuiltInView).toBe("tracking");
 		expect(first.patchBuiltInRequest).toEqual({ id: 1, kind: "create_point" });
 		const second = appReducer(first, {
 			type: "OPEN_BUILTIN",
 			kind: "patch",
-			patchView: "points",
+			patchView: "tracking",
 			patchRequest: "create_point",
 		});
 		expect(second.patchBuiltInRequest).toEqual({ id: 2, kind: "create_point" });
@@ -1452,7 +1452,7 @@ describe("appReducer Show Patch requests (TL-651)", () => {
 		const plain = appReducer(second, {
 			type: "OPEN_BUILTIN",
 			kind: "patch",
-			patchView: "points",
+			patchView: "tracking",
 		});
 		expect(plain.patchBuiltInRequest).toEqual({ id: 2, kind: "create_point" });
 	});

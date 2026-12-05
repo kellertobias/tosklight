@@ -9,6 +9,9 @@ import {
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MultiPatchInstance, PatchedFixture } from "../../api/types";
+import { ProgrammingInteractionViewProvider } from "../../features/programmingInteraction/ProgrammingInteractionView";
+import { ProgrammingInteractionStore } from "../../features/programmingInteraction/store";
+import { commandLine, DESK_ID, programmingSnapshot, SHOW_ID } from "../../features/programmingInteraction/testFixtures";
 import {
 	FixturePatchSetup,
 	fixtureDisplayId,
@@ -16,6 +19,7 @@ import {
 	UniverseMap,
 } from "./FixturePatchSetup";
 import { dmxGridColumnCount } from "./fixturePatch/UniverseMap";
+import { useShowPatchDeleteKey } from "./fixturePatch/showPatchDelete";
 import {
 	blankFixtureProfile,
 	fixtureDefinitionFromProfileMode,
@@ -66,6 +70,7 @@ const patchFeature = {
 	updatePolicy: vi.fn().mockResolvedValue(true),
 	updateFixtureIntent: vi.fn().mockResolvedValue(true),
 	deleteFixture: vi.fn().mockResolvedValue(true),
+	deleteMultipatch: vi.fn().mockResolvedValue(true),
 };
 const stage = vi.hoisted(() => ({
 	positions3d: {} as Record<
@@ -97,7 +102,8 @@ vi.mock("../../features/patch/PatchFeatureBoundary", () => ({
 }));
 vi.mock(
 	"../../features/programmingInteraction/ProgrammingInteractionView",
-	() => ({
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
 		useProgrammingSelectionView: (active = true) =>
 			active && programming.ready ? programming.selection : null,
 		useProgrammingSelectionActions: (active = true) =>
@@ -128,6 +134,7 @@ vi.mock("../../features/patch/PatchContext", async (importOriginal) => {
 			updatePolicy: patchFeature.updatePolicy,
 			updateFixtureIntent: patchFeature.updateFixtureIntent,
 			deleteFixture: patchFeature.deleteFixture,
+			deleteMultipatch: patchFeature.deleteMultipatch,
 		}),
 	};
 });
@@ -1449,7 +1456,7 @@ describe("installed light-source appearance", () => {
 });
 
 describe("selected split selection and SET editing", () => {
-	it("keeps the Patch title-action groups ordered, Paperwork before the views, and supports additive and range selection", () => {
+	it("keeps setup actions in Settings and supports additive and range selection", () => {
 		const second = splitFixture();
 		second.fixture_id = "fixture-18";
 		second.fixture_number = 18;
@@ -1460,70 +1467,23 @@ describe("selected split selection and SET editing", () => {
 		third.name = "Split Wash 19";
 		server.patch.fixtures = [splitFixture(), second, third];
 		const onOpenStageWindow = vi.fn();
-		const rendered = render(
-			<FixturePatchSetup
-				onView={vi.fn()}
-				onOpenStageWindow={onOpenStageWindow}
-			/>,
-		);
+		const onOpenPaperwork = vi.fn();
+		const options = { onView: vi.fn(), onOpenStageWindow, onOpenPaperwork };
+		const rendered = render(<FixturePatchSetup {...options} />);
 
-		const actions = screen
-			.getByText("Show Patch")
-			.closest("header") as HTMLElement;
-		expect(
-			within(actions)
-				.getAllByRole("button")
-				.slice(0, 5)
-				.map((button) => button.textContent),
-		).toEqual([
-			"Open Stage Renderer",
-			"+ Add layer",
-			"+ Add fixture",
-			"+ Add multi-patch",
-			"Delete",
+		const header = screen.getByText("Show Patch").closest("header") as HTMLElement;
+		expect(within(header).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+			"Fixtures", "Media Servers", "Tracking",
 		]);
-		// The view switch is the same tab strip Media Servers and Tracking show, so it keeps its place.
-		expect(
-			within(actions)
-				.getAllByRole("tab")
-				.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]),
-		).toEqual([
-			["Fixtures", "true"],
-			["Points", "false"],
-			["Media Servers", "false"],
-			["Tracking", "false"],
-		]);
-		expect(
-			[
-				...actions.querySelectorAll(
-					".ui-title-chrome-groups > .ui-window-action-group",
-				),
-			].map((group) =>
-				[...group.querySelectorAll("button")].map(
-					(button) => button.textContent,
-				),
-			),
-		).toEqual([
-			["Open Stage Renderer"],
-			["+ Add layer", "+ Add fixture", "+ Add multi-patch"],
-			["Delete"],
-			["Paperwork"],
-			["Fixtures", "Points", "Media Servers", "Tracking"],
-		]);
-		fireEvent.click(screen.getByRole("button", { name: "Open Stage Renderer" }));
-		expect(onOpenStageWindow).toHaveBeenCalledOnce();
-		expect(
-			within(actions)
-				.getAllByRole("button")
-				.slice(0, 5)
-				.map((button) => button.textContent),
-		).toEqual([
-			"Open Stage Renderer",
-			"+ Add layer",
-			"+ Add fixture",
-			"+ Add multi-patch",
-			"Delete",
-		]);
+		for (const name of ["Delete", "Open Stage Renderer", "Paperwork"])
+			expect(within(header).queryByRole("button", { name })).toBeNull();
+		for (const [label, launch] of [["Open Stage Renderer", onOpenStageWindow], ["Paperwork", onOpenPaperwork]] as const) {
+			fireEvent.click(within(header).getByRole("button", { name: "Settings" }));
+			const settings = within(screen.getByRole("dialog", { name: "Show Patch" }));
+			fireEvent.click(settings.getByRole("tab", { name: "Actions" }));
+			fireEvent.click(settings.getByRole("button", { name: label }));
+			expect(launch).toHaveBeenCalledOnce();
+		}
 
 		fireEvent.click(screen.getByRole("row", { name: /17 Split Wash 17/ }));
 		expect(programming.actions.replace).toHaveBeenLastCalledWith({
@@ -3007,17 +2967,19 @@ describe("schema-v2 location and multi-patch editing", () => {
 });
 
 describe("schema-v2 delete and unpatch controls", () => {
-	it("uses toolbar Delete plus a fixture line to choose delete, unpatch, or abort", async () => {
+	it("uses a shared desk Delete plus a fixture line to choose delete, unpatch, or abort", async () => {
 		const { current } = fixturesWithConflict();
 		server.patch.fixtures = [current];
-		render(<FixturePatchSetup />);
+		renderWithPatchCommand("DELETE");
 
 		expect(
 			screen.queryByRole("button", { name: "Remove multi-patch" }),
 		).not.toBeInTheDocument();
 
-		fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-		fireEvent.click(screen.getByRole("row", { name: /17 Split Wash 17/ }));
+		expect(screen.queryByRole("button", { name: /^Delete$/ })).not.toBeInTheDocument();
+		const row = screen.getByRole("row", { name: /17 Split Wash 17/ });
+		await waitFor(() => expect(row).toHaveAttribute("data-show-patch-delete-target", "true"));
+		fireEvent.click(within(row).getByText("Split Wash 17"));
 
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Delete or unpatch Split Wash 17?",
@@ -3054,25 +3016,80 @@ describe("schema-v2 delete and unpatch controls", () => {
 		expect(patchFeature.deleteFixture).not.toHaveBeenCalled();
 	});
 
-	it("opens delete confirmation for the selected fixture and confirms with Enter", async () => {
+	it("arms keyboard Delete without changing the existing selection, then confirms the touched fixture", async () => {
 		server.patch.fixtures = [splitFixture()];
-		render(<FixturePatchSetup />);
-		fireEvent.click(screen.getByRole("row", { name: /17 Split Wash 17/ }));
+		const { store } = renderWithPatchCommand("");
+		await waitFor(() => expect(store.getSnapshot().commandLine).not.toBeNull());
+		const row = screen.getByRole("row", { name: /17 Split Wash 17/ });
+		fireEvent.click(row);
+		const editor = screen.getByRole("textbox", { name: "Fixture note editor" });
+		fireEvent.keyDown(editor, { key: "Delete" });
+		fireEvent.keyDown(window, { key: "Backspace" });
+		expect(row).not.toHaveAttribute("data-show-patch-delete-target");
 
 		fireEvent.keyDown(window, { key: "Delete" });
-		expect(
-			await screen.findByRole("alertdialog", {
-				name: "Delete or unpatch Split Wash 17?",
-			}),
-		).toBeInTheDocument();
+		await waitFor(() => expect(row).toHaveAttribute("data-show-patch-delete-target", "true"));
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+		fireEvent.click(row);
+		const dialog = await screen.findByRole("alertdialog", { name: "Delete or unpatch Split Wash 17?" });
+		expect(patchFeature.deleteFixture).not.toHaveBeenCalled();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Abort" }));
+		expect(patchFeature.deleteFixture).not.toHaveBeenCalled();
+		expect(row).not.toHaveAttribute("data-show-patch-delete-target");
 
-		fireEvent.keyDown(window, { key: "Enter" });
+		fireEvent.keyDown(window, { key: "Delete" });
+		await waitFor(() => expect(row).toHaveAttribute("data-show-patch-delete-target", "true"));
+		fireEvent.click(row);
+		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete fixture" }));
 		await waitFor(() =>
 			expect(patchFeature.deleteFixture).toHaveBeenCalledWith("fixture-split"),
 		);
 		expect(patchFeature.updateFixture).not.toHaveBeenCalled();
 	});
+
+	it("confirms a multi-patch row without targeting its parent fixture", async () => {
+		const { current } = fixturesWithConflict();
+		server.patch.fixtures = [current];
+		renderWithPatchCommand("DELETE");
+		const row = screen.getByRole("row", { name: /Multi-patch/ });
+		await waitFor(() => expect(row).toHaveAttribute("data-show-patch-delete-target", "true"));
+		fireEvent.click(row);
+		const dialog = await screen.findByRole("alertdialog", { name: /Delete multi-patch/ });
+		expect(patchFeature.deleteMultipatch).not.toHaveBeenCalled();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Delete multi-patch" }));
+		await waitFor(() => expect(patchFeature.deleteMultipatch).toHaveBeenCalledWith("fixture-split", "current-mp"));
+		expect(patchFeature.deleteFixture).not.toHaveBeenCalled();
+	});
 });
+
+function renderWithPatchCommand(text: string) {
+	const store = new ProgrammingInteractionStore();
+	let current = commandLine(1, text);
+	const loadSnapshot = async () => programmingSnapshot({ command: current });
+	const replaceCommandLine = async (_deskId: string, value: string) => {
+		current = commandLine(current.revision + 1, value);
+		return current;
+	};
+	function DeleteKeyboard() {
+		useShowPatchDeleteKey(true, false);
+		return null;
+	}
+	render(
+		<ProgrammingInteractionViewProvider
+			store={store}
+			showId={SHOW_ID}
+			deskId={DESK_ID}
+			transport={null}
+			loadSnapshot={loadSnapshot}
+			replaceCommandLine={replaceCommandLine}
+		>
+			<DeleteKeyboard />
+			<input aria-label="Fixture note editor" />
+			<FixturePatchSetup />
+		</ProgrammingInteractionViewProvider>,
+	);
+	return { store };
+}
 
 describe("schema-v2 current-fixture conflict resolution", () => {
 	it("unpatches every split and multi-patch range on the current fixture", async () => {

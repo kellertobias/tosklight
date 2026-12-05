@@ -1,30 +1,69 @@
 import type { PatchedFixture } from "../../api/types";
+import {
+	definitionSplits,
+	effectiveSplitPatches,
+} from "../setup/fixturePatch/patchModel";
+import { isVisualOnly } from "../setup/patchUtils";
+
+export function showDate(value?: string | null): string {
+	if (!value) return "Unknown";
+	const date = new Date(value);
+	return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
 
 /** Count physical DMX slots in the patch, including split and multi-patch bindings. */
 export function showPatchSummary(fixtures: readonly PatchedFixture[]) {
-	const universes = new Set<number>();
+	const patchedUniverses = new Set<number>();
+	const fixtureTypes = new Map<string, number>();
 	let parameters = 0;
+	let fixtureCount = 0;
+	let patchedFixtureCount = 0;
+	let copyCount = 0;
+	let venueObjectCount = 0;
 	for (const fixture of fixtures) {
-		const mode = fixture.definition.profile_snapshot?.modes.find(
-			(candidate) => candidate.id === fixture.definition.mode_id,
-		) ?? fixture.definition.profile_snapshot?.modes.find(
-			(candidate) => candidate.name === fixture.definition.mode,
-		) ?? fixture.definition.profile_snapshot?.modes[0];
-		const splits = mode?.splits.length
-			? mode.splits
-			: [{ number: 1, footprint: fixture.definition.footprint }];
-		for (const owner of [fixture, ...(fixture.multipatch ?? [])]) {
-			const configured = new Map((owner.split_patches ?? []).map((patch) => [patch.split, patch]));
-			for (const [index, split] of splits.entries()) {
-				const patch = configured.get(split.number) ?? {
-					universe: index === 0 ? owner.universe : null,
-					address: index === 0 ? owner.address : null,
-				};
-				if (patch.universe == null || patch.address == null) continue;
-				universes.add(patch.universe);
-				parameters += split.footprint;
+		const { definition } = fixture;
+		if (fixture.virtual_fixture_number != null || isVisualOnly(definition)) {
+			venueObjectCount += 1;
+			continue;
+		}
+		fixtureCount += 1;
+		const type =
+			[definition.manufacturer, definition.name || definition.model]
+				.filter(Boolean)
+				.join(" ") || "Unknown fixture type";
+		fixtureTypes.set(type, (fixtureTypes.get(type) ?? 0) + 1);
+		const copies = fixture.multipatch ?? [];
+		copyCount += copies.length;
+		const splits = definitionSplits(definition);
+		let patched = false;
+		for (const owner of [fixture, ...copies]) {
+			const assignments = effectiveSplitPatches(
+				definition,
+				owner.split_patches,
+				owner.universe,
+				owner.address,
+			);
+			for (const [index, assignment] of assignments.entries()) {
+				if (assignment.universe == null || assignment.address == null) continue;
+				patched = true;
+				patchedUniverses.add(assignment.universe);
+				parameters += splits[index].footprint;
 			}
 		}
+		if (patched) patchedFixtureCount += 1;
 	}
-	return { universes: universes.size, parameters };
+	return {
+		universes: patchedUniverses.size,
+		universeNumbers: [...patchedUniverses].sort((a, b) => a - b),
+		parameters,
+		fixtureCount,
+		patchedFixtureCount,
+		copyCount,
+		venueObjectCount,
+		fixtureTypes: [...fixtureTypes].sort(([left], [right]) =>
+			left.localeCompare(right),
+		),
+	};
 }
+
+export type ShowPatchSummary = ReturnType<typeof showPatchSummary>;

@@ -23,11 +23,12 @@ import {
 	beginSplitAddressEditFromContextMenu,
 	selectSplitAddress,
 } from "./editSession";
-import { selectPatchFixture } from "./fixtureActions";
+import { requestFixtureDelete, selectPatchFixture } from "./fixtureActions";
 import { FixtureIcon, MultiPatchBranch } from "./fixtureDisplay";
 import { fixtureDisplayId } from "./fixtureIds";
 import { LightSourceCell } from "./LightSourceAppearance";
 import { isPatchSortColumn, nextPatchSort } from "./tableSort";
+import { showPatchDeleteTargetProps } from "./showPatchDelete";
 import {
 	beginMultipatchEdit,
 	beginMultipatchEditFromContextMenu,
@@ -149,6 +150,8 @@ function FixtureRow({ fixture }: { fixture: PatchedFixture }) {
 			data-fixture-id={fixture.fixture_id}
 			className={`${selected ? "selected" : ""} ${pending ? "pending" : ""}`.trim()}
 			aria-busy={pending || undefined}
+			tabIndex={-1}
+			{...showPatchDeleteTargetProps(controller.deleteTarget.armed && !pending, () => requestFixtureDelete(controller, fixture))}
 			onClick={(event) => {
 				controller.patch.selectPatchInstance({
 					fixtureId: fixture.fixture_id,
@@ -646,6 +649,8 @@ function MultiPatchRow({
 		<tr
 			className={`multipatch-row${selected ? " selected" : ""}`}
 			aria-label={`Multi-patch ${instance.name || instance.id}`}
+			tabIndex={-1}
+			{...showPatchDeleteTargetProps(controller.deleteTarget.armed && !controller.patch.pendingFixtureIds.has(fixture.fixture_id), () => requestFixtureDelete(controller, fixture, instance))}
 			onClick={(event) => {
 				controller.patch.selectPatchInstance({
 					fixtureId: fixture.fixture_id,

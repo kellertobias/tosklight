@@ -36,6 +36,15 @@ impl ActiveShowRepository {
         ShowStore::open(path).map(|store| Self { store })
     }
 
+    pub(crate) fn create_with_attribute_configuration(
+        path: impl AsRef<Path>,
+        name: &str,
+        attributes: &light_core::AttributeConfiguration,
+    ) -> Result<(), StoreError> {
+        ShowStore::create_with_attribute_configuration(path, name, Some(attributes))?;
+        Ok(())
+    }
+
     pub(crate) fn checkpoint_for_replacement(&self) -> Result<(), StoreError> {
         self.store.checkpoint_for_replacement()
     }

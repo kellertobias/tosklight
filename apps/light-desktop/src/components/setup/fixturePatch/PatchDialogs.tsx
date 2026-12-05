@@ -1,5 +1,6 @@
 import { ErrorAlert } from "@tosklight/ui";
 import { Button, ModalRegistration, ModalTitleBar, TextInput } from "@tosklight/ui";
+import { useState } from "react";
 import { fixtureRange } from "../patchUtils";
 import { usePatchController } from "./controller";
 import { cancelEdit } from "./editSession";
@@ -95,45 +96,81 @@ export function EditCloseConfirm() {
 
 export function DeleteConfirm() {
 	const controller = usePatchController();
-	const fixture = controller.ui.deleteConfirm;
-	if (!fixture) return null;
-	const abort = () => controller.ui.setDeleteConfirm(null);
+	const target = controller.ui.deleteConfirm;
+	if (!target) return null;
+	return <FixtureDeleteDialog target={target} />;
+}
+
+function FixtureDeleteDialog({
+	target,
+}: {
+	target: NonNullable<ReturnType<typeof usePatchController>["ui"]["deleteConfirm"]>;
+}) {
+	const controller = usePatchController();
+	const { fixture, instance } = target;
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const abort = () => {
+		if (!busy) controller.ui.setDeleteConfirm(null);
+	};
+	const apply = async (
+		action: (value: typeof controller) => Promise<boolean>,
+		failure: string,
+	) => {
+		if (busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			if (!(await action(controller))) setError(failure);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const fixtureName = fixture.name || fixture.definition.name;
+	const instanceName = instance?.name || instance?.id;
+	const title = instance
+		? `Delete multi-patch ${instanceName}?`
+		: `Delete or unpatch ${fixtureDisplayId(fixture)}?`;
 	return (
 		<ModalRegistration onClose={abort}>
 			<div className="stacked-modal-layer">
-			<section
-				className="nested-modal patch-small-modal"
-				role="alertdialog"
-				aria-modal="true"
-				aria-label={`Delete or unpatch ${fixture.name || fixture.definition.name}?`}
-			>
-				<ModalTitleBar
-					title={`Delete or unpatch ${fixtureDisplayId(fixture)}?`}
-					onClose={abort}
-				/>
-				<p>
-					Delete removes <b>{fixture.name || fixture.definition.name}</b> from
-					the show. Unpatch keeps the fixture line and clears its DMX addresses,
-					including multi-patch addresses.
-				</p>
-				<footer>
-					<Button
-						className="danger"
-						autoFocus
-						onClick={() => void deleteFixture(controller)}
-					>
-						Delete fixture
-					</Button>
-					<Button
-						onClick={() => void unpatchFixtureFromDeleteConfirm(controller)}
-					>
-						Unpatch fixture
-					</Button>
-					<Button onClick={abort}>
-						Abort
-					</Button>
-				</footer>
-			</section>
+				<section
+					className="nested-modal patch-small-modal"
+					role="alertdialog"
+					aria-modal="true"
+					aria-label={instance ? title : `Delete or unpatch ${fixtureName}?`}
+				>
+					<ModalTitleBar title={title} onClose={abort} />
+					{instance ? (
+						<p>Remove this physical copy of <b>{fixtureName}</b> from the show?</p>
+					) : (
+						<p>
+							Delete removes <b>{fixtureName}</b> from the show. Unpatch keeps the fixture line
+							and clears its DMX addresses, including multi-patch addresses.
+						</p>
+					)}
+					{error && (
+						<ErrorAlert as="p" role="alert">{controller.patch.error ?? error}</ErrorAlert>
+					)}
+					<footer>
+						<Button
+							className="danger"
+							disabled={busy}
+							onClick={() => void apply(deleteFixture, "Could not delete the patch item. Check that it is still in the show and try again.")}
+						>
+							{instance ? "Delete multi-patch" : "Delete fixture"}
+						</Button>
+						{!instance && (
+							<Button
+								disabled={busy}
+								onClick={() => void apply(unpatchFixtureFromDeleteConfirm, "Could not unpatch the fixture. Check that it is still in the show and try again.")}
+							>
+								Unpatch fixture
+							</Button>
+						)}
+						<Button autoFocus disabled={busy} onClick={abort}>Abort</Button>
+					</footer>
+				</section>
 			</div>
 		</ModalRegistration>
 	);

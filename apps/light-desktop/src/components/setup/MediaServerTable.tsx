@@ -6,6 +6,7 @@ import {
 	TextField,
 } from "@tosklight/ui";
 import type { MediaServerFixture, PatchedFixture } from "../../api/types";
+import { showPatchDeleteTargetProps } from "./fixturePatch/showPatchDelete";
 import {
 	CONNECTION_LABELS,
 	connectionState,
@@ -45,7 +46,10 @@ export type MediaServerRowView = {
 };
 
 /** Every patched Media Server, one configurable row each. */
-export function MediaServerTable({ rows }: { rows: MediaServerRowView[] }) {
+export function MediaServerTable({ rows, requestDelete }: {
+	rows: MediaServerRowView[];
+	requestDelete?: (fixture: PatchedFixture) => boolean;
+}) {
 	if (!rows.length)
 		return (
 			<p>
@@ -69,7 +73,7 @@ export function MediaServerTable({ rows }: { rows: MediaServerRowView[] }) {
 			</thead>
 			<tbody>
 				{rows.map((row) => (
-					<MediaServerRow key={row.fixture.fixture_id} row={row} />
+					<MediaServerRow key={row.fixture.fixture_id} row={row} requestDelete={requestDelete} />
 				))}
 			</tbody>
 		</table>
@@ -83,7 +87,10 @@ function rowName(fixture: PatchedFixture): string {
 	);
 }
 
-function MediaServerRow({ row }: { row: MediaServerRowView }) {
+function MediaServerRow({ row, requestDelete }: {
+	row: MediaServerRowView;
+	requestDelete?: (fixture: PatchedFixture) => boolean;
+}) {
 	const { fixture, draft, actions } = row;
 	const name = rowName(fixture);
 	const type = mediaServerType(fixture, row.status);
@@ -94,7 +101,12 @@ function MediaServerRow({ row }: { row: MediaServerRowView }) {
 	const endpointOff = draft.protocol === "off";
 	return (
 		<>
-			<tr data-fixture-id={fixture.fixture_id} data-server-type={type}>
+			<tr
+				data-fixture-id={fixture.fixture_id}
+				data-server-type={type}
+				tabIndex={-1}
+				{...showPatchDeleteTargetProps(Boolean(requestDelete) && !row.busy, () => requestDelete?.(fixture) ?? false)}
+			>
 				<td>{fixture.fixture_number ?? "—"}</td>
 				<th scope="row">{name}</th>
 				<td>{MEDIA_SERVER_TYPE_LABELS[type]}</td>

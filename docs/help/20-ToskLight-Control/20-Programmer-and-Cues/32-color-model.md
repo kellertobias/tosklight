@@ -30,7 +30,7 @@ colour it stores:
 A switch that would lose colour needs **Switch to …** to be pressed in that list. The switch itself
 rewrites no stored value.
 
-**Setup → Defaults → New shows** chooses the model copied into each show this desk creates. It is
-a starting point only: changing it later never changes a show that already exists.
+**Setup → Defaults → New shows** chooses the model copied into each show this desk creates.
+The initial desk default is **Color Intent**. Existing shows keep their saved model when the desk default changes.
 
 For controls, see [Color Intent](05-color-intent.md) and [Direct Color](07-direct-color.md).

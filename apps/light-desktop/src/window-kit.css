@@ -474,6 +474,14 @@
 	border: 0;
 	border-radius: 0;
 }
+.patch-window [data-show-patch-delete-target] {
+	outline: 2px solid var(--pool-delete-color, #ff4e55);
+	outline-offset: -2px;
+	cursor: pointer;
+}
+.patch-window tr[data-show-patch-delete-target] {
+	position: relative;
+}
 .ui-button.is-arrow-only {
 	min-width: 48px;
 	padding-left: 12px;

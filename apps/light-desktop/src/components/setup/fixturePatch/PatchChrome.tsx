@@ -1,4 +1,3 @@
-import { PaperworkDialog } from "@tosklight/patch/paperwork";
 import { Button } from "@tosklight/ui";
 import { WindowHeader } from "@tosklight/ui/window-kit";
 import { useState } from "react";
@@ -14,15 +13,8 @@ export function PatchHeader() {
 	const { data, ui, server, appState, props } = controller;
 	const selected = data.selected;
 	const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
-	const [paperworkOpen, setPaperworkOpen] = useState(false);
 	return (
 		<>
-			{paperworkOpen && (
-				<PaperworkDialog
-					fixtures={controller.patch.fixtures}
-					onClose={() => setPaperworkOpen(false)}
-				/>
-			)}
 			<WindowHeader
 				title="Show Patch"
 				settings={!props.compact}
@@ -38,20 +30,6 @@ export function PatchHeader() {
 							: undefined),
 				}}
 				groups={[
-					{
-						id: "stage-renderer",
-						actions: [
-							...(props.onOpenStageWindow
-								? [
-										{
-											id: "open-stage-renderer",
-											label: "Open Stage Renderer",
-											onPress: props.onOpenStageWindow,
-										},
-									]
-								: []),
-						],
-					},
 					{
 						id: "patch-create",
 						actions: [
@@ -77,13 +55,6 @@ export function PatchHeader() {
 					{
 						id: "patch-edit",
 						actions: [
-							{
-								id: "delete",
-								label: "Delete",
-								active: ui.deleteArmed,
-								disabled: data.visible.length === 0,
-								onPress: () => ui.setDeleteArmed((armed) => !armed),
-							},
 							...(selected && appState.patchSetArmed
 								? [
 										{
@@ -94,16 +65,6 @@ export function PatchHeader() {
 										},
 									]
 								: []),
-						],
-					},
-					{
-						id: "paperwork",
-						actions: [
-							{
-								id: "paperwork",
-								label: "Paperwork",
-								onPress: () => setPaperworkOpen(true),
-							},
 						],
 					},
 					...(props.onView
@@ -120,6 +81,8 @@ export function PatchHeader() {
 					anchor={settingsAnchor}
 					onClose={() => setSettingsAnchor(null)}
 					onImportCsv={() => ui.setCsvImportOpen(true)}
+					onOpenPaperwork={props.onOpenPaperwork}
+					onOpenStageWindow={props.onOpenStageWindow}
 				/>
 			) : null}
 		</>

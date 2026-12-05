@@ -35,13 +35,13 @@ Fixtures used throughout:
 
 ## COLORINTENT-001 — Existing and new shows, and the desk default
 
-- A show created before this feature, or any show created while **Setup → Defaults → New shows →
+- A show without a saved color model, or any show created while **Setup → Defaults → New shows →
   Color programming model** reads **Direct**, opens as **Direct**. Its stored attribute
   configuration has no `color_model`, and its Programmer, Preset, Cue and DMX behaviour is
   unchanged.
-- With the desk default set to **Color Intent**, a new blank show opens in Color Intent:
-  **Setup → Attributes & encoders → Color model** reads **Color Intent**. A show that already
-  existed still reads **Direct**.
+- With the initial **Color Intent** desk default, a new blank show opens in Color Intent. Opening
+  **Setup → Attributes & encoders** selects **Attributes** first. Its **Color model** tab reads
+  **Color Intent**. The previously stored Direct show still reads **Direct**.
 - Setting the desk default back to **Direct** leaves the Color Intent show in Color Intent.
 
 ## COLORINTENT-002 — One colour on every fixture, level from Intensity

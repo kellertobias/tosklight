@@ -1,35 +1,62 @@
 .ui-modal-stack-layer > .paperwork-modal[role="dialog"] {
-	width: min(1180px, calc(100vw - 32px));
-	max-height: calc(100vh - 48px);
+	display: flex;
+	flex-direction: column;
+	width: min(1180px, 100%);
+	max-height: calc(100dvh - 36px);
 	padding: 0;
+	overflow: hidden;
+}
+
+.paperwork-modal > .ui-modal-titlebar {
+	flex: none;
+	margin: 0;
 }
 
 .paperwork-body {
-	display: grid;
+	display: flex;
+	flex-direction: column;
 	min-height: 0;
 	gap: 12px;
+	overflow: auto;
 	padding: 16px 24px 24px;
 }
 
-.paperwork-toolbar {
+.paperwork-toolbar,
+.paperwork-actions {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: 16px;
+	align-items: center;
+	gap: 12px;
 }
 
 .paperwork-toolbar .ui-field {
-	min-width: 240px;
+	min-width: min(200px, 100%);
 }
 
-.paperwork-toolbar p,
+.paperwork-actions {
+	margin-inline-start: auto;
+}
+
+.paperwork-notes {
+	display: inline-flex;
+	gap: 8px;
+	align-items: center;
+	min-height: 32px;
+}
+
 .paperwork-status,
+.paperwork-error,
 .paperwork-empty {
 	margin: 0;
 	color: var(--muted, #84919b);
 }
 
+.paperwork-error {
+	color: var(--red, #ff827a);
+}
+
 .paperwork-scroll {
+	min-height: 4.5rem;
 	max-height: 60vh;
 	overflow: auto;
 	border: 1px solid var(--line, #29313a);
@@ -69,16 +96,33 @@
 	display: none;
 }
 
+@page paperwork {
+	margin: 12mm;
+}
+
 @media print {
-	body > :not(.paperwork-print) {
+	html:has(> body > .paperwork-print),
+	body:has(> .paperwork-print) {
+		display: block !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
+		overflow: visible !important;
+		margin: 0 !important;
+		color: #000;
+		background: #fff;
+	}
+
+	body:has(> .paperwork-print) > :not(.paperwork-print) {
 		display: none !important;
 	}
 
 	.paperwork-print {
+		page: paperwork;
 		display: block;
 		color: #000;
 		background: #fff;
-		font: 10pt/1.35 Inter, system-ui, sans-serif;
+		font: 10pt/1.35 Arial, Helvetica, sans-serif;
 	}
 
 	.paperwork-print h1 {
@@ -99,9 +143,16 @@
 
 	.paperwork-print .paperwork-table th,
 	.paperwork-print .paperwork-table td {
-		padding: 1.5mm 2.5mm;
+		padding: 1.5mm 2mm;
 		border-bottom: 0.2mm solid #999;
-		white-space: normal;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.paperwork-print .paperwork-table th {
+		font-size: 9pt;
+		letter-spacing: normal;
+		text-transform: none;
+		white-space: nowrap;
 	}
 
 	.paperwork-print .paperwork-table td.is-unpatched {

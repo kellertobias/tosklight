@@ -1060,6 +1060,36 @@ describe("Patch session repair lifecycle", () => {
 		session.stop();
 	});
 
+	it("removes only the named multi-patch copy from an existing fixture", async () => {
+		const placements = [{ split: 1, universe: 1, address: 40 }];
+		const keep = {
+			id: "copy-keep",
+			name: "Keep copy",
+			splitPatches: placements,
+			location: { x: 400, y: 500, z: 600 },
+			rotation: { x: 0, y: 0, z: 0 },
+		};
+		const remove = { ...keep, id: "copy-remove", name: "Remove copy", splitPatches: [] };
+		const root = { ...fixtureProjection(), multipatch: [remove, keep] };
+		const transport = new FakePatchTransport([snapshot(4, 6, 10, [root])]);
+		transport.patchFixtures.mockImplementation(async (_showId, _revision, request) => {
+			expect(request.removeFixtureIds).toEqual([]);
+			expect(request.fixtures).toHaveLength(1);
+			expect(request.fixtures[0].multipatch?.map((copy) => copy.id)).toEqual([keep.id]);
+			return outcome(request.requestId, 5, 7, [{ ...root, fixtureRevision: 2, multipatch: [keep] }]);
+		});
+		const session = patchSession(transport);
+		await session.start();
+		try {
+			await session.deleteMultipatch(FIXTURE_ID, remove.id);
+			expect(session.store.getSnapshot().fixtures[0].multipatch?.map((copy) => copy.id)).toEqual([keep.id]);
+			await expect(session.deleteMultipatch(FIXTURE_ID, remove.id)).rejects.toThrow("no longer exists");
+			expect(transport.patchFixtures).toHaveBeenCalledOnce();
+		} finally {
+			session.stop();
+		}
+	});
+
 	it("optimistically updates only the exact root or multi-patch instance", async () => {
 		const withCopies = {
 			...fixtureProjection(),

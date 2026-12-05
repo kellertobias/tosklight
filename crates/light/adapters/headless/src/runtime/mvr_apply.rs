@@ -108,8 +108,7 @@ fn import_destination(
         if path.exists() {
             return Err(ApiError::conflict("a show with that name already exists"));
         }
-        initialise_show(&path, &new.name).map_err(ApiError::store)?;
-        super::new_show_defaults::apply_new_show_defaults(state, &path)?;
+        super::new_show_defaults::initialise_new_show(state, &path, &new.name)?;
         let entry = state
             .installation
             .upsert_show(&new.name, &path.display().to_string(), false)

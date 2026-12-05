@@ -48,7 +48,8 @@ vi.mock("../../features/patch/PatchFeatureBoundary", () => ({
 }));
 vi.mock(
 	"../../features/programmingInteraction/ProgrammingInteractionView",
-	() => ({
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
 		useProgrammingSelectionView: (active = true) =>
 			active ? programming.selection : null,
 		useProgrammingSelectionActions: (active = true) =>

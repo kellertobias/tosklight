@@ -1,45 +1,14 @@
-/**
- * Lighting paperwork built from the patch: the same fixtures, positions and addresses the plot
- * draws, as the tables a crew hangs and focuses from.
- *
- * Every report is plain rows, so the dialog, CSV and print all read one source. Venue objects are
- * scenery, not instruments, and stay out. An unpatched fixture is still an instrument: it hangs,
- * so it is listed and marked Unpatched.
- */
+import { CHANNEL_LEVELS, slotRows } from "../../library/channelSlots";
+import type { FixtureDefinition, FixtureMode, GelAssignment, PatchedFixture } from "../../wire";
+import { fixtureDisplayId } from "../fixturePatch/fixtureIds";
+import { isVisualOnly } from "../patchUtils";
 
-import type { GelAssignment, PatchedFixture as WirePatchedFixture } from "../../wire";
+export type PaperworkKind = "fixture_list" | "dmx_sheet" | "packing_list";
 
-/** The fields paperwork reads, which every product's patch fixture carries. */
-export type PatchedFixture = Pick<
-	WirePatchedFixture,
-	| "fixture_id"
-	| "fixture_number"
-	| "virtual_fixture_number"
-	| "name"
-	| "universe"
-	| "address"
-	| "split_patches"
-	| "location"
-	| "position_master"
-	| "shaper_angle"
-	| "installed_appearance"
-> & { definition: Pick<WirePatchedFixture["definition"], "manufacturer" | "name" | "mode" | "footprint"> };
-
-export type PaperworkKind =
-	| "channel_hookup"
-	| "instrument_schedule"
-	| "dmx_sheet"
-	| "color_pull"
-	| "accessory_pull"
-	| "symbol_key";
-
-export const PAPERWORK_REPORTS: ReadonlyArray<{ kind: PaperworkKind; title: string; description: string }> = [
-	{ kind: "channel_hookup", title: "Channel Hookup", description: "Every instrument by fixture ID." },
-	{ kind: "instrument_schedule", title: "Instrument Schedule", description: "By hanging position, then unit number." },
-	{ kind: "dmx_sheet", title: "DMX Sheet", description: "Every patched split by universe and address." },
-	{ kind: "color_pull", title: "Color Pull List", description: "Gels to cut, with counts and fixtures." },
-	{ kind: "accessory_pull", title: "Accessory Pull List", description: "Shapers and manual optics to fit." },
-	{ kind: "symbol_key", title: "Symbol Key", description: "Each fixture type with its count." },
+export const PAPERWORK_REPORTS: ReadonlyArray<{ kind: PaperworkKind; title: string }> = [
+	{ kind: "fixture_list", title: "Fixture List" },
+	{ kind: "dmx_sheet", title: "DMX Sheet" },
+	{ kind: "packing_list", title: "Packing List" },
 ];
 
 export interface PaperworkReport {
@@ -49,183 +18,197 @@ export interface PaperworkReport {
 	rows: string[][];
 }
 
+export interface PaperworkOptions {
+	includeNotes?: boolean;
+	fixtureNotes?: ReadonlyMap<string, { note: string }>;
+}
+
 export const UNPATCHED = "Unpatched";
 const NO_POSITION = "No position";
 
-interface Instrument {
-	fixture: PatchedFixture;
+type PatchOwner = Pick<PatchedFixture, "universe" | "address" | "split_patches" | "installed_appearance" | "location" | "stage_position_set">;
+
+interface FixturePlacement {
 	id: string;
-	number: number;
+	name: string;
+	definition: FixtureDefinition;
 	type: string;
-	mode: string;
 	position: string;
-	unit: number;
-	dmx: string;
-	gel: string;
-	accessories: string[];
+	note: string;
+	patch: PatchOwner;
 }
 
-function fixtureId(fixture: PatchedFixture) {
-	return fixture.fixture_number == null ? "—" : String(fixture.fixture_number);
+const naturally = (left: string, right: string) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+
+function selectedMode(definition: FixtureDefinition) {
+	const modes = definition.profile_snapshot?.modes;
+	return modes?.find((mode) => mode.id === definition.mode_id)
+		?? modes?.find((mode) => mode.name === definition.mode)
+		?? modes?.[0];
 }
 
-function splits(fixture: PatchedFixture) {
-	return fixture.split_patches?.length
-		? fixture.split_patches
-		: [{ split: 1, universe: fixture.universe, address: fixture.address }];
+function addressAssignments({ patch, definition }: FixturePlacement) {
+	return patch.split_patches?.length
+		? patch.split_patches
+		: [{ split: selectedMode(definition)?.splits[0]?.number ?? 1, universe: patch.universe, address: patch.address }];
 }
 
-function dmxLabel(fixture: PatchedFixture) {
-	const patched = splits(fixture).filter((split) => split.universe != null && split.address != null);
-	return patched.length ? patched.map((split) => `${split.universe}.${split.address}`).join(", ") : UNPATCHED;
+function dmxLabel(placement: FixturePlacement) {
+	const addresses = addressAssignments(placement).flatMap(({ universe, address }) =>
+		universe == null || address == null ? [] : [`${universe}.${address}`],
+	);
+	return addresses.join(", ") || UNPATCHED;
 }
 
-export function gelLabel(gel: GelAssignment | undefined) {
+function gelLabel(gel: GelAssignment | undefined) {
 	if (!gel || gel.type === "open_white") return "Open white";
 	if (gel.type === "built_in") return `${gel.embedded_fallback.number} ${gel.embedded_fallback.name}`.trim();
 	return gel.name;
 }
 
-function accessories(fixture: PatchedFixture) {
-	const list: string[] = [];
-	if (fixture.shaper_angle != null) list.push("Shaper module");
-	const optics = fixture.installed_appearance?.manual_optics;
-	if (optics?.zoom_degrees != null) list.push(`Lens ${optics.zoom_degrees}°`);
-	if (optics?.shaper_blades?.some((blade) => blade !== 0)) list.push("Shutter cuts");
-	return list;
+function positionLabel(patch: PatchOwner, reference?: PatchedFixture) {
+	if (reference) return reference.name || String(fixtureDisplayId(reference));
+	const { location, stage_position_set: placed } = patch;
+	if (!location || !(placed ?? Object.values(location).some((value) => value !== 0))) return NO_POSITION;
+	const { x, y, z } = location;
+	return `${x / 1000}, ${y / 1000}, ${z / 1000} m`;
 }
 
-/** Instruments only: placed lights and devices, never Venue scenery. */
-export function instruments(fixtures: readonly PatchedFixture[]): Instrument[] {
+/** Each physical placement uses its own patch, stage position and gel. */
+function fixturePlacements(fixtures: readonly PatchedFixture[], options: PaperworkOptions): FixturePlacement[] {
 	const byId = new Map(fixtures.map((fixture) => [fixture.fixture_id, fixture]));
-	const lights = fixtures.filter((fixture) => fixture.virtual_fixture_number == null);
-	const positionOf = (fixture: PatchedFixture) => {
-		const master = fixture.position_master ? byId.get(fixture.position_master) : undefined;
-		if (!master) return NO_POSITION;
-		return master.name || (master.virtual_fixture_number != null ? `0.${master.virtual_fixture_number}` : fixtureId(master));
-	};
-	// Units count along a position from stage left (lowest x) as a crew reads a pipe.
-	const units = new Map<string, number>();
-	const byPosition = new Map<string, PatchedFixture[]>();
-	for (const fixture of lights) {
-		const position = positionOf(fixture);
-		byPosition.set(position, [...(byPosition.get(position) ?? []), fixture]);
-	}
-	for (const [, members] of byPosition)
-		[...members]
-			.sort((left, right) => (left.location?.x ?? 0) - (right.location?.x ?? 0) || (left.fixture_number ?? 0) - (right.fixture_number ?? 0))
-			.forEach((fixture, index) => units.set(fixture.fixture_id, index + 1));
-	return lights.map((fixture) => ({
-		fixture,
-		id: fixtureId(fixture),
-		number: fixture.fixture_number ?? Number.MAX_SAFE_INTEGER,
-		type: `${fixture.definition.manufacturer} ${fixture.definition.name}`.trim(),
-		mode: fixture.definition.mode,
-		position: positionOf(fixture),
-		unit: units.get(fixture.fixture_id) ?? 0,
-		dmx: dmxLabel(fixture),
-		gel: gelLabel(fixture.installed_appearance?.gel),
-		accessories: accessories(fixture),
-	}));
+	return fixtures.flatMap((fixture) => {
+		if (fixture.virtual_fixture_number != null || isVisualOnly(fixture.definition)) return [];
+		const { definition } = fixture;
+		const id = String(fixtureDisplayId(fixture));
+		const type = `${definition.manufacturer} ${definition.name}`.trim();
+		const reference = fixture.position_master ? byId.get(fixture.position_master) : undefined;
+		const note = options.fixtureNotes?.get(fixture.fixture_id)?.note ?? fixture.note ?? "";
+		return [
+			{ id, name: fixture.name ?? "", definition, type, note, position: positionLabel(fixture, reference), patch: fixture },
+			...(fixture.multipatch ?? []).map((instance, index) => ({
+				id,
+				name: instance.name || `Multi-patch ${index + 1}`,
+				definition,
+				type,
+				note,
+				position: positionLabel(instance, reference),
+				patch: instance,
+			})),
+		];
+	});
 }
 
-const naturally = (left: string, right: string) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+interface DmxLayout {
+	footprint: number;
+	channels: Map<number, string>;
+}
 
-export function buildPaperwork(kind: PaperworkKind, fixtures: readonly PatchedFixture[]): PaperworkReport {
+function channelName(attribute: string, level: number, head?: string) {
+	const label = attribute.replace(/^fixture\./, "").replace(/[._-]+/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+	const channel = level ? `${label} ${CHANNEL_LEVELS[Math.min(level, 3)]}` : label;
+	return head ? `${head} · ${channel}` : channel;
+}
+
+function dmxLayouts(definition: FixtureDefinition, mode?: FixtureMode): Map<number, DmxLayout> {
+	if (mode) {
+		const headNames = mode.heads.length > 1 ? new Map(mode.heads.map(({ id, name }) => [id, name])) : null;
+		return new Map(mode.splits.map((split) => [split.number, {
+			footprint: split.footprint,
+			channels: new Map(slotRows(mode, split.number).map(({ slot, channel, level }) => [
+				slot,
+				channelName(channel.fixture_attribute || channel.attribute, level, headNames?.get(channel.head_id)),
+			])),
+		}]));
+	}
+
+	// A legacy definition stores zero-based offsets on its projected head parameters.
+	const channels = new Map<number, string>();
+	const heads = definition.heads ?? [];
+	for (const head of heads) {
+		for (const parameter of head.parameters) {
+			parameter.components.forEach(({ offset, byte_order }, index) => {
+				const level = byte_order === "lsb_first" ? parameter.components.length - index - 1 : index;
+				channels.set(offset + 1, channelName(parameter.source_attribute || parameter.attribute, level, heads.length > 1 ? head.name : undefined));
+			});
+		}
+	}
+	return new Map([[1, { footprint: definition.footprint, channels }]]);
+}
+
+function dmxRows(fixtures: readonly FixturePlacement[]) {
+	const cachedLayouts = new Map<FixtureDefinition | FixtureMode, ReturnType<typeof dmxLayouts>>();
+	const rows = fixtures.flatMap((fixture) => {
+		const { definition } = fixture;
+		const mode = selectedMode(definition);
+		const key = mode ?? definition;
+		let layouts = cachedLayouts.get(key);
+		if (!layouts) {
+			layouts = dmxLayouts(definition, mode);
+			cachedLayouts.set(key, layouts);
+		}
+		return addressAssignments(fixture).flatMap(({ split, universe, address }) => {
+			if (universe == null || address == null) return [];
+			const layout = layouts.get(split);
+			if (!layout) return [];
+			return Array.from({ length: layout.footprint }, (_, offset) => ({
+				universe,
+				address: address + offset,
+				fixture,
+				split,
+				slot: offset + 1,
+				channel: layout.channels.get(offset + 1) ?? "Reserved / unused",
+			}));
+		});
+	});
+	return rows
+		.sort((left, right) => left.universe - right.universe || left.address - right.address || naturally(left.fixture.id, right.fixture.id))
+		.map(({ universe, address, fixture, split, slot, channel }) => [
+			String(universe), String(address), fixture.id, fixture.name, fixture.type, String(split), String(slot), channel,
+		]);
+}
+
+export function buildPaperwork(
+	kind: PaperworkKind,
+	fixtures: readonly PatchedFixture[],
+	options: PaperworkOptions = {},
+): PaperworkReport {
 	const title = PAPERWORK_REPORTS.find((report) => report.kind === kind)?.title ?? kind;
-	const list = instruments(fixtures);
+	const list = fixturePlacements(fixtures, options);
 	switch (kind) {
-		case "channel_hookup":
+		case "fixture_list":
 			return {
 				kind,
 				title,
-				columns: ["Fixture", "Name", "Type", "Mode", "DMX", "Position", "Unit", "Color"],
-				rows: [...list]
-					.sort((left, right) => left.number - right.number || naturally(left.fixture.name ?? "", right.fixture.name ?? ""))
-					.map((item) => [item.id, item.fixture.name ?? "", item.type, item.mode, item.dmx, item.position, String(item.unit), item.gel]),
-			};
-		case "instrument_schedule":
-			return {
-				kind,
-				title,
-				columns: ["Position", "Unit", "Fixture", "Type", "Mode", "DMX", "Color", "Accessories"],
-				rows: [...list]
-					.sort((left, right) => Number(left.position === NO_POSITION) - Number(right.position === NO_POSITION) || naturally(left.position, right.position) || left.unit - right.unit)
-					.map((item) => [item.position, String(item.unit), item.id, item.type, item.mode, item.dmx, item.gel, item.accessories.join(", ")]),
-			};
-		case "dmx_sheet": {
-			const rows = list.flatMap((item) =>
-				splits(item.fixture).map((split) => ({ item, split })),
-			);
-			return {
-				kind,
-				title,
-				columns: ["Universe", "Address", "End", "Fixture", "Type", "Mode", "Split"],
-				rows: rows
-					.sort((left, right) => {
-						const unpatched = (row: (typeof rows)[number]) => row.split.universe == null || row.split.address == null;
-						return Number(unpatched(left)) - Number(unpatched(right)) || (left.split.universe ?? 0) - (right.split.universe ?? 0) || (left.split.address ?? 0) - (right.split.address ?? 0) || left.item.number - right.item.number;
-					})
-					.map(({ item, split }) => {
-						const patched = split.universe != null && split.address != null;
-						const footprint = item.fixture.definition.footprint;
-						return [
-							patched ? String(split.universe) : UNPATCHED,
-							patched ? String(split.address) : "",
-							patched && footprint > 0 ? String((split.address ?? 0) + footprint - 1) : "",
-							item.id,
-							item.type,
-							item.mode,
-							String(split.split),
-						];
-					}),
-			};
-		}
-		case "color_pull": {
-			const gels = new Map<string, Instrument[]>();
-			for (const item of list) if (item.gel !== "Open white") gels.set(item.gel, [...(gels.get(item.gel) ?? []), item]);
-			return {
-				kind,
-				title,
-				columns: ["Color", "Count", "Fixtures"],
-				rows: [...gels]
-					.sort(([left], [right]) => naturally(left, right))
-					.map(([gel, items]) => [gel, String(items.length), items.map((item) => item.id).sort(naturally).join(", ")]),
-			};
-		}
-		case "accessory_pull": {
-			const fitted = new Map<string, Instrument[]>();
-			for (const item of list) for (const accessory of item.accessories) fitted.set(accessory, [...(fitted.get(accessory) ?? []), item]);
-			return {
-				kind,
-				title,
-				columns: ["Accessory", "Count", "Fixtures"],
-				rows: [...fitted]
-					.sort(([left], [right]) => naturally(left, right))
-					.map(([accessory, items]) => [accessory, String(items.length), items.map((item) => item.id).sort(naturally).join(", ")]),
-			};
-		}
-		case "symbol_key": {
-			const types = new Map<string, Instrument[]>();
-			for (const item of list) types.set(item.type, [...(types.get(item.type) ?? []), item]);
-			return {
-				kind,
-				title,
-				columns: ["Type", "Count", "Unpatched", "Modes"],
-				rows: [...types]
-					.sort(([left], [right]) => naturally(left, right))
-					.map(([type, items]) => [
-						type,
-						String(items.length),
-						String(items.filter((item) => item.dmx === UNPATCHED).length),
-						[...new Set(items.map((item) => item.mode))].sort(naturally).join(", "),
+				columns: ["Fixture", "Name", "Type", "Mode", "DMX", "Position", "Color / Gel", ...(options.includeNotes ? ["Note"] : [])],
+				rows: list
+					.sort((left, right) => naturally(left.id, right.id) || naturally(left.name, right.name))
+					.map((item) => [
+						item.id, item.name, item.type, item.definition.mode, dmxLabel(item), item.position,
+						gelLabel(item.patch.installed_appearance?.gel), ...(options.includeNotes ? [item.note] : []),
 					]),
 			};
+		case "dmx_sheet":
+			return {
+				kind,
+				title,
+				columns: ["Universe", "Address", "Fixture", "Name", "Type", "Split", "Slot", "Channel"],
+				rows: dmxRows(list),
+			};
+		case "packing_list": {
+			const counts = new Map<string, number>();
+			for (const { type } of list) counts.set(type, (counts.get(type) ?? 0) + 1);
+			return {
+				kind,
+				title,
+				columns: ["Type", "Quantity"],
+				rows: [...counts].sort(([left], [right]) => naturally(left, right)).map(([type, count]) => [type, String(count)]),
+			};
 		}
 	}
 }
 
-/** RFC 4180 CSV with a header row; every field quoted where it needs to be. */
+/** RFC 4180 CSV with a header row. */
 export function paperworkCsv(report: PaperworkReport) {
 	const field = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 	return [report.columns, ...report.rows].map((row) => row.map(field).join(",")).join("\r\n") + "\r\n";

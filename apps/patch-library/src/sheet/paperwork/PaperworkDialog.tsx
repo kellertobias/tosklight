@@ -1,11 +1,12 @@
-import { ModalFrame, SelectField } from "@tosklight/ui";
+import { Button, formatErrorDetails, ModalFrame, SelectField } from "@tosklight/ui";
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
+import type { PatchedFixture } from "../../wire";
 import {
 	buildPaperwork,
 	PAPERWORK_REPORTS,
-	type PatchedFixture,
 	type PaperworkKind,
+	type PaperworkOptions,
 	type PaperworkReport,
 	paperworkCsv,
 	UNPATCHED,
@@ -13,7 +14,7 @@ import {
 import "./paperwork.css";
 
 function fileName(report: PaperworkReport, show: string) {
-	return `${show ? `${show} – ` : ""}${report.title}.csv`.replace(/[\\/:*?"<>|]/g, "-");
+	return `${show ? `${show} - ` : ""}${report.title}.csv`.replace(/[\\/:*?"<>|]/g, "-");
 }
 
 function download(name: string, text: string) {
@@ -27,13 +28,17 @@ function download(name: string, text: string) {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function errorMessage(reason: unknown) {
+	return reason instanceof Error ? reason.message : formatErrorDetails(reason);
+}
+
 function ReportTable({ report }: { report: PaperworkReport }) {
 	return (
 		<table className="paperwork-table" aria-label={report.title}>
 			<thead>
 				<tr>
 					{report.columns.map((column) => (
-						<th key={column}>{column}</th>
+						<th key={column} scope="col">{column}</th>
 					))}
 				</tr>
 			</thead>
@@ -53,70 +58,85 @@ function ReportTable({ report }: { report: PaperworkReport }) {
 	);
 }
 
-/**
- * Lighting paperwork from the live patch: hookup, schedule, DMX sheet, pull lists and symbol key.
- *
- * It reads the same fixtures the sheet shows, so it is always current. CSV saves or copies the
- * report; Print hands only the report to the system print dialog, where Save as PDF makes the PDF.
- */
 export function PaperworkDialog({
 	fixtures,
+	fixtureNotes,
+	notesUnavailable,
 	showName = "",
+	print,
 	onClose,
 }: {
 	fixtures: readonly PatchedFixture[];
+	fixtureNotes?: PaperworkOptions["fixtureNotes"];
+	notesUnavailable?: string;
 	showName?: string;
+	print?: () => Promise<void>;
 	onClose: () => void;
 }) {
-	const [kind, setKind] = useState<PaperworkKind>("channel_hookup");
+	const [kind, setKind] = useState<PaperworkKind>("fixture_list");
+	const [includeNotes, setIncludeNotes] = useState(false);
 	const [status, setStatus] = useState("");
+	const [error, setError] = useState("");
+	const [printCopy, setPrintCopy] = useState<{ report: PaperworkReport; date: string } | null>(null);
 	const [printing, setPrinting] = useState(false);
-	const report = useMemo(() => buildPaperwork(kind, fixtures), [fixtures, kind]);
+	const report = useMemo(
+		() => buildPaperwork(kind, fixtures, { includeNotes, fixtureNotes }),
+		[fixtures, fixtureNotes, includeNotes, kind],
+	);
 	useEffect(() => {
-		if (!printing) return;
-		const done = () => setPrinting(false);
-		window.addEventListener("afterprint", done);
-		// Let the print copy mount before the dialog takes its snapshot of the page.
-		const frame = requestAnimationFrame(() => window.print());
-		return () => {
-			cancelAnimationFrame(frame);
-			window.removeEventListener("afterprint", done);
-		};
-	}, [printing]);
+		const finish = () => setPrintCopy(null);
+		window.addEventListener("afterprint", finish);
+		return () => window.removeEventListener("afterprint", finish);
+	}, []);
+	const resetFeedback = () => {
+		setStatus("");
+		setError("");
+	};
+	const printReport = async () => {
+		resetFeedback();
+		// The native and browser print handlers need the print-only table in the DOM before starting.
+		flushSync(() => {
+			setPrinting(true);
+			setPrintCopy({ report, date: new Date().toLocaleDateString() });
+		});
+		try {
+			if (print) await print();
+			else window.print();
+		} catch (reason) {
+			setPrintCopy(null);
+			setError(`Could not open the print dialog. ${errorMessage(reason)}`);
+		} finally {
+			setPrinting(false);
+		}
+	};
 	const copy = async () => {
+		resetFeedback();
 		try {
 			await navigator.clipboard.writeText(paperworkCsv(report));
 			setStatus(`Copied ${report.title} as CSV.`);
 		} catch (reason) {
-			setStatus(`Could not copy: ${String(reason)}`);
+			setError(`Could not copy ${report.title}. ${errorMessage(reason)}`);
 		}
 	};
+	const exportCsv = () => {
+		resetFeedback();
+		try {
+			const name = fileName(report, showName);
+			download(name, paperworkCsv(report));
+			setStatus(`Exported ${name}.`);
+		} catch (reason) {
+			setError(`Could not export ${report.title}. ${errorMessage(reason)}`);
+		}
+	};
+	const exportDisabled = report.rows.length === 0 || printing;
 	return (
 		<>
 			<ModalFrame
 				title="Paperwork"
 				ariaLabel="Paperwork"
-				dialogClassName="nested-modal paperwork-modal"
+				dialogClassName="paperwork-modal"
 				closeLabel="Close Paperwork"
 				onClose={onClose}
-				groups={[
-					{
-						id: "paperwork-export",
-						actions: [
-							{ id: "copy-csv", label: "Copy CSV", disabled: !report.rows.length, onPress: () => void copy() },
-							{
-								id: "export-csv",
-								label: "Export CSV",
-								disabled: !report.rows.length,
-								onPress: () => {
-									download(fileName(report, showName), paperworkCsv(report));
-									setStatus(`Exported ${fileName(report, showName)}.`);
-								},
-							},
-							{ id: "print", label: "Print / PDF", disabled: !report.rows.length, onPress: () => setPrinting(true) },
-						],
-					},
-				]}
 			>
 				<div className="paperwork-body">
 					<div className="paperwork-toolbar">
@@ -127,36 +147,53 @@ export function PaperworkDialog({
 							options={PAPERWORK_REPORTS.map((item) => ({ value: item.kind, label: item.title }))}
 							onChange={(value) => {
 								setKind(value as PaperworkKind);
-								setStatus("");
+								setPrintCopy(null);
+								resetFeedback();
 							}}
 						/>
-						<p>{PAPERWORK_REPORTS.find((item) => item.kind === kind)?.description} {report.rows.length} rows.</p>
+						{kind === "fixture_list" && (
+							<label className="paperwork-notes">
+								<input
+									type="checkbox"
+									checked={includeNotes}
+									disabled={Boolean(notesUnavailable)}
+									onChange={(event) => {
+										setIncludeNotes(event.currentTarget.checked);
+										setPrintCopy(null);
+										resetFeedback();
+									}}
+								/>
+								Include notes
+							</label>
+						)}
+						<div className="paperwork-actions">
+							<Button disabled={exportDisabled} onClick={() => void copy()}>Copy CSV</Button>
+							<Button disabled={exportDisabled} onClick={exportCsv}>Export CSV</Button>
+							<Button disabled={exportDisabled} onClick={() => void printReport()}>Print / PDF</Button>
+						</div>
 					</div>
+					{kind === "fixture_list" && notesUnavailable && <p role="status" className="paperwork-status">{notesUnavailable}</p>}
+					{error && <p role="alert" className="paperwork-error">{error}</p>}
 					{status && <p role="status" className="paperwork-status">{status}</p>}
 					{report.rows.length ? (
 						<div className="paperwork-scroll">
 							<ReportTable report={report} />
 						</div>
 					) : (
-						<p className="paperwork-empty">Nothing to list for this report yet.</p>
+						<p className="paperwork-empty">{kind === "dmx_sheet" ? "No fixtures have DMX addresses." : "No fixtures to list."}</p>
 					)}
 				</div>
 			</ModalFrame>
-			{printing &&
-				createPortal(
-					<div className="paperwork-print">
-						<header>
-							<h1>{report.title}</h1>
-							<p>
-								{showName}
-								{showName ? " · " : ""}
-								{new Date().toLocaleString()}
-							</p>
-						</header>
-						<ReportTable report={report} />
-					</div>,
-					document.body,
-				)}
+			{printCopy && createPortal(
+				<div className="paperwork-print" aria-hidden="true">
+					<header>
+						<h1>{printCopy.report.title}</h1>
+						<p>{[showName, printCopy.date].filter(Boolean).join(" · ")}</p>
+					</header>
+					<ReportTable report={printCopy.report} />
+				</div>,
+				document.body,
+			)}
 		</>
 	);
 }

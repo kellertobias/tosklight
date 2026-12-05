@@ -14,16 +14,18 @@ const desktop = vi.hoisted(() => ({
 	openVisualizer: vi.fn(),
 }));
 
+vi.mock("@tosklight/patch/paperwork", () => ({
+	PaperworkDialog: () => <div role="dialog" aria-label="Paperwork" />,
+}));
+
 vi.mock("../components/setup/FixturePatchSetup", () => ({
 	FixturePatchSetupContent: ({
 		active,
 		csvImportRequest,
-		onOpenStageWindow,
 		onView,
 	}: {
 		active?: boolean;
 		csvImportRequest?: number;
-		onOpenStageWindow?: () => void;
 		onView?: (view: string) => void;
 	}) => (
 		<div
@@ -31,9 +33,6 @@ vi.mock("../components/setup/FixturePatchSetup", () => ({
 			data-active={String(active)}
 			data-csv-import-request={String(csvImportRequest)}
 		>
-			<button type="button" onClick={onOpenStageWindow}>
-				Open Stage Renderer
-			</button>
 			<button type="button" onClick={() => onView?.("media")}>
 				Media Servers
 			</button>
@@ -52,7 +51,9 @@ vi.mock("../components/setup/MediaServerSetup", () => ({
 }));
 
 vi.mock("../components/setup/PsnSetup", () => ({
-	PsnSetup: () => <div>Tracking setup</div>,
+	PsnSetup: ({ pointManagement }: { pointManagement: { points: unknown[] } }) => (
+		<div>Tracking setup<span>{pointManagement.points.length} points</span></div>
+	),
 }));
 
 const pointManagement = vi.hoisted(() => ({
@@ -67,7 +68,6 @@ vi.mock("../components/setup/points/usePointManagement", async (original) => {
 		...actual,
 		usePointManagement: () => ({
 			points: [],
-			bindings: new Map(),
 			createdId: null,
 			busy: false,
 			message: null,
@@ -83,12 +83,17 @@ vi.mock("../components/setup/points/usePointManagement", async (original) => {
 
 vi.mock("../components/setup/fixturePatch/ShowPatchSettings", () => ({
 	PATCH_IMPORT_CSV_EVENT: "light:patch-import-csv",
+	PATCH_PANE_ACTION_EVENT: "light:patch-pane-action",
 	ShowPatchSettings: ({
 		initialTab,
 		onImportCsv,
+		onOpenPaperwork,
+		onOpenStageWindow,
 	}: {
 		initialTab?: string;
 		onImportCsv?: () => void;
+		onOpenPaperwork?: () => void;
+		onOpenStageWindow?: () => void;
 	}) => (
 		<div role="dialog" aria-label="Show Patch">
 			{`Settings on ${initialTab}`}
@@ -97,6 +102,8 @@ vi.mock("../components/setup/fixturePatch/ShowPatchSettings", () => ({
 					Import CSV
 				</button>
 			)}
+			<button type="button" onClick={onOpenPaperwork}>Paperwork</button>
+			<button type="button" onClick={onOpenStageWindow}>Open Stage Renderer</button>
 		</div>
 	),
 }));
@@ -126,13 +133,18 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("Patch window Stage renderer", () => {
-	it("opens the dedicated Stage renderer", () => {
-		render(<PatchWindow />);
+	it("opens the dedicated Stage renderer and paperwork from settings on Tracking", async () => {
+		render(<PatchWindow patchView="tracking" />);
+		expect(screen.queryByRole("button", { name: "Open Stage Renderer" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Paperwork" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 		fireEvent.click(
 			screen.getByRole("button", { name: "Open Stage Renderer" }),
 		);
 		expect(desktop.openVisualizer).toHaveBeenCalledOnce();
 		expect(screen.queryByText("Preview Stage")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Paperwork" }));
+		expect(await screen.findByRole("dialog", { name: "Paperwork" })).toBeVisible();
 	});
 
 	it("keeps one Patch boundary across fixture and media views", () => {
@@ -169,7 +181,6 @@ describe("Show Patch Media Servers and Tracking header", () => {
 		render(<PatchWindow patchView="media" />);
 		expect(tabs()).toEqual([
 			["Fixtures", "false"],
-			["Points", "false"],
 			["Media Servers", "true"],
 			["Tracking", "false"],
 		]);
@@ -182,7 +193,6 @@ describe("Show Patch Media Servers and Tracking header", () => {
 		fireEvent.click(screen.getByRole("tab", { name: "Tracking" }));
 		expect(tabs()).toEqual([
 			["Fixtures", "false"],
-			["Points", "false"],
 			["Media Servers", "false"],
 			["Tracking", "true"],
 		]);
@@ -285,19 +295,32 @@ describe("Show Patch Media Servers and Tracking header", () => {
 	it("leaves Settings to the pane when the Show Patch is a pane", () => {
 		render(<PatchWindow patchView="media" compact />);
 		expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
-		expect(tabs()).toHaveLength(4);
+		expect(tabs()).toHaveLength(3);
+	});
+
+	it("opens paperwork only on the pane its settings targeted", () => {
+		render(<PatchWindow patchView="tracking" compact paneId="pane-a" />);
+		const launch = (paneId: string) => act(() => {
+			window.dispatchEvent(new CustomEvent("light:patch-pane-action", {
+				detail: { paneId, action: "paperwork" },
+			}));
+		});
+		launch("pane-b");
+		expect(screen.queryByRole("dialog", { name: "Paperwork" })).toBeNull();
+		launch("pane-a");
+		expect(screen.getByRole("dialog", { name: "Paperwork" })).toBeVisible();
 	});
 });
 
-describe("Show Patch Points view (TL-651)", () => {
+describe("Points in Show Patch Tracking", () => {
 	it("shows Points with + Create Point beside the view switch", () => {
 		pointManagement.create.mockClear();
-		render(<PatchWindow patchView="points" />);
-		expect(screen.getByRole("tab", { name: "Points" })).toHaveAttribute(
+		render(<PatchWindow patchView="tracking" />);
+		expect(screen.getByRole("tab", { name: "Tracking" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		expect(screen.getByText(/No Points yet/)).toBeInTheDocument();
+		expect(screen.getByText("0 points")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "+ Create Point" }));
 		expect(pointManagement.create).toHaveBeenCalledOnce();
 	});
@@ -307,22 +330,22 @@ describe("Show Patch Points view (TL-651)", () => {
 		const { rerender } = render(<PatchWindow patchView="fixtures" />);
 		rerender(
 			<PatchWindow
-				patchView="points"
+				patchView="tracking"
 				patchRequest={{ id: 1, kind: "create_point" }}
 			/>,
 		);
-		expect(screen.getByRole("tab", { name: "Points" })).toHaveAttribute(
+		expect(screen.getByRole("tab", { name: "Tracking" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		expect(pointManagement.create).toHaveBeenCalledOnce();
 		fireEvent.click(screen.getByRole("tab", { name: "Fixtures" }));
 		fireEvent.click(screen.getByRole("button", { name: "Media Servers" }));
-		fireEvent.click(screen.getByRole("tab", { name: "Points" }));
+		fireEvent.click(screen.getByRole("tab", { name: "Tracking" }));
 		expect(pointManagement.create).toHaveBeenCalledOnce();
 		rerender(
 			<PatchWindow
-				patchView="points"
+				patchView="tracking"
 				patchRequest={{ id: 2, kind: "create_point" }}
 			/>,
 		);

@@ -107,6 +107,7 @@ export interface PatchFixtureWrite {
 	fixtureNumber: number | null;
 	virtualFixtureNumber: number | null;
 	name: string;
+	note?: string | null;
 	profileId: string;
 	profileRevision: number;
 	modeId: string;

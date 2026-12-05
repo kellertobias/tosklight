@@ -1,5 +1,6 @@
 /* Screen rows occupy their configured tracks. Pane scrolling is deliberately separate. */
 .screen-playback-fit,
+.screen-playback-fit-viewport,
 .screen-playback-fit-content {
 	position: relative;
 	min-width: 0;
@@ -104,15 +105,15 @@
 	white-space: nowrap;
 }
 
-/* Required height follows actual Main controls and authored proportions, not a fixed enlarged band. */
-.app-shell:has(
-		> .screen-bank-fit.touch-connected
-			.playback-fader-bank[data-playback-surface="main"].touch-layout
-	) {
-	--control-height: max(
-		var(--screen-playback-base-height, 348px),
-		var(--screen-playback-required-height, 0px)
-	);
+/* Add room inside Main's playback scroller without resizing the desk footer. */
+.app-shell > .screen-bank-fit.touch-connected .screen-playback-fit:has(
+	.playback-fader-bank[data-playback-surface="main"].touch-layout
+) > .screen-playback-fit-viewport {
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+}
+.app-shell > .screen-bank-fit.touch-connected .screen-playback-fit-content {
+	min-height: var(--main-playback-bank-min-height, 0px);
 }
 
 /* The editor and bank share one explicit column, never implicit shell tracks. */

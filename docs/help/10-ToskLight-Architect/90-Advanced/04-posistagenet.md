@@ -20,12 +20,9 @@ binding off: both are on this tab, and both take effect immediately.
 
 PosiStageNet is multicast, so the desk joins a group and listens; there is nothing to connect to.
 
-**Receive PosiStageNet** stays on the Tracking tab. Off means nothing is received and no point is
-held.
-
-Where the desk listens is part of **Tracking Settings**: press **⚙** at the top right of Show Patch
-and choose **Tracking** (the Tracking tab opens it there directly). When Show Patch is a pane, the
-same settings are in the pane's settings.
+Open **Show Patch > Settings > Tracking**. When Show Patch is a pane, use **Pane Settings >
+Tracking**. Switch **Receive PosiStageNet** on to listen. Switching it off releases the bound
+points to their show positions.
 
 | Setting | What it is |
 | --- | --- |
@@ -86,6 +83,8 @@ A source going quiet does not empty its zones. A network switch rebooting is not
 off stage, so nothing runs and the zones stay as they were.
 
 ## Calibration
+
+Open **Settings > Tracking** and scroll to **Calibration**.
 
 PosiStageNet uses metres with X right, Y up and Z depth. The desk converts this to its
 stage coordinates: X across, Y upstage and Z up. Positive PSN depth becomes downstage.

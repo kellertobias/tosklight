@@ -1,16 +1,16 @@
 import type { Action } from "../../../state/appActions";
 
-/** Show Patch › Points, as the Point encoder's **Manage Points** opens it (TL-651). */
+/** The Point encoder's **Manage Points** opens Show Patch › Tracking. */
 export const OPEN_POINTS_PATCH_ACTION = {
 	type: "OPEN_BUILTIN",
 	kind: "patch",
-	patchView: "points",
+	patchView: "tracking",
 } as const satisfies Action;
 
-/** Show Patch › Points with one new aim Point created there (the Point encoder's Create Point). */
+/** Open Tracking and create one aim point from the encoder picker. */
 export const CREATE_POINT_ACTION = {
 	type: "OPEN_BUILTIN",
 	kind: "patch",
-	patchView: "points",
+	patchView: "tracking",
 	patchRequest: "create_point",
 } as const satisfies Action;

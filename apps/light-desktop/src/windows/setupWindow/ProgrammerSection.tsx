@@ -8,7 +8,7 @@ import {
 	SelectField,
 	SwitchField,
 } from "@tosklight/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import type {
 	HighlightLookColor,
 	HighlightLookConfiguration,
@@ -291,16 +291,24 @@ function CommandLineTimingSettings({
 	controller: SetupWindowController;
 }) {
 	const { draft } = controller;
+	const descriptionId = useId();
 	if (!draft) return null;
 	return (
 		<article>
 			<header>
 				<b>Direct value timing</b>
-				<small>Explicit TIME always remains authoritative.</small>
 			</header>
 			<FormLayout labelPlacement="side">
 				<SwitchField
 					label="Direct entry uses Programmer Fade"
+					description={
+						<span id={descriptionId}>
+							Choose whether direct value entries, such as AT 50, apply
+							immediately or use the current Programmer Fade time on the desk
+							timing strip. An explicit TIME value sets the fade for that command.
+						</span>
+					}
+					aria-describedby={descriptionId}
 					offLabel="Immediate"
 					onLabel="Programmer Fade"
 					checked={draft.command_line_at_uses_programmer_fade ?? false}

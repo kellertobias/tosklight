@@ -41,8 +41,14 @@ async fn v2_selective_import_previews_replace_mode_and_applies_one_atomic_revisi
     assert_eq!(catalog.headers()[header::ETAG], "\"2\"");
     let catalog = json(catalog).await;
     assert_eq!(catalog["source_revision"], 2);
-    assert_eq!(catalog["objects"][0]["display_name"], "Source Front");
-    assert_eq!(catalog["objects"][0]["section"], "groups");
+    let group = catalog["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|object| object["key"]["kind"] == "group" && object["key"]["id"] == "front")
+        .expect("the source group appears alongside the saved attribute configuration");
+    assert_eq!(group["display_name"], "Source Front");
+    assert_eq!(group["section"], "groups");
 
     let replaced = post_import(
         &app,

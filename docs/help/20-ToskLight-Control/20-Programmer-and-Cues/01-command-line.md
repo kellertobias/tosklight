@@ -404,6 +404,10 @@ Groups, Presets, Cuelists, and other movable or copyable pool objects use the sa
 
 In a complete command, `[AT]` separates source and destination: `<operation> <source-object> [AT] <destination-object> [ENT]`. The source and destination must be compatible object types. A Preset remains in its Preset family, while Cue-specific tracked-status choices use the Cue workflow above.
 
+### Deleting Show Patch items
+
+From Show Patch, press `[DEL]` on the desk or `[KBD:DELETE]` on the computer keyboard. The command line reads `#> DELETE`. Touch a highlighted fixture, multi-patch copy, patched Media Server, Point, tracker binding, or zone name. The confirmation names the target and asks you to confirm or cancel. For a fixture, **Unpatch fixture** clears its DMX addresses and keeps it in the show. Press `[ESC]` to cancel before choosing a target.
+
 ### Assigning objects to Playbacks
 
 `[^SET]` enters **ASSIGN**. A regular `[SET]` does not assign anything; it edits a value or opens the selected object's configuration.

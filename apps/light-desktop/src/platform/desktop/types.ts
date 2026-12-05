@@ -223,6 +223,8 @@ export interface DesktopBridge {
 	closeConsoleScreen(screenId: string): Promise<void>;
 	/** Open the desk-owned Stage renderer as a dedicated native window. */
 	openVisualizer(): Promise<void>;
+	/** Print the report prepared by the current window through the native print dialog. */
+	printPatchPaperwork?(): Promise<void>;
 	/**
 	 * Whether the renderer can draw the Stage into a rectangle of the desk's own window.
 	 *

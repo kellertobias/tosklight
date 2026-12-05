@@ -2,7 +2,7 @@
 
 The patch lists fixture IDs, modes, addresses, master policy, installed appearance, placement, and layers. Location and rotation describe the installed object; they are separate from Programmer values.
 
-**Fixtures**, **Points**, **Media Servers**, and **Tracking** are tabs at the top right of Show Patch, next to **⚙** Settings. The tabs and **⚙** stay in the same place on all four views; a narrow window shortens the Fixtures actions instead. Points, Media Servers and Tracking each scroll as one page with the same inner margins as Settings, so their last controls stay reachable on a short display. **⚙** opens the Show Patch Settings on the page for the current view: **Columns** for the Fixtures table (also from Points, which has no settings of its own), **Media Servers** for the thumbnail cache, and **Tracking** for the PosiStageNet source.
+**Fixtures**, **Media Servers**, and **Tracking** share the tabs next to **⚙** Settings. Tracking lists trackers, bound points, 3D Points and zones. **⚙** opens the settings for the current view. Use **Columns** for the Fixtures table, **Media Servers** for the thumbnail cache, and **Tracking** for PosiStageNet and calibration.
 
 ## Sort and choose columns
 
@@ -27,7 +27,7 @@ The two-row **Pan / Tilt** cell shows each physical instance's inversion. Its on
 
 The **Light source** cell shows the selected installed source, effective color temperature and luminous output above its gel/filter. SET opens one physical-instance editor for Profile default or a typed lamp source, whole-kelvin CCT from 1,000-25,000 K, and an optional positive lumen output; leaving output empty inherits the embedded fixture profile. Gel selection opens its own preset grid. Choosing a gel closes that grid and returns to the Light source editor with the selection applied. Open white and a named custom color remain available there as well. Every installation starts with the **Generic gels** catalog (G00–G15), which can be edited like any other installation-owned catalog. Catalog CSV import uses exactly `number,name,display_rgb,visualizer_rgb` and presents additions, replacements, conflicts, and row-specific errors before explicit confirmation. Assigning a catalog entry embeds its number, name, display color, and separate visualizer color in the show, so another desk can render the look without that installation catalog. Fixtures without light-emitting geometry leave this cell unavailable.
 
-Use **Open Stage Renderer** in the Show Patch title bar to open the dedicated PreViz Renderer window. It follows the authoritative show patch and live output as the patch changes; there is no embedded preview overlay. Selection in Show Patch remains normal desk selection and does not add hidden output values.
+Use **Settings > Actions** for **Paperwork** and **Open Stage Renderer**. In a pane, use **Pane Settings > Show Patch Actions**. The dedicated PreViz Renderer follows the live show patch and output.
 
 Configure the installation-wide identification look under **Desk Setup > Preferences > Highlight**. See [Configure Highlight](../../20-ToskLight-Control/10-Show-Setup/06-highlight-look.md) for the settings and compatibility choices.
 

@@ -1,4 +1,4 @@
-import { Button, ModalPortal, ModalTitleBar } from "@tosklight/ui";
+import { Button, ModalFrame } from "@tosklight/ui";
 import { useState } from "react";
 import type {
 	ShowHealthFinding,
@@ -119,51 +119,49 @@ function ShowHealthWindow({ onClose }: { onClose: () => void }) {
 		onClose();
 	};
 	return (
-		<ModalPortal onClose={onClose}>
-			<div className="modal-backdrop">
-				<section
-					className="modal-card show-health-window"
-					role="dialog"
-					aria-modal="true"
-					aria-label="Show Health"
-				>
-					<ModalTitleBar title="Show Health" onClose={onClose} />
-					<div className="show-health-actions">
-						<Button
-							disabled={check.loading || busy || !check.showId}
-							onClick={check.refresh}
-						>
-							Run check
-						</Button>
-						{lastFix && (
-							<Button disabled={busy || !groupsReady || check.loading || !check.snapshot} onClick={() => void fix()}>
-								Undo last cleanup
-							</Button>
-						)}
-					</div>
-					{check.loading && <p role="status">Checking the active show…</p>}
-					{!check.showId && (
-						<p role="status">Open a show to run Show Health.</p>
-					)}
-					{check.error && (
-						<p role="alert">
-							Cannot check show: {check.error}. Check the connection and run
-							again.
-						</p>
-					)}
-					{status && <p role="status">{status}</p>}
-					{check.snapshot && (
-						<HealthFindings
-							snapshot={check.snapshot}
-							busy={busy}
-                            fixesReady={groupsReady}
-							jump={jump}
-							fix={(finding) => void fix(finding)}
-						/>
-					)}
-				</section>
-			</div>
-		</ModalPortal>
+		<ModalFrame
+			title="Show Health"
+			ariaLabel="Show Health"
+			dialogClassName="show-health-window"
+			bodyClassName="show-health-body"
+			closeLabel="Close Show Health"
+			onClose={onClose}
+			groups={[{
+				id: "show-health-actions",
+				actions: [
+					{
+						id: "run-check",
+						label: "Run check",
+						disabled: check.loading || busy || !check.showId,
+						onPress: check.refresh,
+					},
+					...(lastFix ? [{
+						id: "undo-cleanup",
+						label: "Undo last cleanup",
+						disabled: busy || !groupsReady || check.loading || !check.snapshot,
+						onPress: () => void fix(),
+					}] : []),
+				],
+			}]}
+		>
+			{check.loading && <p role="status">Checking the active show…</p>}
+			{!check.showId && <p role="status">Open a show to run Show Health.</p>}
+			{check.error && (
+				<p role="alert">
+					Cannot check show: {check.error}. Check the connection and run again.
+				</p>
+			)}
+			{status && <p role="status">{status}</p>}
+			{check.snapshot && (
+				<HealthFindings
+					snapshot={check.snapshot}
+					busy={busy}
+					fixesReady={groupsReady}
+					jump={jump}
+					fix={(finding) => void fix(finding)}
+				/>
+			)}
+		</ModalFrame>
 	);
 }
 

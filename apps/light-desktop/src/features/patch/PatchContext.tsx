@@ -99,6 +99,7 @@ export interface PatchContextValue extends PatchStoreSnapshot {
 		onRejected?: (error: Error) => void,
 	): Promise<boolean>;
 	deleteFixture(fixtureId: string): Promise<boolean>;
+	deleteMultipatch(fixtureId: string, instanceId: string): Promise<boolean>;
 }
 
 interface PatchViewProviderProps {
@@ -228,6 +229,15 @@ export function PatchViewProvider({
 				if (!session || snapshot.status !== "ready") return false;
 				try {
 					await session.deleteFixture(fixtureId);
+					return true;
+				} catch {
+					return false;
+				}
+			},
+			deleteMultipatch: async (fixtureId, instanceId) => {
+				if (!session || snapshot.status !== "ready") return false;
+				try {
+					await session.deleteMultipatch(fixtureId, instanceId);
 					return true;
 				} catch {
 					return false;

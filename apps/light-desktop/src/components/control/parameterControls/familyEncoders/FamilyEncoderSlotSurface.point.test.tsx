@@ -121,7 +121,7 @@ describe("Creating Points from the Point slot (TL-651)", () => {
 			expect(app.dispatch).toHaveBeenLastCalledWith({
 				type: "OPEN_BUILTIN",
 				kind: "patch",
-				patchView: "points",
+				patchView: "tracking",
 				patchRequest: "create_point",
 			});
 			expect(screen.queryByRole("button", { name: "Create Point" })).toBeNull();
@@ -130,7 +130,7 @@ describe("Creating Points from the Point slot (TL-651)", () => {
 			expect(app.dispatch).toHaveBeenLastCalledWith({
 				type: "OPEN_BUILTIN",
 				kind: "patch",
-				patchView: "points",
+				patchView: "tracking",
 			});
 		});
 });

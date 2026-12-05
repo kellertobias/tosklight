@@ -3,6 +3,7 @@ import {
 	type Dispatch,
 	type SetStateAction,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -28,14 +29,9 @@ import { saveAuthoredScreen, screenForAddAction } from "../setup/screenConfigura
 import { useShowIndicator } from "../shell/showIndicator";
 import { QuickSetupDialogs } from "./QuickSetupDialogs";
 import { ShowHealthEntry } from "../../features/showHealth/ShowHealthEntry";
+import { ShowInformationModal } from "./ShowInformationModal";
 import { subscribeShowLoadRequest } from "./showLoadRequest";
-import { showPatchSummary } from "./showSummary";
-
-function showDate(value?: string | null): string {
-	if (!value) return "Unknown";
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
-}
+import { showDate, showPatchSummary } from "./showSummary";
 
 interface QuickSetupKeyboardOptions {
 	enabled: boolean;
@@ -292,6 +288,7 @@ function useQuickSetupDialogState() {
 	const [showName, setShowName] = useState("");
 	const [baseShow, setBaseShow] = useState(false);
 	const [revisionOpen, setRevisionOpen] = useState(false);
+	const [showInformationOpen, setShowInformationOpen] = useState(false);
 	const [revisionName, setRevisionName] = useState("");
 	const [saveAsOpen, setSaveAsOpen] = useState(false);
 	const [copySaveOpen, setCopySaveOpen] = useState(false);
@@ -329,6 +326,7 @@ function useQuickSetupDialogState() {
 		overwriteTarget,
 		revisionName,
 		revisionOpen,
+		showInformationOpen,
 		saveAsOpen,
 		partialSource,
 		setPartialSource,
@@ -343,12 +341,31 @@ function useQuickSetupDialogState() {
 		setOverwriteTarget,
 		setRevisionName,
 		setRevisionOpen,
+		setShowInformationOpen,
 		setSaveAsOpen,
 		setSelectiveImportOpen,
 		setShowName,
 		showName,
 		usbShowPickerTrigger,
 	};
+}
+
+function closeQuickSetupTopLayer(dialogs: ReturnType<typeof useQuickSetupDialogState>, close: () => void) {
+	if (dialogs.showInformationOpen) dialogs.setShowInformationOpen(false);
+	else if (dialogs.overwriteTarget && !dialogs.overwriteBusy)
+		dialogs.setOverwriteTarget(null);
+	else if (dialogs.copySaveOpen) dialogs.setCopySaveOpen(false);
+	else if (dialogs.revisionOpen) dialogs.setRevisionOpen(false);
+	else if (dialogs.saveAsOpen) {
+		if (!dialogs.saveDestinationSubmit.current?.busy) dialogs.setSaveAsOpen(false);
+	} else if (dialogs.selectiveImportOpen)
+		dialogs.selectiveImportClose.current?.();
+	else if (dialogs.loadOpen) dialogs.setLoadOpen(false);
+	else if (dialogs.newShowOpen) dialogs.setNewShowOpen(false);
+	else if (dialogs.offlineCopyOpen) dialogs.setOfflineCopyOpen(false);
+	else if (dialogs.mergeOpen) dialogs.setMergeOpen(false);
+	else if (dialogs.confirmShutdown) dialogs.setConfirmShutdown(false);
+	else close();
 }
 
 function useQuickSetupModel() {
@@ -364,7 +381,7 @@ function useQuickSetupModel() {
 	const flashDriveConnected = false;
 	const showIndicator = useShowIndicator();
 	const patchedFixtures = usePatchedFixturesView(state.setupOpen);
-	const patchSummary = showPatchSummary(patchedFixtures);
+	const patchSummary = useMemo(() => showPatchSummary(patchedFixtures), [patchedFixtures]);
 	const activeShow = bootstrap?.active_show;
 	const activeShowIsProvisional = /^New Empty Show(?: [1-9]\d*)?$/.test(
 		activeShow?.name ?? "",
@@ -380,8 +397,10 @@ function useQuickSetupModel() {
 	const originalShow = revisionCopy
 		? (lifecycle?.shows ?? []).find((show) => show.id === revisionCopy.show_id)
 		: undefined;
-	const close = () =>
+	const close = () => {
+		dialogs.setShowInformationOpen(false);
 		dispatch({ type: "SET_MODAL", modal: "setupOpen", value: false });
+	};
 	const {
 		activeRevisions,
 		revisionReadStatus,
@@ -401,26 +420,19 @@ function useQuickSetupModel() {
 		setRevisionOpen: dialogs.setRevisionOpen,
 		setLoadOpen: dialogs.setLoadOpen,
 	});
-	function closeTopLayer() {
-		if (dialogs.overwriteTarget && !dialogs.overwriteBusy)
-			dialogs.setOverwriteTarget(null);
-		else if (dialogs.copySaveOpen) dialogs.setCopySaveOpen(false);
-		else if (dialogs.revisionOpen) dialogs.setRevisionOpen(false);
-		else if (dialogs.saveAsOpen) { if (!dialogs.saveDestinationSubmit.current?.busy) dialogs.setSaveAsOpen(false); }
-		else if (dialogs.selectiveImportOpen)
-			dialogs.selectiveImportClose.current?.();
-		else if (dialogs.loadOpen) dialogs.setLoadOpen(false);
-		else if (dialogs.newShowOpen) dialogs.setNewShowOpen(false);
-		else if (dialogs.offlineCopyOpen) dialogs.setOfflineCopyOpen(false);
-		else if (dialogs.mergeOpen) dialogs.setMergeOpen(false);
-		else if (dialogs.confirmShutdown) dialogs.setConfirmShutdown(false);
-		else close();
-	}
+	const latestRevision = activeRevisions[0];
+	const lastNamedRevision = revisionReadStatus === "loading"
+		? "Loading…"
+		: revisionReadStatus === "unavailable"
+			? "Unavailable — reopen Show to retry"
+			: latestRevision
+				? `${latestRevision.name} · ${showDate(latestRevision.created_at)}`
+				: "None";
 	useQuickSetupKeyboard({
 		enabled: state.setupOpen,
 		revisionOpen: dialogs.revisionOpen,
 		saveAsOpen: dialogs.saveAsOpen,
-		closeTopLayer,
+		closeTopLayer: () => closeQuickSetupTopLayer(dialogs, close),
 		saveNamedRevision,
 		saveAs: async () => { if (dialogs.saveDestinationSubmit.current) await dialogs.saveDestinationSubmit.current.save(); else await saveAs(); },
 		setRevisionName: dialogs.setRevisionName,
@@ -484,6 +496,7 @@ function useQuickSetupModel() {
 		view: {
 			activeRevisions,
 			revisionReadStatus,
+			lastNamedRevision,
 			activeShow,
 			activeShowId,
 			activeShowIsProvisional,
@@ -579,12 +592,23 @@ function QuickSetupTitleBar({ model }: { model: QuickSetupModel }) {
 }
 
 function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
-	const { activeRevisions, revisionReadStatus, activeShow, revisionCopy, showIndicator, patchSummary } =
+	const { lastNamedRevision, activeShow, revisionCopy, showIndicator, patchSummary } =
 		model.view;
 	const { bootstrap } = model.authorities;
 	const dialogs = model.dialogs;
-	const latestRevision = activeRevisions[0];
 	const serverAddress = new URL(configuredServerUrl()).hostname;
+	const showStatus = (
+		<>
+			<span className="show-status-dot" aria-hidden="true">●</span>
+			<span>
+				<strong>Current show: {activeShow?.name ?? "None"}</strong>
+				<small>Created: {showDate(activeShow?.created_at)}</small>
+				<small>Previously loaded: {showDate(activeShow?.last_loaded_at)}</small>
+				<small>Last saved: {showDate(activeShow?.updated_at)}</small>
+				<small>Last named revision: {lastNamedRevision}</small>
+			</span>
+		</>
+	);
 	return (
 		<div className="show-details">
 			{revisionCopy && (
@@ -600,21 +624,19 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 					</small>
 				</div>
 			)}
-			<div
-				className={`show-status-explanation ${activeShow ? "show-status-connected" : "show-status-warning"}`}
-				role="status"
-			>
-				<span className="show-status-dot" aria-hidden="true">
-					●
-				</span>
-				<span>
-					<strong>Current show: {activeShow?.name ?? "None"}</strong>
-					<small>Created: {showDate(activeShow?.created_at)}</small>
-					<small>Previously loaded: {showDate(activeShow?.last_loaded_at)}</small>
-					<small>Last saved: {showDate(activeShow?.updated_at)}</small>
-					<small>Last named revision: {revisionReadStatus === "loading" ? "Loading…" : revisionReadStatus === "unavailable" ? "Unavailable — reopen Show to retry" : latestRevision ? `${latestRevision.name} · ${showDate(latestRevision.created_at)}` : "None"}</small>
-				</span>
-			</div>
+			{activeShow ? (
+				<Button
+					className="show-status-explanation show-status-connected"
+					aria-label={`Current show: ${activeShow.name}`}
+					aria-haspopup="dialog"
+					onClick={() => dialogs.setShowInformationOpen(true)}
+				>
+					{showStatus}
+					<span className="show-information-chevron" aria-hidden="true">›</span>
+				</Button>
+			) : (
+				<div className="show-status-explanation show-status-warning" role="status">{showStatus}</div>
+			)}
 			<div className="show-status-line"><strong>Status</strong><span>Server {showIndicator.connected ? "connected" : "disconnected"} · Hardware {bootstrap?.hardware_connected ? "connected" : "disconnected"}</span></div>
 			<div className="show-health-entry">
 				<ShowHealthEntry
@@ -754,7 +776,7 @@ function QuickSetupModalView({ model }: { model: QuickSetupModel }) {
 export function QuickSetupModal() {
 	const model = useQuickSetupModel();
 	const [standaloneLoad, setStandaloneLoad] = useState(false);
-	const { setLoadOpen } = model.dialogs;
+	const { setLoadOpen, setShowInformationOpen } = model.dialogs;
 	useEffect(
 		() =>
 			subscribeShowLoadRequest(() => {
@@ -765,8 +787,21 @@ export function QuickSetupModal() {
 	);
 	useEffect(() => {
 		if (model.app.state.setupOpen) setStandaloneLoad(false);
-	}, [model.app.state.setupOpen]);
+		else setShowInformationOpen(false);
+	}, [model.app.state.setupOpen, setShowInformationOpen]);
 	if (!model.app.state.setupOpen)
 		return standaloneLoad ? <QuickSetupDialogs model={model} /> : null;
-	return <QuickSetupModalView model={model} />;
+	return (
+		<>
+			<QuickSetupModalView model={model} />
+			{model.dialogs.showInformationOpen && model.view.activeShow && (
+				<ShowInformationModal
+					show={model.view.activeShow}
+					lastNamedRevision={model.view.lastNamedRevision}
+					patch={model.view.patchSummary}
+					onClose={() => model.dialogs.setShowInformationOpen(false)}
+				/>
+			)}
+		</>
+	);
 }

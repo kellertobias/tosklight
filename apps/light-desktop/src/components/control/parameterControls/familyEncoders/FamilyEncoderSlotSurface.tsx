@@ -87,7 +87,7 @@ export function FamilyEncoderSlotSurface({
 	const window = descriptor.step * UNBOUNDED_WINDOW_STEPS;
 	const minimum = limits?.min ?? value - window;
 	const maximum = limits?.max ?? value + window;
-	// TL-651: the picker also creates and manages Points (Show Patch › Points).
+	// The picker also creates and manages Points in Show Patch › Tracking.
 	const pointPresets = pointSlot
 		? {
 				presetsTabLabel: "Points",
