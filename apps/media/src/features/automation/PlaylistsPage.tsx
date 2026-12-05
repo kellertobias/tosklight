@@ -31,6 +31,7 @@ export function PlaylistsPage() {
 	const editing = useEditing(automation.reload);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [creating, setCreating] = useState(false);
+	const playlists = automation.data?.configuration.playlists.filter((playlist) => !playlist.presentation) ?? [];
 	return <section className="media-page pixel-automation-page">
 		<MediaScreenHeader title="Playlists" detail="Ordered clips, transitions and fixed layers" groups={[{ id: "playlist-actions", actions: [{ id: "new-playlist", label: creating ? "Creating…" : "New playlist", ariaLabel: "New playlist", loading: creating, disabled: editing.busy || !automation.data || automation.loading, onPress: () => {
 			setCreating(true);
@@ -46,9 +47,8 @@ export function PlaylistsPage() {
 			}).finally(() => setCreating(false));
 		} }] }]} />
 		{editing.failure && <MediaErrorToast message={editing.failure.message} onDismiss={editing.dismiss} />}
-		<PlaylistPreviewPanel outputs={outputs.data ?? []} playlists={automation.data?.configuration.playlists ?? []} playback={playback} preview={preview} />
-		<ResourceState resource={automation} subject="playlists">{(data) => {
-			const playlists = data.configuration.playlists;
+		<PlaylistPreviewPanel outputs={outputs.data ?? []} playlists={playlists} playback={playback} preview={preview} />
+		<ResourceState resource={automation} subject="playlists">{() => {
 			const selected = selectedId ? playlists.find((playlist) => playlist.id === selectedId) : playlists[0];
 			return <div className="pixel-automation-workspace">
 				<nav className="pixel-object-list" aria-label="Playlists">

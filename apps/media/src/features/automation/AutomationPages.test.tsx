@@ -39,7 +39,7 @@ beforeEach(() => {
 	previewSourceState = "ready";
 	selectPreviewOutput.mockClear();
 	resetResources();
-	view = { automationRevision: 1, configuration: { playlists: [playlist()], events: [], outputs: [{ outputId: "main", enabled: false, fallbackPlaylistId: null, dmxSilenceSeconds: 10 }] }, timeZone: "Europe/Berlin", status: [{ outputId: "main", owner: "disabled", playlistId: null, eventId: null, playlistName: null, entryIndex: null, play: 0, phase: "idle", error: null, dmxAgeMillis: null, resumeInMillis: null, lastOccurrenceOutcome: null, lastOccurrenceName: null }], upcoming: [] };
+	view = { automationRevision: 1, configuration: { playlists: [playlist()], events: [], outputs: [{ outputId: "main", enabled: false, fallbackPlaylistId: null, dmxSilenceSeconds: 10, dmxLocalPlaybackEnabled: false }] }, timeZone: "Europe/Berlin", status: [{ outputId: "main", owner: "disabled", playlistId: null, eventId: null, playlistName: null, entryIndex: null, play: 0, phase: "idle", error: null, dmxAgeMillis: null, resumeInMillis: null, lastOccurrenceOutcome: null, lastOccurrenceName: null }], upcoming: [] };
 	vi.spyOn(automationApi, "read").mockImplementation(async () => structuredClone(view));
 	vi.spyOn(automationApi, "updatePlaylist").mockImplementation(async (id, change) => { Object.assign(view.configuration.playlists.find((playlist) => playlist.id === id)!, change); return structuredClone(view); });
 	vi.spyOn(automationApi, "updateOutput").mockImplementation(async (id, change) => { Object.assign(view.configuration.outputs.find((output) => output.outputId === id)!, change); return structuredClone(view); });
@@ -201,6 +201,15 @@ describe("Pixel calendar scheduling", () => {
 		await userEvent.click(screen.getByLabelText("Scheduling enabled"));
 		await waitFor(() => expect(sendTelemetryAction).toHaveBeenCalledWith({ type: "automation-set-enabled", outputId: "main", enabled: true }));
 		expect(automationApi.updateOutput).not.toHaveBeenCalledWith("main", expect.objectContaining({ enabled: true }));
+	});
+
+	it("opts the selected output into DMX playback selection", async () => {
+		mount(<SchedulePage />);
+		const setting = await screen.findByLabelText("Select playback with Master Mask");
+		expect(setting).not.toBeChecked();
+		await userEvent.click(setting);
+		await waitFor(() => expect(automationApi.updateOutput).toHaveBeenCalledWith("main", { dmxLocalPlaybackEnabled: true }));
+		expect(setting).toBeChecked();
 	});
 
 	it("shows DMX ownership and automatic resume countdown from server status", async () => {

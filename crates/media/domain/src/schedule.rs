@@ -265,6 +265,7 @@ mod tests {
                 plays: 1,
                 hold_millis: None,
                 fade_millis: 0,
+                transition: Default::default(),
             }],
             ..Playlist::default()
         }

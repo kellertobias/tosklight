@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::PresentationView;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistEntryView {
@@ -13,8 +15,24 @@ pub struct PlaylistEntryView {
     pub hold_millis: Option<u64>,
     #[ts(type = "number")]
     pub fade_millis: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub transition: Option<PlaylistTransitionView>,
     #[serde(default)]
     pub transform: PlaylistTransformView,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlaylistTransitionView {
+    Crossfade,
+    Cut,
+    MoveLeft,
+    MoveRight,
+    MoveUp,
+    MoveDown,
+    ZoomIn,
+    ZoomOut,
 }
 
 /// Step framing uses the same units and limits as ordinary layer controls.
@@ -141,6 +159,9 @@ pub struct PlaylistView {
     pub default_fade_millis: u64,
     pub entries: Vec<PlaylistEntryView>,
     pub auxiliary_layers: Vec<AuxiliaryLayerView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub presentation: Option<PresentationView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -183,6 +204,7 @@ pub struct AutomationOutputView {
     pub fallback_playlist_id: Option<String>,
     #[ts(type = "number")]
     pub dmx_silence_seconds: u64,
+    pub dmx_local_playback_enabled: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
@@ -277,6 +299,9 @@ pub struct PlaylistEdit {
     pub entries: Option<Vec<PlaylistEntryView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auxiliary_layers: Option<Vec<AuxiliaryLayerView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub presentation: Option<PresentationView>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
@@ -308,6 +333,8 @@ pub struct AutomationOutputEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(type = "number | null")]
     pub dmx_silence_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dmx_local_playback_enabled: Option<bool>,
 }
 
 fn nullable<'de, D: serde::Deserializer<'de>>(
@@ -366,4 +393,38 @@ pub struct AutomationActionResult {
     pub action_id: String,
     pub ok: bool,
     pub message: Option<String>,
+}
+
+#[cfg(test)]
+mod playlist_transition_tests {
+    use super::*;
+    use media_domain::playlist::{PlaylistEntry, PlaylistTransition};
+
+    #[test]
+    fn legacy_entry_edits_and_motion_selections_share_the_same_wire_model() {
+        let mut source = serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
+            "assetId": uuid::Uuid::new_v4(),
+            "plays": 1,
+            "holdMillis": 2500,
+            "fadeMillis": 500,
+        });
+        let old_request: PlaylistEntryView = serde_json::from_value(source.clone()).unwrap();
+        assert_eq!(old_request.transition, None);
+        let old_entry: PlaylistEntry =
+            serde_json::from_value(serde_json::to_value(old_request).unwrap()).unwrap();
+        assert_eq!(old_entry.transition, PlaylistTransition::Crossfade);
+        assert_eq!(old_entry.transition_millis(), 500);
+
+        source["transition"] = serde_json::json!("move-up");
+        let request: PlaylistEntryView = serde_json::from_value(source).unwrap();
+        assert_eq!(request.transition, Some(PlaylistTransitionView::MoveUp));
+        let entry: PlaylistEntry =
+            serde_json::from_value(serde_json::to_value(request).unwrap()).unwrap();
+        assert_eq!(entry.transition, PlaylistTransition::MoveUp);
+        let view: PlaylistEntryView =
+            serde_json::from_value(serde_json::to_value(&entry).unwrap()).unwrap();
+        assert_eq!(view.transition, Some(PlaylistTransitionView::MoveUp));
+        assert_eq!(view.fade_millis, 500);
+    }
 }

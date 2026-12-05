@@ -51,7 +51,7 @@ export const automationApi = {
 	createEvent: (event: Omit<ScheduleEvent, "id">) => post("/events/create", event),
 	updateEvent: (id: string, change: Partial<Omit<ScheduleEvent, "id">>) => post(`/events/${encodeURIComponent(id)}/update`, change),
 	deleteEvent: (id: string) => post(`/events/${encodeURIComponent(id)}/delete`, {}),
-	updateOutput: (id: string, change: Partial<Pick<AutomationOutput, "fallbackPlaylistId" | "dmxSilenceSeconds">>) => post(`/outputs/${encodeURIComponent(id)}/update`, change),
+	updateOutput: (id: string, change: Partial<Pick<AutomationOutput, "fallbackPlaylistId" | "dmxSilenceSeconds" | "dmxLocalPlaybackEnabled">>) => post(`/outputs/${encodeURIComponent(id)}/update`, change),
 };
 
 export function useAutomation(): Resource<AutomationView> {

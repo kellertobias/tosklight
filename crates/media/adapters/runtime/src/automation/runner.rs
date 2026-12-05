@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use media_domain::playlist::{AuxiliaryMode, LayerPreset, Playlist};
+use media_domain::playlist::{AuxiliaryMode, LayerPreset, Playlist, PlaylistTransition};
 use media_domain::{
     CatalogItem, CatalogSnapshot, CommandKind, ItemKind, LayerControls, MasterControls,
     MediaAddress, OnceEndState, OutputId, OutputState, PlayMode, SourceStatus, Timestamp,
@@ -66,15 +66,27 @@ struct Pending {
 
 #[derive(Debug, Clone)]
 struct Transition {
+    outgoing_index: usize,
     outgoing_layer: usize,
     started: Timestamp,
     duration: Duration,
+    waiting_for_incoming: bool,
+}
+
+impl Transition {
+    fn progress(&self, now: Timestamp) -> f32 {
+        if self.waiting_for_incoming {
+            return 0.0;
+        }
+        (now.since(self.started).as_secs_f64() / self.duration.as_secs_f64()).clamp(0.0, 1.0) as f32
+    }
 }
 
 pub(crate) struct PlaylistRunner {
     playlist: Playlist,
     output: OutputId,
     pair: [usize; 2],
+    implicit_off: Vec<usize>,
     looping: bool,
     active: Option<Active>,
     pending: Option<Pending>,
@@ -118,10 +130,19 @@ impl PlaylistRunner {
                 );
             }
         }
+        let implicit_off = if playlist.presentation.is_some() {
+            (1..=output.layers.len())
+                .filter(|layer| !owned.contains(layer))
+                .map(|layer| layer - 1)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut runner = Self {
             playlist: playlist.clone(),
             output: output.id,
             pair: [first - 1, second - 1],
+            implicit_off,
             looping,
             active: None,
             pending: None,
@@ -133,9 +154,9 @@ impl PlaylistRunner {
             auxiliary_failures: HashSet::new(),
         };
         let mut commands = Vec::new();
-        // Whole-playlist handovers are cuts. No content inherited on the selected pair leaks
-        // through while the first clip loads.
-        for layer in runner.pair {
+        // Clear inherited content while the first clip loads. Presentations also own every
+        // layer that has no explicit auxiliary setting.
+        for &layer in runner.pair.iter().chain(&runner.implicit_off) {
             commands.push(runner.clear(layer));
         }
         commands.push(CommandKind::SetMasterControls {
@@ -238,6 +259,7 @@ impl PlaylistRunner {
                     (auxiliary.mode != AuxiliaryMode::Unchanged).then_some(auxiliary.layer - 1)
                 }),
         );
+        layers.extend(&self.implicit_off);
         layers
     }
 
@@ -321,7 +343,7 @@ impl PlaylistRunner {
                     SourceStatus::Ready | SourceStatus::Completed
                 );
             }
-            self.advance_transition(now, commands);
+            self.advance_transition(output, now, commands);
             return;
         }
 
@@ -350,10 +372,14 @@ impl PlaylistRunner {
             return;
         }
         let item = item.expect("error handled above");
-        active.ready |= matches!(
+        let ready = matches!(
             output.layers[active.layer].source_status,
             SourceStatus::Ready | SourceStatus::Completed
         );
+        if self.playlist.presentation.is_some() && ready && !active.ready {
+            active.started = now;
+        }
+        active.ready |= ready;
 
         // Follow identity if the operator moves/reindexes a running clip. This is a deliberate
         // restart of that play rather than allowing its former slot to select another file.
@@ -391,9 +417,7 @@ impl PlaylistRunner {
 
         // An unfaded video advances only on the transport's terminal report. Duration metadata
         // is used solely to lead a nonzero dissolve, never to truncate an ordinary video pass.
-        let predicted_duration = if item.kind == ItemKind::Image
-            || self.playlist.entries[active.index].fade_millis > 0
-        {
+        let predicted_duration = if item.kind == ItemKind::Image || entry.transition_millis() > 0 {
             duration
         } else {
             None
@@ -429,11 +453,15 @@ impl PlaylistRunner {
                 commands,
             );
         }
-        let fade = Duration::from_millis(self.playlist.entries[active.index].fade_millis);
+        let entry = &self.playlist.entries[active.index];
+        let duration_to_next = Duration::from_millis(entry.transition_millis());
+        let presentation = self.playlist.presentation.is_some();
         let due = completed
-            || active.ready
+            || !presentation
+                && active.ready
                 && duration.is_some_and(|millis| {
-                    now.since(active.started) >= Duration::from_millis(millis).saturating_sub(fade)
+                    now.since(active.started)
+                        >= Duration::from_millis(millis).saturating_sub(duration_to_next)
                 });
         if !due {
             self.active = Some(active);
@@ -449,7 +477,10 @@ impl PlaylistRunner {
                             ItemKind::Image => self.playlist.entries[pending.index].hold_millis,
                             ItemKind::Video => item.duration_millis,
                         });
-                if incoming_duration.is_some_and(|millis| fade > Duration::from_millis(millis)) {
+                if !presentation
+                    && incoming_duration
+                        .is_some_and(|millis| duration_to_next > Duration::from_millis(millis))
+                {
                     self.fail(
                         "The transition is longer than the incoming clip's display duration",
                         commands,
@@ -464,20 +495,21 @@ impl PlaylistRunner {
                     ready: false,
                 };
                 self.restart(incoming.layer, commands);
-                if fade.is_zero() {
+                if duration_to_next.is_zero() {
                     commands.push(self.level(active.layer, 0.0, 0.0));
                     commands.push(self.level(incoming.layer, 1.0, 1.0));
                     commands.push(self.clear(active.layer));
                 } else {
-                    self.transition = Some(Transition {
+                    let transition = Transition {
+                        outgoing_index: active.index,
                         outgoing_layer: active.layer,
                         started: now,
-                        duration: fade,
-                    });
-                    let (outgoing, incoming_level) =
-                        crossfade_levels(active.layer, incoming.layer, 0.0);
-                    commands.push(self.level(active.layer, outgoing, 1.0));
-                    commands.push(self.level(incoming.layer, incoming_level, 0.0));
+                        duration: duration_to_next,
+                        waiting_for_incoming: presentation
+                            || entry.transition != PlaylistTransition::Crossfade,
+                    };
+                    self.transition_pose(&transition, &incoming, 0.0, commands);
+                    self.transition = Some(transition);
                 }
                 self.active = Some(incoming);
             } else {
@@ -622,8 +654,12 @@ impl PlaylistRunner {
             ),
             ItemKind::Video => item.duration_millis,
         };
-        if duration.is_some_and(|millis| entry.fade_millis > millis) {
-            return Err("The outgoing fade is longer than the clip's display duration".into());
+        if self.playlist.presentation.is_none()
+            && duration.is_some_and(|millis| entry.transition_millis() > millis)
+        {
+            return Err(
+                "The outgoing transition is longer than the clip's display duration".into(),
+            );
         }
         Ok((address, item))
     }
@@ -700,34 +736,121 @@ impl PlaylistRunner {
         });
     }
 
-    fn advance_transition(&mut self, now: Timestamp, commands: &mut Vec<CommandKind>) {
+    fn advance_transition(
+        &mut self,
+        output: &OutputState,
+        now: Timestamp,
+        commands: &mut Vec<CommandKind>,
+    ) {
+        let transition = self.transition.as_mut().expect("checked by caller");
+        let active = self
+            .active
+            .as_mut()
+            .expect("a transition has an incoming clip");
+        if transition.waiting_for_incoming {
+            // A restart can briefly unload a source that was ready during preload. Keep the
+            // outgoing still fully in frame until the replacement can cover its part of the output.
+            if output.layers[active.layer].source_status.is_failed()
+                || !active.ready && now.since(transition.started) >= LOAD_TIMEOUT
+            {
+                self.fail(
+                    "The incoming clip failed to load for its transition",
+                    commands,
+                );
+                return;
+            }
+            if !active.ready {
+                return;
+            }
+            transition.waiting_for_incoming = false;
+            transition.started = now;
+            active.started = now;
+        }
         let transition = self.transition.as_ref().expect("checked by caller");
         let active = self
             .active
             .as_ref()
             .expect("a transition has an incoming clip");
-        let progress = (now.since(transition.started).as_secs_f64()
-            / transition.duration.as_secs_f64())
-        .clamp(0.0, 1.0) as f32;
-        let (outgoing, incoming) =
-            crossfade_levels(transition.outgoing_layer, active.layer, progress);
-        commands.push(self.level(transition.outgoing_layer, outgoing, 1.0 - progress));
-        commands.push(self.level(active.layer, incoming, progress));
+        let progress = transition.progress(now);
+        self.transition_pose(transition, active, progress, commands);
         if progress >= 1.0 {
             commands.push(self.clear(transition.outgoing_layer));
+            if self.playlist.presentation.is_some() {
+                self.active
+                    .as_mut()
+                    .expect("a transition has an incoming clip")
+                    .started = now;
+            }
             self.transition = None;
         }
     }
 
+    fn transition_pose(
+        &self,
+        transition: &Transition,
+        active: &Active,
+        progress: f32,
+        commands: &mut Vec<CommandKind>,
+    ) {
+        let outgoing_entry = &self.playlist.entries[transition.outgoing_index];
+        let outgoing_frame = outgoing_entry.transform;
+        let incoming_frame = self.playlist.entries[active.index].transform;
+        let mode = outgoing_entry.transition;
+        let (outgoing_level, incoming_level) =
+            crossfade_levels(transition.outgoing_layer, active.layer, progress);
+        let mut outgoing = levels(outgoing_level, 1.0 - progress);
+        let mut incoming = levels(incoming_level, progress);
+        let travel = match mode {
+            // Position units are half the output size. Two units move one screen.
+            PlaylistTransition::MoveLeft => Some((-2.0, 0.0)),
+            PlaylistTransition::MoveRight => Some((2.0, 0.0)),
+            PlaylistTransition::MoveUp => Some((0.0, -2.0)),
+            PlaylistTransition::MoveDown => Some((0.0, 2.0)),
+            _ => None,
+        };
+        if let Some((x, y)) = travel {
+            outgoing.position_x = Some(outgoing_frame.position_x + x * progress);
+            outgoing.position_y = Some(outgoing_frame.position_y + y * progress);
+            incoming.position_x = Some(incoming_frame.position_x - x * (1.0 - progress));
+            incoming.position_y = Some(incoming_frame.position_y - y * (1.0 - progress));
+            // The moving images cover adjoining areas rather than being mixed at the same pixel.
+            outgoing.dimmer = Some(1.0);
+            incoming.dimmer = Some(if progress > 0.0 { 1.0 } else { 0.0 });
+        }
+        if matches!(
+            mode,
+            PlaylistTransition::ZoomIn | PlaylistTransition::ZoomOut
+        ) {
+            let travel = if mode == PlaylistTransition::ZoomIn {
+                0.25
+            } else {
+                -0.25
+            };
+            // Leave the bottom image at its authored frame so it covers the output even when
+            // the top image shrinks. The motion direction stays the same on alternating layers.
+            if active.layer > transition.outgoing_layer {
+                let zoom = 1.0 - travel * (1.0 - progress);
+                incoming.scale_x = Some(incoming_frame.scale_x * zoom);
+                incoming.scale_y = Some(incoming_frame.scale_y * zoom);
+            } else {
+                let zoom = 1.0 + travel * progress;
+                outgoing.scale_x = Some(outgoing_frame.scale_x * zoom);
+                outgoing.scale_y = Some(outgoing_frame.scale_y * zoom);
+            }
+        }
+        commands.push(self.layer_controls(transition.outgoing_layer, outgoing));
+        commands.push(self.layer_controls(active.layer, incoming));
+    }
+
     fn level(&self, layer: usize, dimmer: f32, volume: f32) -> CommandKind {
+        self.layer_controls(layer, levels(dimmer, volume))
+    }
+
+    fn layer_controls(&self, layer: usize, controls: LayerControls) -> CommandKind {
         CommandKind::SetLayerControls {
             output: self.output,
             layer,
-            controls: Box::new(LayerControls {
-                dimmer: Some(dimmer),
-                volume: Some(volume),
-                ..Default::default()
-            }),
+            controls: Box::new(controls),
         }
     }
 
@@ -776,10 +899,10 @@ impl PlaylistRunner {
     }
 
     pub(crate) fn status(&self, now: Timestamp) -> RunnerStatus {
-        let progress = self.transition.as_ref().map_or(0.0, |transition| {
-            (now.since(transition.started).as_secs_f64() / transition.duration.as_secs_f64())
-                .clamp(0.0, 1.0) as f32
-        });
+        let progress = self
+            .transition
+            .as_ref()
+            .map_or(0.0, |transition| transition.progress(now));
         let index = self
             .active
             .as_ref()
@@ -804,6 +927,14 @@ impl PlaylistRunner {
             transition_progress: progress,
             error: self.last_issue().map(str::to_owned),
         }
+    }
+}
+
+fn levels(dimmer: f32, volume: f32) -> LayerControls {
+    LayerControls {
+        dimmer: Some(dimmer),
+        volume: Some(volume),
+        ..Default::default()
     }
 }
 

@@ -70,6 +70,65 @@ async fn partial_playlist_edits_preserve_unmentioned_fields_and_unknown_fields_a
 }
 
 #[tokio::test]
+async fn presentations_publish_editor_data_and_matching_stills_in_one_playlist_edit() {
+    let bench = bench();
+    let slide_id = uuid::Uuid::new_v4();
+    let still = json!({
+        "id": slide_id, "assetId": uuid::Uuid::new_v4(), "plays": 1,
+        "holdMillis": 2500, "fadeMillis": 0
+    });
+    let document = json!({"slides": [{
+        "id": slide_id, "name": "Introduction", "background": "#142536",
+        "elements": [{
+            "id": uuid::Uuid::new_v4(), "kind": "text", "x": 100.0, "y": 90.0,
+            "width": 400.0, "height": 120.0, "fill": "#fff", "strokeWidth": 0.0,
+            "fontFamily": "Arial", "fontSize": 72.0, "text": "Welcome"
+        }]
+    }]});
+    let (status, body) = edit(
+        &bench,
+        "/playlists/create",
+        json!({"requestId":"presentation", "name":"Lobby slides", "layers":[1,2],
+            "enabled":true, "presentation":document, "entries":[still]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let playlist = &body["configuration"]["playlists"][0];
+    let id = playlist["id"].as_str().unwrap();
+    assert_eq!(playlist["presentation"], document);
+    assert_eq!(playlist["entries"][0]["id"], slide_id.to_string());
+
+    let (status, body) = edit(
+        &bench,
+        &format!("/playlists/{id}/update"),
+        json!({"requestId":"change-title", "name":"New title"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["configuration"]["playlists"][0]["presentation"],
+        document
+    );
+
+    let mut unpaired = document.clone();
+    unpaired["slides"][0]["id"] = json!(uuid::Uuid::new_v4());
+    let (status, error) = edit(
+        &bench,
+        &format!("/playlists/{id}/update"),
+        json!({"requestId":"unpaired", "presentation":unpaired}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(bench.stored.lock().unwrap().len(), 2);
+    let (status, body) = send(&bench.router, get("/api/v2/automation".into())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["configuration"]["playlists"][0]["presentation"],
+        document
+    );
+}
+
+#[tokio::test]
 async fn invalid_entries_and_layer_pairs_are_not_stored() {
     let bench = bench();
     let id = playlist(&bench).await;
@@ -240,6 +299,35 @@ async fn live_enable_actions_have_no_edit_identity_and_stop_is_idempotent() {
     assert_eq!(
         edit(&bench, &path, json!({"enabled":false})).await.0,
         StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn dmx_playback_selection_is_an_opt_in_output_setting() {
+    let bench = bench();
+    let path = format!("/outputs/{}/update", bench.output);
+    let (status, body) = edit(
+        &bench,
+        &path,
+        json!({"requestId":"select-with-mask", "dmxLocalPlaybackEnabled":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["configuration"]["outputs"][0]["dmxLocalPlaybackEnabled"],
+        true
+    );
+    assert!(bench.configuration.load().automation.outputs[0].dmx_local_playback_enabled);
+    let (status, body) = edit(
+        &bench,
+        &path,
+        json!({"requestId":"adjust-silence", "dmxSilenceSeconds":15}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["configuration"]["outputs"][0]["dmxLocalPlaybackEnabled"],
+        true
     );
 }
 

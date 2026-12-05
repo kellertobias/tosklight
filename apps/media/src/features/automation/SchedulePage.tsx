@@ -1,5 +1,5 @@
 import { Button, NumberField, SelectField, SwitchField, TextField } from "@tosklight/ui/controls";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ResourceState } from "../../app/ResourceState";
 import { MediaErrorToast } from "../../app/ToastContext";
 import { MediaScreenHeader } from "../../operator/MediaServerSurface";
@@ -18,6 +18,10 @@ export function emptyEvent(outputId: string, playlistId: string): Omit<ScheduleE
 	return { name: "New event", enabled: true, outputId, playlistId, trigger: { kind: "fixed", start: "", end: null } };
 }
 
+function playbackName(playlist: Playlist) {
+	return playlist.presentation ? `${playlist.name} · Presentation` : playlist.name;
+}
+
 export function SchedulePage() {
 	const automation = useAutomation();
 	const outputs = useOutputs();
@@ -32,14 +36,14 @@ export function SchedulePage() {
 		<MediaScreenHeader title="Schedule" detail="Dated and weekly playback, in the computer’s local time" groups={[{ id: "schedule-actions", actions: [{ id: "new-event", label: "New event", disabled: !selectedOutput || !automation.data?.configuration.playlists.length, onPress: () => setSelectedId(NEW) }] }]} />
 		{(editing.failure || actionFailure) && <MediaErrorToast message={editing.failure?.message ?? actionFailure ?? "Scheduling action failed"} onDismiss={() => { editing.dismiss(); setActionFailure(null); }} />}
 		<ResourceState resource={automation} subject="the schedule">{(data) => {
-			if (!selectedOutput) return <p className="media-state">Create an output in Settings before scheduling playlists.</p>;
+			if (!selectedOutput) return <p className="media-state">Create an output in Settings before scheduling playback.</p>;
 			const selectedOutputId = selectedOutput.id;
 			const events = data.configuration.events.filter((event) => event.outputId === selectedOutputId);
 			const selected = events.find((event) => event.id === selectedId) ?? (selectedId === NEW ? undefined : events[0]);
-			const settings = data.configuration.outputs.find((output) => output.outputId === selectedOutputId) ?? { outputId: selectedOutputId, enabled: false, fallbackPlaylistId: null, dmxSilenceSeconds: 10 };
+			const settings = data.configuration.outputs.find((output) => output.outputId === selectedOutputId) ?? { outputId: selectedOutputId, enabled: false, fallbackPlaylistId: null, dmxSilenceSeconds: 10, dmxLocalPlaybackEnabled: false };
 			return <>
 				<div className="pixel-schedule-output-row"><SelectField label="Scheduled output" ariaLabel="Scheduled output" value={selectedOutputId} options={(outputs.data ?? []).map((output) => ({ value: output.id, label: output.name }))} onChange={(id) => { setOutputId(id); playback?.selectOutput(id); setSelectedId(null); }} />
-					<p className="media-settings-note">Computer time zone: <strong>{data.timeZone}</strong>. Higher playlist priority wins overlaps.</p>
+					<p className="media-settings-note">Computer time zone: <strong>{data.timeZone}</strong>. Higher playback priority wins overlaps.</p>
 				</div>
 				<div className="pixel-schedule-summary"><OutputAutomationEditor key={selectedOutputId} settings={settings} playlists={data.configuration.playlists} reload={automation.reload} />
 					<AutomationNow snapshot={data} status={live.status.find((status) => status.outputId === selectedOutputId)} connected={live.connected} onFailure={setActionFailure} />
@@ -52,7 +56,7 @@ export function SchedulePage() {
 					{selectedId === NEW ? <EventEditor key={`new:${selectedOutputId}`} initial={emptyEvent(selectedOutputId, data.configuration.playlists[0]?.id ?? "")} playlists={data.configuration.playlists} outputId={selectedOutputId} reload={automation.reload} onCreated={(id) => setSelectedId(id)} onCancel={() => setSelectedId(null)} /> : selected ? <EventEditor key={selected.id} initial={selected} playlists={data.configuration.playlists} outputId={selectedOutputId} reload={automation.reload} onCreated={setSelectedId} onDelete={() => void editing.save(async () => {
 						if (!globalThis.confirm(`Delete scheduled event “${selected.name}”?`)) return;
 						await automationApi.deleteEvent(selected.id); setSelectedId(null);
-					})} /> : <div className="pixel-empty-detail"><h2>Schedule a playlist</h2><p>A start time plays once. Add an end time to loop until that time.</p>{!data.configuration.playlists.length && <p>Create a playlist in Playlists first.</p>}</div>}
+					})} /> : <div className="pixel-empty-detail"><h2>Schedule playback</h2><p>A start time plays once. Add an end time to loop until that time.</p>{!data.configuration.playlists.length && <p>Create a playlist or presentation first.</p>}</div>}
 				</div>
 				<UpcomingEvents data={data} outputId={selectedOutputId} />
 			</>;
@@ -63,8 +67,9 @@ export function SchedulePage() {
 function OutputAutomationEditor({ settings, playlists, reload }: { settings: AutomationOutput; playlists: Playlist[]; reload: () => void }) {
 	const [draft, setDraft] = useState(settings);
 	const editing = useEditing(reload);
+	const handoffHintId = useId();
 	useEffect(() => setDraft((current) => ({ ...current, enabled: settings.enabled })), [settings.enabled]);
-	function update(change: Partial<Pick<AutomationOutput, "fallbackPlaylistId" | "dmxSilenceSeconds">>) {
+	function update(change: Partial<Pick<AutomationOutput, "fallbackPlaylistId" | "dmxSilenceSeconds" | "dmxLocalPlaybackEnabled">>) {
 		setDraft((current) => ({ ...current, ...change }));
 		editing.saveLive(() => automationApi.updateOutput(settings.outputId, change), `output:${Object.keys(change).join(",")}`);
 	}
@@ -79,9 +84,18 @@ function OutputAutomationEditor({ settings, playlists, reload }: { settings: Aut
 				} finally { reload(); }
 			});
 		}} />
-		<SelectField label="Fallback playlist" ariaLabel="Fallback playlist" value={draft.fallbackPlaylistId ?? ""} options={[{ value: "", label: "No fallback" }, ...playlists.map((playlist) => ({ value: playlist.id, label: `${playlist.name}${playlist.enabled ? "" : " · Disabled"}` }))]} onChange={(id) => update({ fallbackPlaylistId: id || null })} />
+		<SelectField label="Fallback playlist" ariaLabel="Fallback playlist" value={draft.fallbackPlaylistId ?? ""} options={[{ value: "", label: "No fallback" }, ...playlists.map((playlist) => ({ value: playlist.id, label: `${playbackName(playlist)}${playlist.enabled ? "" : " · Disabled"}` }))]} onChange={(id) => update({ fallbackPlaylistId: id || null })} />
 		<NumberField label="DMX silence timeout (s)" value={draft.dmxSilenceSeconds} min={3} step={1} onChange={(event) => { const seconds = Number(event.target.value); if (Number.isInteger(seconds) && seconds >= 3) update({ dmxSilenceSeconds: seconds }); }} />
-		<p className="media-settings-note">DMX suspends automation immediately. After this silence timeout, the current scheduled playlist or fallback restarts from its first clip.</p>
+		<SwitchField
+			label="Select playback with Master Mask"
+			offLabel="Any DMX takes over"
+			onLabel="Master Mask selects"
+			checked={draft.dmxLocalPlaybackEnabled}
+			onChange={(event) => update({ dmxLocalPlaybackEnabled: event.target.checked })}
+			aria-describedby={handoffHintId}
+			description={<span id={handoffHintId}>Master Mask 255 runs the Pixel schedule and lets the desk dim the picture. Values 0 through 254 hand playback back to the desk.</span>}
+		/>
+		<p className="media-settings-note">When the desk controls playback, the current schedule can resume after this silence timeout.</p>
 	</section>;
 }
 
@@ -107,11 +121,11 @@ function EventEditor({ initial, playlists, outputId, reload, onCreated, onDelete
 		{editing.failure && <MediaErrorToast message={editing.failure.message} onDismiss={editing.dismiss} />}
 		<div className="pixel-form-grid">
 			<TextField label="Event name" value={draft.name} onChange={(event) => update({ name: event.target.value })} />
-			<SelectField label="Playlist" ariaLabel="Event playlist" value={draft.playlistId} options={playlists.map((playlist) => ({ value: playlist.id, label: `${playlist.name} · Priority ${playlist.priority}${playlist.enabled ? "" : " · Disabled"}` }))} onChange={(playlistId) => update({ playlistId })} />
+			<SelectField label="Playlist or presentation" ariaLabel="Event playlist" value={draft.playlistId} options={playlists.map((playlist) => ({ value: playlist.id, label: `${playbackName(playlist)} · Priority ${playlist.priority}${playlist.enabled ? "" : " · Disabled"}` }))} onChange={(playlistId) => update({ playlistId })} />
 			<SwitchField offLabel="Disabled" onLabel="Enabled" label="Event enabled" checked={draft.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
 			<SelectField label="Event type" ariaLabel="Event type" value={trigger.kind} options={[{ value: "fixed", label: "Fixed date" }, { value: "weekly", label: "Weekly" }]} onChange={(kind) => changeTrigger(kind === "fixed" ? { kind: "fixed", start: "", end: null } : { kind: "weekly", weekdays: [0], startTime: "09:00:00", endTime: null, endDayOffset: 0, firstDate: null, lastDate: null })} />
 		</div>
-		<p className="media-settings-note">Playlist priority: {playlist?.priority ?? "Unavailable"}. Priority is shared by every event using this playlist.</p>
+		<p className="media-settings-note">Playback priority {playlist?.priority ?? "unavailable"}. Events using the same content share its priority.</p>
 		{trigger.kind === "fixed" ? <div className="pixel-form-grid"><CalendarField label="Start date and time" type="datetime-local" value={trigger.start} onChange={(start) => changeTrigger({ ...trigger, start: normalizeDateTime(start) })} />
 			{looping && <CalendarField label="End date and time" type="datetime-local" value={trigger.end ?? ""} onChange={(end) => changeTrigger({ ...trigger, end: normalizeDateTime(end) })} />}</div> : <>
 			<fieldset className="pixel-weekdays"><legend>Weekdays</legend>{DAYS.map((day, index) => <Button key={day} active={trigger.weekdays.includes(index)} aria-pressed={trigger.weekdays.includes(index)} onClick={() => changeTrigger({ ...trigger, weekdays: trigger.weekdays.includes(index) ? trigger.weekdays.filter((value) => value !== index) : [...trigger.weekdays, index].sort() })}>{day}</Button>)}</fieldset>

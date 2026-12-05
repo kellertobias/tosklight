@@ -157,6 +157,7 @@ impl Engine {
                 enabled: false,
                 fallback_playlist_id: None,
                 dmx_silence_seconds: 10,
+                dmx_local_playback_enabled: false,
             });
         let mut slot = self.slots.remove(&output.id).unwrap_or_default();
         if apply_now.contains(&output.id) {

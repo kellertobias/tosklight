@@ -38,8 +38,10 @@ use crate::wire::{
     AutomationOutputEdit, AutomationOutputView, AutomationRuntimeView, AutomationStatus,
     AutomationView, AuxiliaryLayerView, DeleteAutomationObject, LayerPresetView, PlaylistEdit,
     PlaylistEntryView, PlaylistPreviewResult, PlaylistPreviewState, PlaylistTransformView,
-    PlaylistView, PreviewPlaylistStep, ScheduleEventEdit, ScheduleEventView, ScheduleTriggerView,
-    SetAutomationEnabled, StopPlaylistPreview, UpcomingOccurrenceView,
+    PlaylistTransitionView, PlaylistView, PresentationElementKindView, PresentationElementView,
+    PresentationSlideView, PresentationView, PreviewPlaylistStep, ScheduleEventEdit,
+    ScheduleEventView, ScheduleTriggerView, SetAutomationEnabled, StopPlaylistPreview,
+    UpcomingOccurrenceView,
 };
 
 const TYPESCRIPT_PATH: &str = "apps/media/src/shared/api/generated/media-wire.ts";
@@ -87,9 +89,14 @@ fn declarations(config: &Config) -> Vec<String> {
     vec![
         ApiErrorBody::decl(config),
         PlaylistTransformView::decl(config),
+        PlaylistTransitionView::decl(config),
         PlaylistEntryView::decl(config),
         LayerPresetView::decl(config),
         AuxiliaryLayerView::decl(config),
+        PresentationElementKindView::decl(config),
+        PresentationElementView::decl(config),
+        PresentationSlideView::decl(config),
+        PresentationView::decl(config),
         PlaylistView::decl(config),
         ScheduleTriggerView::decl(config),
         ScheduleEventView::decl(config),

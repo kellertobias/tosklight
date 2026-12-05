@@ -214,6 +214,7 @@ fn validate(
             enabled: false,
             fallback_playlist_id: Some(playlist.id),
             dmx_silence_seconds: 10,
+            dmx_local_playback_enabled: false,
         }],
     };
     validate_automation(&candidate).map_err(invalid)

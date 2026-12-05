@@ -290,7 +290,7 @@ describe("Media pane offline actions", () => {
 		);
 	});
 
-	it("programs a Master mask file without exposing content selection", () => {
+	it.each([17, 255])("programs Master Mask value %i directly", (file) => {
 		const { result, submitBarrier, input } = setup();
 		input.selectedLayer = undefined;
 		input.selectedFixtureId = "server-1";
@@ -299,7 +299,7 @@ describe("Media pane offline actions", () => {
 		input.draftFolder = 1;
 		act(() =>
 			result.current.onBrowseItem("mask", {
-				id: "17",
+				id: String(file),
 				kind: "file",
 				name: "Master mask",
 			}),
@@ -309,7 +309,7 @@ describe("Media pane offline actions", () => {
 			expect.objectContaining({
 				fixtureId: "server-1",
 				attribute: "media.mask.file",
-				value: { kind: "normalized", value: 17 / 255 },
+				value: { kind: "normalized", value: file / 255 },
 			}),
 		]);
 	});

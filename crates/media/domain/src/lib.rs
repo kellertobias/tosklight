@@ -39,6 +39,7 @@ pub mod personality;
 pub mod pixel_map;
 pub mod playback;
 pub mod playlist;
+pub mod presentation;
 pub mod schedule;
 pub mod speed;
 pub mod state;

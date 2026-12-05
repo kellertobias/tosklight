@@ -47,7 +47,7 @@ impl RenderWorkerState {
             let resolved_output = crate::effect_banks::resolve_output(output_state, &configuration);
             let output_state = &resolved_output;
             hosted.sync_models(&self.models, &configuration, output_state);
-            let master = output_state.master;
+            let master = output_state.effective_master(now);
             let region = shown_region(&configuration, output_state.id);
             let status_overlay = configuration
                 .output(output_state.id)

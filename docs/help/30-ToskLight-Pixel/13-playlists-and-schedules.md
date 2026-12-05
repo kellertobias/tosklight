@@ -1,6 +1,6 @@
 # Playlists and schedules
 
-Use **Playlists** to prepare ordered media and **Schedule** to run it automatically on a Pixel output.
+Use **Playlists** to prepare ordered media, or **Presentations** to build slides. Use **Schedule** to run either on a Pixel output.
 The Pixel server runs the schedule even when its browser interface is closed.
 
 ## Prepare a playlist
@@ -58,9 +58,22 @@ If the browser closes before its cleanup reaches Pixel, takeover can remain acti
 Reopen Pixel and release **Take over playback** to return control.
 Playlists saved before per-clip framing was added open with their original size and placement.
 
+## Build a presentation
+
+Open **Presentations**, choose **New presentation**, and add slides in playback order.
+Add rectangles, circles, lines, text, or images from the Pixel library. Drag objects on the slide or
+set their position and size in **Objects**. Select the font, fill, and outline in the same panel.
+The slide preview uses the same canvas as the saved image.
+
+Choose how long each slide holds before its outgoing transition. Choose a cut, crossfade, zoom,
+or a move in one of four directions. Set the transition time separately from the hold.
+Turn on **Available to schedule**, then select **Save presentation**. Pixel saves the editable slides
+and renders changed slides to stills in unused media-library slots. Earlier stills stay in the
+library so a running schedule can use them until the next activation or until you choose **Apply now**.
+
 ## Schedule an event
 
-Open **Schedule**, choose an output and add an event referencing an enabled playlist.
+Open **Schedule**, choose an output and add an event referencing an enabled playlist or presentation.
 A **Fixed** event uses a date and time. A **Weekly** event uses selected weekdays and a local start time.
 All schedule times follow the Pixel server computer's local time zone, displayed on the page.
 The browser's zone and the separate clock/text UTC offset do not change schedule times.
@@ -75,16 +88,22 @@ then a stable event identity. Pixel runs one scheduled playlist per output, incl
 Switches between complete playlists are cuts; fades between their individual clips remain configurable.
 When an eligible lower-priority window returns, its playlist restarts from its first clip.
 
-Choose a **Fallback playlist** to loop whenever no scheduled event wins.
+Use **Fallback playlist** to choose a playlist or presentation that loops whenever no scheduled event wins.
 Enable **Scheduling** to start automatic playback. The current owner, playlist, clip and any loading
 or failure reason appear beside the settings. The upcoming list shows events and overlap decisions.
 
 ## Desk and manual control
 
-Valid incoming Art-Net or sACN for the selected output suspends automatic playback immediately.
+By default, valid incoming Art-Net or sACN for the selected output suspends automatic playback immediately.
 **DMX silence timeout** controls how long Pixel waits after the last valid packet before resuming;
 the default is 10 seconds. Repeated packets with unchanged values still count.
 Packets for unrelated universes do not extend the wait.
+
+To let the desk dim local playback, enable **Select playback with Master Mask** for the output.
+Send Master Mask at raw DMX **255** to let Pixel play its current event or fallback. The desk's
+Master dimmer scales Pixel's output while the schedule continues. Send Master Mask at raw DMX
+**0 through 254** to return playback to the desk. In ToskLight Control, choose **255 Pixel local playback**
+on the Media Server fixture's Master Mask file control.
 
 After that silence, Pixel starts the currently eligible playlist or fallback from its first clip.
 It does not replay start-only events missed during DMX control, manual takeover, downtime or a clock change.

@@ -48,6 +48,7 @@ const MEDIA_STORY_BY_SECTION: Record<MediaServerSection, string> = {
 	media: "media",
 	library: "library",
 	playlists: "library",
+	presentations: "library",
 	schedule: "media",
 	audio: "audio",
 	dmx: "dmx-diagnostics",

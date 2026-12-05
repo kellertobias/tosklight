@@ -26,6 +26,7 @@ describe("routing", () => {
 			"Playback",
 			"Library",
 			"Playlists",
+			"Presentations",
 			"Schedule",
 			"Visualizers",
 			"Text",

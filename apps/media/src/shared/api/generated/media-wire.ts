@@ -7,21 +7,26 @@ export type ApiErrorBody = {
  */
 code: string, message: string, };
 export type PlaylistTransformView = { scaleX: number, scaleY: number, positionX: number, positionY: number, rotation: number, };
-export type PlaylistEntryView = { id: string, assetId: string, plays: number, holdMillis: number | null, fadeMillis: number, transform: PlaylistTransformView, };
+export type PlaylistTransitionView = "crossfade" | "cut" | "move-left" | "move-right" | "move-up" | "move-down" | "zoom-in" | "zoom-out";
+export type PlaylistEntryView = { id: string, assetId: string, plays: number, holdMillis: number | null, fadeMillis: number, transition?: PlaylistTransitionView, transform: PlaylistTransformView, };
 export type LayerPresetView = { playMode: string | { once: { end_state: string } } | { 'reverse-once': { end_state: string } }, scaleX: number, scaleY: number, scalingMode: string, positionX: number, positionY: number, rotation: number, dimmer: number, volume: number, tint: {red:number, green:number, blue:number}, grayscale: number, mask: {address:{folder:number,file:number},scaleX:number,scaleY:number,positionX:number,positionY:number,invert:boolean,opacity:number,source:string}, effectBanks: Array<{select:number,strength:number,parameters:number[]}>, effects: unknown[], speedMultiplier: {kind:'unity'} | {kind:'divide'|'multiply',factor:number}, playbackBpm: number | null, blur: number, blend: string, strobeHz: number | null, inPoint: number, outPoint: number, visualizerControls: [number, number, number, number], visualizerTuning: unknown | null, model: {model:number,pan:number,tilt:number}, };
 export type AuxiliaryLayerView = { layer: number, mode: string, assetId: string | null, controls: LayerPresetView, };
-export type PlaylistView = { id: string, name: string, enabled: boolean, priority: number, layers: [number, number], masterDimmer: number, masterVolume: number, defaultFadeMillis: number, entries: Array<PlaylistEntryView>, auxiliaryLayers: Array<AuxiliaryLayerView>, };
+export type PresentationElementKindView = "rectangle" | "circle" | "line" | "text" | "image";
+export type PresentationElementView = { id: string, kind: PresentationElementKindView, x: number, y: number, width: number, height: number, fill?: string | null, stroke?: string | null, strokeWidth: number, text?: string | null, fontFamily?: string | null, fontSize?: number | null, imageAssetId?: string | null, };
+export type PresentationSlideView = { id: string, name: string, background: string, elements: Array<PresentationElementView>, };
+export type PresentationView = { slides: Array<PresentationSlideView>, };
+export type PlaylistView = { id: string, name: string, enabled: boolean, priority: number, layers: [number, number], masterDimmer: number, masterVolume: number, defaultFadeMillis: number, entries: Array<PlaylistEntryView>, auxiliaryLayers: Array<AuxiliaryLayerView>, presentation?: PresentationView, };
 export type ScheduleTriggerView = { "kind": "fixed", start: string, end: string | null, } | { "kind": "weekly", weekdays: Array<number>, startTime: string, endTime: string | null, endDayOffset: number, firstDate: string | null, lastDate: string | null, };
 export type ScheduleEventView = { id: string, name: string, enabled: boolean, outputId: string, playlistId: string, trigger: ScheduleTriggerView, };
-export type AutomationOutputView = { outputId: string, enabled: boolean, fallbackPlaylistId: string | null, dmxSilenceSeconds: number, };
+export type AutomationOutputView = { outputId: string, enabled: boolean, fallbackPlaylistId: string | null, dmxSilenceSeconds: number, dmxLocalPlaybackEnabled: boolean, };
 export type AutomationConfigurationView = { playlists: Array<PlaylistView>, events: Array<ScheduleEventView>, outputs: Array<AutomationOutputView>, };
 export type AutomationStatus = { outputId: string, owner: string, playlistId: string | null, eventId: string | null, playlistName: string | null, entryIndex: number | null, play: number, phase: string, error: string | null, lastOccurrenceOutcome: string | null, lastOccurrenceName: string | null, dmxAgeMillis: number | null, resumeInMillis: number | null, };
 export type UpcomingOccurrenceView = { eventId: string, playlistId: string, outputId: string, name: string, start: string, end: string | null, priority: number, winning: boolean, reason: string, };
 export type AutomationRuntimeView = { automationRevision: number, timeZone: string, status: Array<AutomationStatus>, upcoming: Array<UpcomingOccurrenceView>, };
 export type AutomationView = { configuration: AutomationConfigurationView, automationRevision: number, timeZone: string, status: Array<AutomationStatus>, upcoming: Array<UpcomingOccurrenceView>, };
-export type PlaylistEdit = { requestId: string, name?: string | null, enabled?: boolean | null, priority?: number | null, layers?: [number, number] | null, masterDimmer?: number | null, masterVolume?: number | null, defaultFadeMillis?: number | null, entries?: Array<PlaylistEntryView> | null, auxiliaryLayers?: Array<AuxiliaryLayerView> | null, };
+export type PlaylistEdit = { requestId: string, name?: string | null, enabled?: boolean | null, priority?: number | null, layers?: [number, number] | null, masterDimmer?: number | null, masterVolume?: number | null, defaultFadeMillis?: number | null, entries?: Array<PlaylistEntryView> | null, auxiliaryLayers?: Array<AuxiliaryLayerView> | null, presentation?: PresentationView, };
 export type ScheduleEventEdit = { requestId: string, name?: string | null, enabled?: boolean | null, outputId?: string | null, playlistId?: string | null, trigger?: ScheduleTriggerView | null, };
-export type AutomationOutputEdit = { requestId: string, fallbackPlaylistId?: string | null | null, dmxSilenceSeconds?: number | null, };
+export type AutomationOutputEdit = { requestId: string, fallbackPlaylistId?: string | null | null, dmxSilenceSeconds?: number | null, dmxLocalPlaybackEnabled?: boolean | null, };
 export type DeleteAutomationObject = { requestId: string, };
 export type PreviewPlaylistStep = { outputId: string, previewId: string, sequence: number, expectedOwnershipGeneration: number,
 /**
