@@ -15,6 +15,8 @@ export type KeypadKey =
 
 export type CommandExpectation = string | RegExp;
 
+const COMMAND_TARGET_PROMPT = /^(?:FIXTURE|GROUP)$/;
+
 class CommandActionSurface {
 	constructor(private readonly adapter: CommandAdapter) {}
 
@@ -247,9 +249,9 @@ export class CommandAdapter {
 		if (this.route === "api") {
 			assertAccepted(await this.api.sendCommandKey("ESC"), "ESC");
 		} else {
-			await this.desk.click(keypadLocator(this.browser(), "ESC"));
+			await this.resetVisibleInput();
 		}
-		await this.expect(/^(?:FIXTURE|GROUP)$/);
+		await this.expect(COMMAND_TARGET_PROMPT);
 	}
 
 	async expect(expected: CommandExpectation): Promise<void> {
@@ -275,8 +277,7 @@ export class CommandAdapter {
 				await this.desk.click(page.locator(".mode-toggle"));
 				await expect(groupKey).toBeVisible();
 			}
-			await this.desk.click(keypadLocator(page, "ESC"));
-			const target = await this.commandLine().inputValue();
+			const target = await this.resetVisibleInput();
 			let keyboardShiftHeld = false;
 			try {
 				for (const key of commandKeys(text, target)) {
@@ -293,6 +294,15 @@ export class CommandAdapter {
 				if (keyboardShiftHeld) await page.keyboard.up("Shift");
 			}
 		}
+	}
+
+	private async resetVisibleInput() {
+		const input = this.commandLine();
+		const current = await input.inputValue();
+		if (COMMAND_TARGET_PROMPT.test(current)) return current;
+		await this.desk.click(keypadLocator(this.browser(), "ESC"));
+		await expect(input).toHaveValue(COMMAND_TARGET_PROMPT);
+		return input.inputValue();
 	}
 
 	private commandLine(): Locator {

@@ -8,13 +8,12 @@ import { BrowserCommands, BrowserKeypad, commandKeys } from "./commandScenario";
 import type { DeskDriver } from "../core/desk";
 
 describe("command scenario primitives", () => {
-	it("types through logical desk keys and executes with the visible ENT key", async () => {
+	it("starts with the idle target without pressing Escape and executes with the visible ENT key", async () => {
 		const harness = commandHarness();
 
 		await harness.commands.execute("FIXTURE 1 AT 50");
 
 		expect(harness.click.mock.calls.map(([locator]) => locator)).toEqual([
-			harness.escapeKey,
 			harness.keys["1"],
 			harness.keys.AT,
 			harness.keys["5"],
@@ -30,6 +29,7 @@ describe("command scenario primitives", () => {
 
 	it("types without execution and clears through the visible ESC control", async () => {
 		const harness = commandHarness();
+		await harness.commandLine.fill("FIXTURE 1 AT");
 		await harness.commands.type("GROUP 4");
 		expect(harness.click.mock.calls.map(([locator]) => locator)).toEqual([
 			harness.escapeKey,
@@ -37,8 +37,17 @@ describe("command scenario primitives", () => {
 			harness.keys["4"],
 		]);
 
+		await harness.commandLine.fill("GROUP 4");
 		await harness.commands.clear();
 		expect(harness.click.mock.calls.at(-1)?.[0]).toBe(harness.escapeKey);
+	});
+
+	it("leaves an idle target alone when asked to clear only the command line", async () => {
+		const harness = commandHarness();
+
+		await harness.commands.clear();
+
+		expect(harness.click).not.toHaveBeenCalled();
 	});
 
 	it("uses typed command-line API operations without raw command execution", async () => {
