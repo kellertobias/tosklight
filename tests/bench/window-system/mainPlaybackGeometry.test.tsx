@@ -197,24 +197,21 @@ it("reports insufficient saved touch geometry and becomes operable when the area
 	}
 }, 15_000);
 
-it("returns unused Main height to the workspace after reducing configured actions", async () => {
+it("removes Main Playback overflow without resizing the footer when actions are reduced", async () => {
 	const { browser, page } = await openFixture(true, false, 846);
 	try {
-		const before = await page
-			.locator(".control-section")
-			.evaluate((el) => el.getBoundingClientRect().height);
+		const footer = page.locator(".control-section");
+		const viewport = footer.locator(".screen-playback-fit-viewport");
+		const overflow = () => viewport.evaluate((el) => el.scrollHeight - el.clientHeight);
+		await expect.poll(overflow).toBeGreaterThan(1);
+		const height = await footer.evaluate((el) => el.getBoundingClientRect().height);
 		await page.evaluate(() =>
 			(
 				window as unknown as { setActionCount: (count: number) => void }
 			).setActionCount(1),
 		);
-		await expect
-			.poll(() =>
-				page
-					.locator(".control-section")
-					.evaluate((el) => el.getBoundingClientRect().height),
-			)
-			.toBeLessThan(before);
+		await expect.poll(overflow).toBeLessThanOrEqual(1);
+		expect(await footer.evaluate((el) => el.getBoundingClientRect().height)).toBe(height);
 		expect(await page.locator("article").count()).toBe(30);
 		expect(
 			await page.locator(".vertical-touch-fader-actions button").count(),
