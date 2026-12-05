@@ -539,7 +539,9 @@ function useHistoryDismissal(
 		};
 		const closeOutside = (event: PointerEvent) => {
 			if (panel.current?.contains(event.target as Node)) return;
-			if ((event.target as Element | null)?.closest(".command-input")) return;
+			if (
+				(event.target as Element | null)?.closest(".command-input, .command-escape")
+			) return;
 			setOpen(false);
 		};
 		window.addEventListener("keydown", closeOnEscape, true);

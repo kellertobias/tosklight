@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **464 root cases across 148 files**.
+Default catalog: **465 root cases across 148 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -258,6 +258,7 @@ Default catalog: **464 root cases across 148 files**.
 | 28-hardware-connected-playback-selection.spec.ts | PLAYBACK-SELECT-001 @api › exact Playback selection resolves its assigned target | repository contract | @api | hardware-connected-playback-selection | standard failure evidence | parallel | reviewed-low-level-boundary |
 | 29-playback-telemetry.spec.ts | TELEMETRY-001 @ui › playback fades stream ~10 Hz delta samples without polling | repository contract | @ui | playback-telemetry | standard failure evidence | parallel | pending-semantic-migration |
 | 30-command-line-history-panel.spec.ts | COMMAND-HISTORY-002 @ui › folded inspection, reuse, dismissal, reconnect, and hardware layout preserve unfinished input | repository contract | @ui | command-line-history-panel | standard failure evidence | parallel | pending-semantic-migration |
+| 30-command-line-history-panel.spec.ts | COMMAND-HISTORY-003 @ui › Escape clears fixture selection after closing history and canceling input | repository contract | @ui | command-line-history-panel | standard failure evidence | parallel | pending-semantic-migration |
 | 33-record-and-update-menu-colors.spec.ts | WORKFLOW-COLOR-001 @ui › Record red and Update amber remain distinct with and without hardware | repository contract | @ui | record-and-update-menu-colors | standard failure evidence | parallel | pending-semantic-migration |
 | 34-active-playback-colors.spec.ts | PLAYBACK-COLOR-001 @ui › runtime strengthens configured color while selection stays separate | repository contract | @ui | active-playback-colors | standard failure evidence | parallel | pending-semantic-migration |
 | 35-fixture-address-screen.spec.ts | FIXTURE-ADDRESS-001 @ui › integrated address screen keeps the complete map and number block reachable | repository contract | @ui | fixture-address-screen | standard failure evidence | parallel | pending-semantic-migration |

@@ -44,13 +44,22 @@ export function useCommandLineSurface({
 	const pristine = projection?.pristine ?? NOT_READY.pristine;
 	const selected = selectionProjection?.selected ?? [];
 	const read = useCallback(() => {
-		const current = store.getSnapshot().commandLine;
-		if (!enabled || !current || !actions)
-			return { ...NOT_READY, ready: false };
+		const { commandLine: current, selection: currentSelection } =
+			store.getSnapshot();
+		if (!enabled || !current || !actions) {
+			return {
+				...NOT_READY,
+				ready: false,
+				pendingChoice: null,
+				hasSelection: false,
+			};
+		}
 		return {
 			text: current.text,
 			target: current.target,
 			pristine: current.pristine,
+			pendingChoice: current.pendingChoice,
+			hasSelection: Boolean(currentSelection?.selected.length),
 			ready: true,
 		};
 	}, [actions, enabled, store]);

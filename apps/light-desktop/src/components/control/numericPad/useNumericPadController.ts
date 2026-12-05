@@ -288,10 +288,23 @@ function selectFixtureFreezeFamily(
 
 function escapeCommand(context: NumericPadContext) {
 	return void (async () => {
-		if (context.setInteraction && await context.setInteraction.cancel()) return;
-		for (const [type, armed] of clearableArmedStates(context.state))
-			if (armed) context.dispatch({ type, value: false });
-		void context.command.reset();
+		if (context.setInteraction && (await context.setInteraction.cancel())) return;
+		const { state, dispatch, command, selectionActions } = context;
+		const armedStates = clearableArmedStates(state).filter(([, armed]) => armed);
+		for (const [type] of armedStates) dispatch({ type, value: false });
+		if (state.presetSetArmed)
+			dispatch({ type: "SET_PRESET_SET_ARMED", value: false });
+		const current = command.read();
+		if (
+			armedStates.length > 0 ||
+			state.presetSetArmed ||
+			!current.pristine ||
+			current.pendingChoice
+		) {
+			void command.reset();
+		} else if (current.hasSelection) {
+			void selectionActions?.replace({ resolvedFixtures: [] });
+		}
 	})();
 }
 

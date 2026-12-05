@@ -200,6 +200,7 @@ function useProgrammerHardwareKeys(
 	numericPad: ReturnType<typeof useNumericPadController>,
 	dispatch: ReturnType<typeof useApp>["dispatch"],
 	toggleControlMode: () => void,
+	escape: () => void,
 ) {
 	useEffect(() => {
 		const toggle = () => toggleControlMode();
@@ -229,7 +230,7 @@ function useProgrammerHardwareKeys(
 			if (key === "off") numericPad.press("OFF", "hardware");
 			if (key === "diff") numericPad.press("DIFF", "hardware");
 			if (key === "cue") numericPad.press("CUE", "hardware");
-			if (key === "escape") numericPad.press("ESC", "hardware");
+			if (key === "escape") escape();
 			if (key === "enter") numericPad.press("ENT", "hardware");
 			if (key === "preload") numericPad.press("PRE", "hardware");
 			if (key === "mov") numericPad.press("MOV", "hardware");
@@ -369,20 +370,7 @@ function useCommandLineBarModel() {
 			);
 	};
 	const toggleRecord = () => armRecordOrChoose(state, dispatch, replaceCommand);
-	const armUpdateOrMenu = () => {
-		if (state.updateArmed) {
-			openUpdateTargetMenu();
-			return;
-		}
-		if (state.cueListSetArmed)
-			dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
-		if (state.playbackSetArmed)
-			dispatch({ type: "SET_PLAYBACK_SET_ARMED", value: false });
-		if (state.presetSetArmed)
-			dispatch({ type: "SET_PRESET_SET_ARMED", value: false });
-		dispatch({ type: "SET_UPDATE_ARMED", value: true });
-		replaceCommand("UPDATE ");
-	};
+	const armUpdateOrMenu = () => armUpdateOrChoose(state, dispatch, replaceCommand);
 	const record = useRecordGesture({ armUpdateOrMenu, toggleRecord });
 	const advancePreload = async (shifted = false) => {
 		if (!preload.ready || !preload.actions) return;
@@ -398,17 +386,30 @@ function useCommandLineBarModel() {
 	const openSystemControls = () =>
 		openSystemControlsModal(dispatch, deskDiagnostics.length > 0);
 	const toggleControlMode = () => dispatch({ type: "TOGGLE_CONTROL_MODE" });
-	useProgrammerHardwareKeys(numericPad, dispatch, toggleControlMode);
+	const escape = () => {
+		if (historyOpen) {
+			setHistoryOpen(false);
+			return;
+		}
+		if (errors.persistentError) {
+			errors.acknowledgePersistent();
+			return;
+		}
+		editGeneration.current++;
+		setCompleted(false);
+		errors.setCommandError(null);
+		numericPad.escape();
+	};
+	useProgrammerHardwareKeys(numericPad, dispatch, toggleControlMode, escape);
 	useCommandLineShortcuts(hardware, {
 		completed,
 		commandLine: command.text,
 		commandTargetMode: command.target,
 		commandLinePristine: command.pristine,
-		persistentError: errors.persistentError,
 		replaceCommand,
 		execute,
 		armUpdateOrMenu,
-		dismissPersistentError: errors.acknowledgePersistent,
+		escape,
 		pressSet: () => numericPad.press("SET", "keyboard"),
 		toggleRecord,
 		advancePreload: () => void advancePreload(),
@@ -442,7 +443,7 @@ function useCommandLineBarModel() {
 		openSystemControls,
 		toggleControlMode,
 		undo: () => numericPad.press("UND", "touch"),
-		escape: () => numericPad.escape(),
+		escape,
 	};
 }
 
@@ -574,6 +575,25 @@ function armRecordOrChoose(
 		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
 	dispatch({ type: "SET_STORE_ARMED", value: true });
 	replaceCommand("RECORD ");
+}
+
+function armUpdateOrChoose(
+	state: ReturnType<typeof useApp>["state"],
+	dispatch: AppDispatch,
+	replaceCommand: (text: string) => unknown,
+) {
+	if (state.updateArmed) {
+		openUpdateTargetMenu();
+		return;
+	}
+	if (state.cueListSetArmed)
+		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
+	if (state.playbackSetArmed)
+		dispatch({ type: "SET_PLAYBACK_SET_ARMED", value: false });
+	if (state.presetSetArmed)
+		dispatch({ type: "SET_PRESET_SET_ARMED", value: false });
+	dispatch({ type: "SET_UPDATE_ARMED", value: true });
+	replaceCommand("UPDATE ");
 }
 
 /** Attached hardware opens Record Settings (hold) and the Record choice (RECORD RECORD). */

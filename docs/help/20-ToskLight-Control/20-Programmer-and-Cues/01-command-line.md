@@ -34,7 +34,7 @@ Entries in the command line are also sometimes abbreviated especially for `#> FI
 ### Empty the command line
 To remove the last typed command, press the `[<--]` key (backspace). If the command line is already empty (only shows `#> FIXTURE` or `#> GROUP` this is a no-op)
 
-To empty the command line, press `[ESC]` once. This removes all typed commands from the command line, but keeps an eventual confirmed selection intact.
+`[ESC]` first closes an open panel or cancels an active command or operation, keeping the confirmed fixture selection. Once there is nothing left to close or cancel, `[ESC]` deselects the fixtures and keeps their Programmer values.
 
 ### Inspect recent commands
 

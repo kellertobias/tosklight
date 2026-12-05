@@ -28,11 +28,10 @@ interface ShortcutCallbacks {
 	commandLine: string;
 	commandTargetMode: CommandTargetMode;
 	commandLinePristine: boolean;
-	persistentError: string | null;
 	replaceCommand: (value: string, pristine?: boolean) => void;
 	execute: (command?: string) => Promise<void>;
 	armUpdateOrMenu: () => void;
-	dismissPersistentError: () => void;
+	escape: () => void;
 	pressSet: () => void;
 	toggleRecord: () => void;
 	advancePreload: () => void;
@@ -160,24 +159,6 @@ function handlePageKey(context: ShortcutContext, event: KeyboardEvent) {
 	return true;
 }
 
-function handleEscape(context: ShortcutContext, event: KeyboardEvent) {
-	event.preventDefault();
-	const { state, dispatch } = context;
-	if (state.updateArmed) {
-		dispatch({ type: "SET_UPDATE_ARMED", value: false });
-		dispatch({ type: "SET_SHIFT_ARMED", value: false });
-		context.replaceCommand("", true);
-	} else if (state.storeArmed) {
-		dispatch({ type: "SET_STORE_ARMED", value: false });
-	} else if (state.cueListSetArmed) {
-		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
-	} else if (context.persistentError) {
-		context.dismissPersistentError();
-	} else {
-		context.replaceCommand("", true);
-	}
-}
-
 function beginRecordGesture(
 	context: ShortcutContext,
 	event: KeyboardEvent,
@@ -249,6 +230,10 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 	}
 	const key = softwareKeyFromKeyboard(event, context.regularNumberShortcuts);
 	if (!key) return;
+	if (key === "ESC" && event.repeat) {
+		event.preventDefault();
+		return;
+	}
 	const shifted = context.state.shiftArmed || event.shiftKey;
 	if (key === "REC" && shifted) {
 		event.preventDefault();
@@ -267,7 +252,8 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 		return;
 	}
 	if (key === "ESC") {
-		handleEscape(context, event);
+		event.preventDefault();
+		context.escape();
 		return;
 	}
 	event.preventDefault();

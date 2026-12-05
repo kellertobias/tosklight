@@ -107,6 +107,8 @@ const command: CommandLineSurface = {
 		text: "",
 		target: "FIXTURE",
 		pristine: true,
+		pendingChoice: null,
+		hasSelection: false,
 	}),
 	replace: noopAsync,
 	reset: noopAsync,

@@ -10,7 +10,7 @@ Keyboard positions describe the position of the key on a German keyboard. The so
 | `[^]`    | Shift      | `[KBD:SHIFT]`     | Shift into the second key command layer. On Touch, it toggles. |
 | `[0-9]`  | Numbers    | `[KBD:NUMPAD 0-9]`| Enter numeric values. Regular number-row shortcuts can be disabled in settings. |
 | `[ENT]`  | Enter      | `[KBD:ENTER]`     | Confirm the command. |
-| `[ESC]`  | Escape     | `[KBD:ESC]`       | Close menus; with all menus closed, clear the command line. |
+| `[ESC]`  | Escape     | `[KBD:ESC]`       | Close or cancel the current interaction. When idle, clear the fixture selection. |
 | `[UND]`  | Undo       | `[KBD:CTRL+Z]`    | Undo the latest programming change; playback execution and fader changes are unaffected. Not all desks have this as a dedicated button. |
 | `[<--]`  | Backspace  | `[KBD:BACKSPACE]` | Remove the last command token. |
 | `[AT]`   | At         | `[KBD:#]`         | Separate the selection from the value. Press twice for `[AT] 100 [ENT]`. |

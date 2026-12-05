@@ -115,6 +115,88 @@ test("COMMAND-HISTORY-002 @ui › folded inspection, reuse, dismissal, reconnect
   }
 });
 
+test("COMMAND-HISTORY-003 @ui › Escape clears fixture selection after closing history and canceling input", async ({ api, bench, desk, page }) => {
+  await loadCanonicalCopy(api, bench, "escape-fixture-selection", "default-stage");
+  await desk.open(api.baseUrl);
+  const fixture = (await api.patch()).fixtures.find((entry) => entry.fixture_number === 1)!;
+  const selection = () => selectedFixtures(api);
+  await enterCommand(page, "FIXTURE 1 AT 25");
+  await expect.poll(selection).toEqual([fixture.fixture_id]);
+  const programmed = await programmerFixtureValues(api);
+  expect(programmed.length).toBeGreaterThan(0);
+
+  const input = page.getByRole("textbox", { name: "Command line" });
+  const historyPanel = page.getByRole("dialog", { name: "Command line history" });
+  await input.click();
+  await expect(historyPanel).toBeVisible();
+  await input.fill("FIXTURE 2 AT");
+  await page.keyboard.press("Escape");
+  await expect(historyPanel).toBeHidden();
+  await expect(input).toHaveValue("FIXTURE 2 AT");
+  expect(await selection()).toEqual([fixture.fixture_id]);
+
+  await page.keyboard.down("Escape");
+  await expect(input).toHaveValue("FIXTURE");
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  expect(await selection()).toEqual([fixture.fixture_id]);
+  await page.keyboard.press("Escape");
+  await expect.poll(selection).toEqual([]);
+  await page.keyboard.press("Escape");
+  expect(await programmerFixtureValues(api)).toEqual(programmed);
+
+  await enterCommand(page, "FIXTURE 1");
+  await expect.poll(selection).toEqual([fixture.fixture_id]);
+  await input.click();
+  const escapeButton = page.getByRole("button", { name: "ESC", exact: true });
+  await escapeButton.click();
+  await expect(historyPanel).toBeHidden();
+  expect(await selection()).toEqual([fixture.fixture_id]);
+  await escapeButton.click();
+  await expect.poll(selection).toEqual([]);
+  expect(await programmerFixtureValues(api)).toEqual(programmed);
+
+  const hardware = await bench.osc();
+  const clientId = `escape-selection-${crypto.randomUUID()}`;
+  const pressHardware = async (key: string) => {
+    await hardware.send(`/light/desk/programmer/${key}`, [true]);
+    await hardware.send(`/light/desk/programmer/${key}`, [false]);
+  };
+  try {
+    await hardware.subscribe(clientId, "desk");
+    await expect(escapeButton).toBeHidden();
+    for (const key of ["fixture", "digit-1", "enter"]) await pressHardware(key);
+    await expect.poll(selection).toEqual([fixture.fixture_id]);
+    await input.click();
+    await expect(historyPanel).toBeVisible();
+    await pressHardware("escape");
+    await expect(historyPanel).toBeHidden();
+    expect(await selection()).toEqual([fixture.fixture_id]);
+    await pressHardware("escape");
+    await expect.poll(selection).toEqual([]);
+    expect(await programmerFixtureValues(api)).toEqual(programmed);
+  } finally {
+    await hardware.send("/light/unsubscribe", [clientId]).catch(() => undefined);
+    await hardware.close();
+  }
+});
+
+async function selectedFixtures(api: ApiDriver) {
+  const snapshot = await api.request<{ projection: { selection: { selected: string[] } } }>(
+    "GET",
+    "/api/v2/programming-interaction/snapshot",
+  );
+  return snapshot.projection.selection.selected;
+}
+
+async function programmerFixtureValues(api: ApiDriver) {
+  const snapshot = await api.request<{ projection: { fixture_values: unknown[] } }>(
+    "GET",
+    "/api/v2/programmer/values/snapshot",
+  );
+  return snapshot.projection.fixture_values;
+}
+
 async function execute(api: ApiDriver, value: string) {
   await api.executeCommandLine(value);
 }
@@ -129,8 +211,6 @@ async function history(api: ApiDriver): Promise<HistoryEntry[]> {
 
 async function enterCommand(page: Page, value: string) {
   const input = page.getByRole("textbox", { name: "Command line" });
-  if (await input.evaluate((element) => element.classList.contains("completed")))
-    await page.locator(".command-escape").click();
   await input.fill(value);
   await input.press("Enter");
 }

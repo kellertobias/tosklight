@@ -125,7 +125,10 @@ const commandActions = {
 	executeAfterPendingWrites: vi.fn(),
 };
 const commandStore = {
-	getSnapshot: () => ({ commandLine: commandProjection }),
+	getSnapshot: () => ({
+		commandLine: commandProjection,
+		selection: { selected: server.selectedFixtures },
+	}),
 	captureScope: () => 0,
 	isScopeCurrent: (scope: number) => scope === 0,
 };
@@ -223,6 +226,25 @@ afterEach(() => {
 });
 
 describe("NumericPad Clear and SET routing", () => {
+	it("cancels unfinished input before deselecting and keeps Programmer values", () => {
+		server.selectedFixtures = ["fixture-1"];
+		commandProjection.text = "FIXTURE 2 AT";
+		commandProjection.pristine = false;
+		valuesActivity.current = { authority: "normal", ready: true, valueCount: 1, pendingValueCount: 0 };
+		const { result } = renderHook(() => useNumericPadController());
+
+		act(() => result.current.escape());
+		expect(commandActions.reset).toHaveBeenCalledOnce();
+		expect(selectionActions.replace).not.toHaveBeenCalled();
+
+		act(() => result.current.escape());
+		expect(selectionActions.replace).toHaveBeenCalledWith({ resolvedFixtures: [] });
+		server.selectedFixtures = [];
+		act(() => result.current.escape());
+		expect(selectionActions.replace).toHaveBeenCalledOnce();
+		expect(programmerValuesActions.clear).not.toHaveBeenCalled();
+	});
+
 	it.each(["touch", "keyboard", "hardware"] as const)("ESC from %s leaves Record and preserves programmer values and selection", (source) => {
 		state.storeArmed = true;
 		server.selectedFixtures = ["fixture-1"];

@@ -161,8 +161,6 @@ async function executeVisibleCommand(
 	expectSuccess = true,
 ) {
 	const input = page.getByRole("textbox", { name: "Command line" });
-	if (await input.evaluate((element) => element.classList.contains("completed")))
-		await page.locator(".command-escape").click();
 	await input.fill(value);
 	await input.press("Enter");
 	if (expectSuccess) await expect(input).toHaveClass(/completed/u);
