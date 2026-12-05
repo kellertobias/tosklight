@@ -190,6 +190,7 @@ function snapshot(): AutomationView {
 					enabled: true,
 					fallbackPlaylistId: "fallback",
 					dmxSilenceSeconds: 10,
+					dmxLocalPlaybackEnabled: false,
 				},
 			],
 		},

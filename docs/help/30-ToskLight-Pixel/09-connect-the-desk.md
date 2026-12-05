@@ -53,6 +53,8 @@ Select the media layer's logical head in Control, then set its Folder/File and I
 
 The [programmer command line](../20-ToskLight-Control/20-Programmer-and-Cues/01-command-line.md) selects the same fixture and head IDs and records the same values. Use its documented selection and Record commands; Pixel's browser controls do not create a second command language.
 
+To let a cue hand playback to Pixel, enable **Select playback with Master Mask** for the output on Pixel’s **Schedule** page. In Control’s Media pane, select **Master > Mask** and store **255 Pixel local playback** in the cue. Pixel continues its schedule or fallback playlist while the desk’s Master intensity scales the picture. After 2.5 seconds without DMX, Pixel returns to the level set in the playlist. Store **000 No file selected** or an ordinary mask file to return playback to the desk. On other desks, send these values on the fixture’s Master Mask channel. It is the 124th slot in the 2-layer personality and the 478th slot in the 8-layer personality. Any complete DMX frame takes over while the setting is off.
+
 ## Configure effect presets
 
 Prepare [effect presets](08-effects-and-masks.md) on Pixel, then use Control's effect bank controls to choose the number, strength and four parameters. The library preset is shared; each layer's bank controls its playback. The Media pane uses Pixel's advertised ranges and steps, including whole-number choices, and reports any refused edit.

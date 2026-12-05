@@ -42,6 +42,7 @@ fn entry(asset_id: AssetId, hold_millis: Option<u64>, fade_millis: u64) -> Playl
         plays: 1,
         hold_millis,
         fade_millis,
+        transition: Default::default(),
     }
 }
 
@@ -73,16 +74,17 @@ fn begin(
     catalog: &CatalogSnapshot,
     looping: bool,
 ) -> PlaylistRunner {
+    let first = playlist.layers[0] - 1;
     let (mut runner, update) =
         PlaylistRunner::activate(&playlist, output, catalog, at(0), looping).unwrap();
     submit(output, &update, 0);
-    assert_eq!(output.layers[1].play_mode, PlayMode::Stop);
-    assert_eq!(output.layers[1].dimmer, 0.0);
-    assert_eq!(output.layers[1].source_status, SourceStatus::Loading);
-    ready(output, 1);
+    assert_eq!(output.layers[first].play_mode, PlayMode::Stop);
+    assert_eq!(output.layers[first].dimmer, 0.0);
+    assert_eq!(output.layers[first].source_status, SourceStatus::Loading);
+    ready(output, first);
     let update = runner.tick(output, catalog, at(1));
     submit(output, &update, 1);
-    ready(output, 1);
+    ready(output, first);
     runner
 }
 
@@ -376,6 +378,56 @@ fn stop_clears_only_owned_layers_and_excludes_unchanged_auxiliary_layers() {
 }
 
 #[test]
+fn presentations_clear_desk_layers_outside_the_playback_pair() {
+    use media_domain::presentation::{Presentation, PresentationSlide};
+
+    let mut catalog = CatalogSnapshot::default();
+    let id = asset(&mut catalog, 1, ItemKind::Image, None);
+    let mut playlist = Playlist {
+        layers: [1, 2],
+        entries: vec![entry(id, Some(100), 0)],
+        auxiliary_layers: vec![AuxiliaryLayer {
+            layer: 7,
+            mode: AuxiliaryMode::Unchanged,
+            asset_id: None,
+            controls: LayerPreset::default(),
+        }],
+        ..Default::default()
+    };
+    let mut desk = output();
+    let address = MediaAddress::new(1, 1);
+    for layer in &mut desk.layers {
+        layer.address = address;
+        layer.dimmer = 1.0;
+    }
+    let (ordinary, update) =
+        PlaylistRunner::activate(&playlist, &desk, &catalog, at(0), false).unwrap();
+    let mut ordinary_output = desk.clone();
+    submit(&mut ordinary_output, &update, 0);
+    assert_eq!(ordinary.owned_layers(), vec![0, 1]);
+    assert_eq!(ordinary_output.layers[7].address, address);
+
+    playlist.presentation = Some(Presentation {
+        slides: vec![PresentationSlide {
+            id: playlist.entries[0].id,
+            name: "Slide".into(),
+            background: "#000000".into(),
+            elements: vec![],
+        }],
+    });
+    let (presentation, update) =
+        PlaylistRunner::activate(&playlist, &desk, &catalog, at(0), false).unwrap();
+    submit(&mut desk, &update, 0);
+    assert_eq!(presentation.owned_layers(), vec![0, 1, 2, 3, 4, 5, 7]);
+    assert_eq!(desk.layers[6].address, address);
+    assert_eq!(desk.layers[6].dimmer, 1.0);
+    for layer in [2, 3, 4, 5, 7] {
+        assert!(desk.layers[layer].address.is_blank());
+        assert_eq!(desk.layers[layer].dimmer, 0.0);
+    }
+}
+
+#[test]
 fn zero_fade_video_waits_for_natural_completion_even_after_the_catalog_estimate() {
     let mut catalog = CatalogSnapshot::default();
     let first = asset(&mut catalog, 1, ItemKind::Video, Some(100));
@@ -463,4 +515,199 @@ fn steps_keep_independent_framing_through_preload_repeat_and_loop_wrap() {
     submit(&mut output, &update, 302);
     assert_eq!(update.status.entry_index, Some(0));
     assert_eq!(frame(&output, 1), transform);
+}
+
+#[test]
+fn motion_transitions_wait_for_readiness_and_restore_the_authored_frame_in_both_layer_orders() {
+    use media_domain::playlist::PlaylistTransform;
+    let position = |layer: &media_domain::LayerState| (layer.position_x, layer.position_y);
+    let scale = |layer: &media_domain::LayerState| (layer.scale_x, layer.scale_y);
+    let mut catalog = CatalogSnapshot::default();
+    let first = asset(&mut catalog, 1, ItemKind::Image, None);
+    let second = asset(&mut catalog, 2, ItemKind::Image, None);
+    for (mode, travel, zoom) in [
+        (PlaylistTransition::MoveLeft, (-2.0, 0.0), 0.0),
+        (PlaylistTransition::MoveRight, (2.0, 0.0), 0.0),
+        (PlaylistTransition::MoveUp, (0.0, -2.0), 0.0),
+        (PlaylistTransition::MoveDown, (0.0, 2.0), 0.0),
+        (PlaylistTransition::ZoomIn, (0.0, 0.0), 0.25),
+        (PlaylistTransition::ZoomOut, (0.0, 0.0), -0.25),
+    ] {
+        for layers in [[2, 3], [3, 2]] {
+            let outgoing = layers[0] - 1;
+            let incoming = layers[1] - 1;
+            let mut first_entry = entry(first, Some(100), 40);
+            first_entry.transition = mode;
+            let mut second_entry = entry(second, Some(100), 0);
+            second_entry.transform = PlaylistTransform {
+                scale_x: 0.5,
+                scale_y: 0.75,
+                position_x: 0.25,
+                position_y: -0.125,
+                rotation: 30.0,
+            };
+            let playlist = Playlist {
+                entries: vec![first_entry, second_entry],
+                layers,
+                ..Default::default()
+            };
+            let mut output = output();
+            let mut runner = begin(playlist, &mut output, &catalog, false);
+            let preload = runner.tick(&output, &catalog, at(2));
+            submit(&mut output, &preload, 2);
+            ready(&mut output, incoming);
+            let start = runner.tick(&output, &catalog, at(61));
+            submit(&mut output, &start, 61);
+            assert_eq!(start.status.phase, RunnerPhase::Fading);
+            assert_eq!(start.status.transition_progress, 0.0);
+            assert_eq!(position(&output.layers[outgoing]), (0.0, 0.0));
+            assert_eq!(
+                position(&output.layers[incoming]),
+                (0.25 - travel.0, -0.125 - travel.1)
+            );
+            let loading = runner.tick(&output, &catalog, at(80));
+            assert!(loading.commands.is_empty());
+            assert_eq!(loading.status.transition_progress, 0.0);
+            ready(&mut output, incoming);
+            let restart = runner.tick(&output, &catalog, at(81));
+            submit(&mut output, &restart, 81);
+            let midway = runner.tick(&output, &catalog, at(101));
+            submit(&mut output, &midway, 101);
+            assert_eq!(midway.status.transition_progress, 0.5);
+            assert_eq!(
+                position(&output.layers[outgoing]),
+                (travel.0 / 2.0, travel.1 / 2.0)
+            );
+            assert_eq!(
+                position(&output.layers[incoming]),
+                (0.25 - travel.0 / 2.0, -0.125 - travel.1 / 2.0)
+            );
+            let out_scale = if outgoing > incoming {
+                1.0 + zoom / 2.0
+            } else {
+                1.0
+            };
+            let in_scale = if incoming > outgoing {
+                1.0 - zoom / 2.0
+            } else {
+                1.0
+            };
+            assert_eq!(scale(&output.layers[outgoing]), (out_scale, out_scale));
+            assert_eq!(
+                scale(&output.layers[incoming]),
+                (0.5 * in_scale, 0.75 * in_scale)
+            );
+            if zoom == 0.0 {
+                assert_eq!(
+                    (
+                        output.layers[outgoing].dimmer,
+                        output.layers[incoming].dimmer
+                    ),
+                    (1.0, 1.0)
+                );
+            } else {
+                assert_eq!(output.layers[outgoing.min(incoming)].dimmer, 1.0);
+            }
+            let end = runner.tick(&output, &catalog, at(121));
+            submit(&mut output, &end, 121);
+            assert_eq!(end.status.phase, RunnerPhase::Playing);
+            assert!(output.layers[outgoing].address.is_blank());
+            assert_eq!(position(&output.layers[incoming]), (0.25, -0.125));
+            assert_eq!(scale(&output.layers[incoming]), (0.5, 0.75));
+            assert_eq!(output.layers[incoming].rotation, 30.0);
+            assert_eq!(output.layers[incoming].dimmer, 1.0);
+        }
+    }
+}
+
+#[test]
+fn explicit_cut_ignores_saved_transition_duration_without_truncating_the_hold() {
+    let mut catalog = CatalogSnapshot::default();
+    let first = asset(&mut catalog, 1, ItemKind::Image, None);
+    let second = asset(&mut catalog, 2, ItemKind::Image, None);
+    let mut clip = entry(first, Some(100), 200);
+    clip.transition = PlaylistTransition::Cut;
+    let playlist = Playlist {
+        entries: vec![clip, entry(second, Some(100), 0)],
+        ..Default::default()
+    };
+    let mut output = output();
+    let mut runner = begin(playlist, &mut output, &catalog, false);
+    let preload = runner.tick(&output, &catalog, at(2));
+    submit(&mut output, &preload, 2);
+    ready(&mut output, 2);
+    assert_eq!(
+        runner.tick(&output, &catalog, at(100)).status.entry_index,
+        Some(0)
+    );
+    let cut = runner.tick(&output, &catalog, at(101));
+    submit(&mut output, &cut, 101);
+    assert_eq!(cut.status.phase, RunnerPhase::Playing);
+    assert_eq!(cut.status.entry_index, Some(1));
+    assert!(output.layers[1].address.is_blank());
+    assert_eq!(output.layers[2].dimmer, 1.0);
+}
+
+#[test]
+fn presentations_finish_their_stationary_holds_before_and_after_a_transition() {
+    use media_domain::presentation::{Presentation, PresentationSlide};
+
+    let mut catalog = CatalogSnapshot::default();
+    let first = asset(&mut catalog, 1, ItemKind::Image, None);
+    let second = asset(&mut catalog, 2, ItemKind::Image, None);
+    for transition in [PlaylistTransition::Crossfade, PlaylistTransition::MoveLeft] {
+        let mut first_entry = entry(first, Some(100), 140);
+        first_entry.transition = transition;
+        let second_entry = entry(second, Some(100), 0);
+        let slides = [&first_entry, &second_entry]
+            .into_iter()
+            .map(|entry| PresentationSlide {
+                id: entry.id,
+                name: "Slide".into(),
+                background: "#000000".into(),
+                elements: vec![],
+            })
+            .collect();
+        let playlist = Playlist {
+            presentation: Some(Presentation { slides }),
+            entries: vec![first_entry, second_entry],
+            ..Default::default()
+        };
+        let mut output = output();
+        let mut runner = begin(playlist, &mut output, &catalog, false);
+        let preload = runner.tick(&output, &catalog, at(1));
+        submit(&mut output, &preload, 1);
+        ready(&mut output, 2);
+        assert_eq!(
+            runner.tick(&output, &catalog, at(100)).status.phase,
+            RunnerPhase::Playing
+        );
+        let start = runner.tick(&output, &catalog, at(101));
+        assert_eq!(start.status.phase, RunnerPhase::Fading);
+        submit(&mut output, &start, 101);
+        assert_eq!(
+            runner
+                .tick(&output, &catalog, at(105))
+                .status
+                .transition_progress,
+            0.0
+        );
+        ready(&mut output, 2);
+        let restart = runner.tick(&output, &catalog, at(105));
+        submit(&mut output, &restart, 105);
+        let middle = runner.tick(&output, &catalog, at(175));
+        assert_eq!(middle.status.transition_progress, 0.5);
+        submit(&mut output, &middle, 175);
+        let end = runner.tick(&output, &catalog, at(245));
+        assert_eq!(end.status.phase, RunnerPhase::Playing);
+        submit(&mut output, &end, 245);
+        assert_eq!(
+            runner.tick(&output, &catalog, at(344)).status.phase,
+            RunnerPhase::Playing
+        );
+        assert_eq!(
+            runner.tick(&output, &catalog, at(345)).status.phase,
+            RunnerPhase::Completed
+        );
+    }
 }

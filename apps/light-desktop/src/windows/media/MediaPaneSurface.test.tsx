@@ -937,6 +937,7 @@ describe("MediaPaneSurface control state", () => {
 			});
 			expect(clear).toHaveAttribute("data-pool-position", "0");
 			expect(clear).not.toHaveClass("empty");
+			expect(files.queryByRole("button", { name: /255Pixel local playback/iu })).not.toBeInTheDocument();
 			await userEvent.click(clear);
 			expect(onBrowseItem).toHaveBeenCalledWith(
 				browserMode,
@@ -944,6 +945,31 @@ describe("MediaPaneSurface control state", () => {
 			);
 			view.unmount();
 		}
+	});
+
+	it("offers the Pixel playback handoff in the Master mask browser", async () => {
+		const onBrowseItem = vi.fn();
+		const view = renderSurface(
+			{ kind: "ready" },
+			[],
+			{
+				browserMode: "mask",
+				maskBrowser: "supported",
+				selectedLayerId: "master",
+				libraryFolders: [{ id: "1", kind: "folder", name: "Masks" }],
+				libraryFiles: [{ id: "1", kind: "file", name: "Circle" }],
+			},
+			vi.fn(),
+			vi.fn(),
+			undefined,
+			{ onBrowseItem },
+		);
+		const files = within(within(view.container).getByLabelText("Mask files"));
+		await userEvent.click(files.getByRole("button", { name: /255Pixel local playback/iu }));
+		expect(onBrowseItem).toHaveBeenCalledWith(
+			"mask",
+			expect.objectContaining({ id: "255", kind: "file" }),
+		);
 	});
 
 	it("marks the selected media folder and file with the shared selected state", () => {

@@ -41,8 +41,8 @@ export function AssetPicker({ catalog, assetId, onChange, label = "Clip", allowE
 	</div>;
 }
 
-export function SecondsField({ label, millis, onChange, min = 0 }: { label: string; millis: number; onChange: (millis: number) => void; min?: number }) {
-	return <NumberField label={label} value={millis / 1000} min={min} step={0.1} onChange={(event) => {
+export function SecondsField({ label, millis, onChange, min = 0, showStepButtons = true }: { label: string; millis: number; onChange: (millis: number) => void; min?: number; showStepButtons?: boolean }) {
+	return <NumberField label={label} value={millis / 1000} min={min} step={0.1} showStepButtons={showStepButtons} onChange={(event) => {
 		const value = Number(event.target.value);
 		if (Number.isFinite(value) && value >= min) onChange(Math.round(value * 1000));
 	}} />;

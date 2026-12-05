@@ -258,23 +258,7 @@ export function MediaPaneSurface({
 					<section className="media-pane-workspace">
 						{mainShowsBrowser && (
 							<MediaLibraryBrowser
-								mode={model.browserMode}
-								folders={model.libraryFolders.map((item) => ({
-									...item,
-									disabled:
-										item.disabled ||
-										(model.selectedLayerId === "master" &&
-											model.browserMode === "media"),
-								}))}
-								files={model.libraryFiles.map((item) => ({
-									...item,
-									disabled:
-										item.disabled ||
-										(model.selectedLayerId === "master" &&
-											model.browserMode === "media"),
-								}))}
-								draftFolderId={model.draftFolderId}
-								draftFileId={model.draftFileId}
+								model={model}
 								onBrowseItem={onBrowseItem}
 							/>
 						)}
@@ -452,20 +436,21 @@ function MediaLayerStrip({
 }
 
 function MediaLibraryBrowser({
-	mode,
-	folders,
-	files,
-	draftFolderId,
-	draftFileId,
+	model,
 	onBrowseItem,
 }: {
-	mode: MediaBrowserMode;
-	folders: MediaLibraryItem[];
-	files: MediaLibraryItem[];
-	draftFolderId: string;
-	draftFileId: string | null;
+	model: MediaPaneSurfaceProps["model"];
 	onBrowseItem(mode: MediaBrowserMode, item: MediaLibraryItem): void;
 }) {
+	const { browserMode: mode, draftFolderId, draftFileId } = model;
+	const isMaster = model.selectedLayerId === "master";
+	const disableContent = isMaster && mode === "media";
+	const folders = disableContent
+		? model.libraryFolders.map((item) => ({ ...item, disabled: true }))
+		: model.libraryFolders;
+	const files = disableContent
+		? model.libraryFiles.map((item) => ({ ...item, disabled: true }))
+		: model.libraryFiles;
 	const folderSlots = mediaPoolSlots(folders, draftFolderId, false);
 	const clearFile: MediaLibraryItem = {
 		id: "0",
@@ -477,7 +462,16 @@ function MediaLibraryBrowser({
 				? files.every((item) => item.disabled)
 				: folders.length > 0 && folders.every((item) => item.disabled),
 	};
-	const displayedFiles = [clearFile, ...files];
+	const localPlayback: MediaLibraryItem = {
+		id: "255",
+		kind: "file",
+		name: "Pixel local playback",
+		detail: "Blank mask",
+		disabled: clearFile.disabled,
+	};
+	const displayedFiles = isMaster && mode === "mask"
+		? [clearFile, localPlayback, ...files]
+		: [clearFile, ...files];
 	const fileSlots = withMediaFilePlaceholders(
 		mediaPoolSlots(displayedFiles, draftFileId, true),
 		40,

@@ -160,6 +160,13 @@ pub enum CommandKind {
         output: OutputId,
         frame: Box<DecodedFrame>,
     },
+    /// Full desk control on an output that can explicitly return to local playback.
+    SetDeskPlaybackFrame {
+        output: OutputId,
+        frame: Box<DecodedFrame>,
+    },
+    /// External DMX trims the picture while Pixel owns playback.
+    SetDmxMasterDimmer { output: OutputId, dimmer: f32 },
     /// The web UI selecting media on one layer.
     SelectMedia {
         output: OutputId,
@@ -210,6 +217,8 @@ impl CommandKind {
     pub const fn output(&self) -> OutputId {
         match self {
             Self::SetDmxFrame { output, .. }
+            | Self::SetDeskPlaybackFrame { output, .. }
+            | Self::SetDmxMasterDimmer { output, .. }
             | Self::SelectMedia { output, .. }
             | Self::SetLayerDimmer { output, .. }
             | Self::SetLayerControls { output, .. }
@@ -230,6 +239,8 @@ impl CommandKind {
         matches!(
             self,
             Self::SetDmxFrame { .. }
+                | Self::SetDeskPlaybackFrame { .. }
+                | Self::SetDmxMasterDimmer { .. }
                 | Self::SelectMedia { .. }
                 | Self::SetLayerDimmer { .. }
                 | Self::SetLayerControls { .. }
@@ -321,8 +332,10 @@ impl ControlOwnership {
         match command.source {
             // Recovery restores state the process itself lost; ownership never blocks it.
             CommandSource::Recovery => true,
-            // External DMX and the application always write.
-            CommandSource::ArtNet | CommandSource::Sacn => !self.web_takeover,
+            // Remember a local playback trim during manual takeover for use after release.
+            CommandSource::ArtNet | CommandSource::Sacn => {
+                !self.web_takeover || matches!(command.kind, CommandKind::SetDmxMasterDimmer { .. })
+            }
             CommandSource::Internal => true,
             CommandSource::Scheduler => {
                 if matches!(

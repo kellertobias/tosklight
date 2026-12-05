@@ -98,12 +98,16 @@ fn validate_playlist(playlist: &Playlist) -> Result<(), String> {
         if entry.hold_millis == Some(0) {
             return Err("holdMillis must be positive when provided".into());
         }
-        if entry
-            .hold_millis
-            .is_some_and(|hold| entry.fade_millis > hold)
+        if playlist.presentation.is_none()
+            && entry
+                .hold_millis
+                .is_some_and(|hold| entry.transition_millis() > hold)
         {
             return Err("fadeMillis must not exceed the entry's display duration".into());
         }
+    }
+    if let Some(presentation) = &playlist.presentation {
+        presentation.validate(&playlist.entries)?;
     }
     for auxiliary in &playlist.auxiliary_layers {
         if auxiliary.mode == AuxiliaryMode::Fixed && auxiliary.asset_id.is_none() {
@@ -211,6 +215,7 @@ mod tests {
                 plays: 1,
                 hold_millis: Some(5000),
                 fade_millis: 1000,
+                transition: Default::default(),
             }],
             ..Playlist::default()
         };
@@ -219,6 +224,7 @@ mod tests {
             enabled: true,
             fallback_playlist_id: Some(playlist.id),
             dmx_silence_seconds: 10,
+            dmx_local_playback_enabled: false,
         });
         configuration.automation.playlists.push(playlist);
         configuration
@@ -251,6 +257,39 @@ mod tests {
             validate_automation(&configuration)
                 .unwrap_err()
                 .contains("does not exist")
+        );
+    }
+
+    #[test]
+    fn presentation_content_survives_reload_and_validates_geometry() {
+        let mut configuration = authored();
+        let playlist = &mut configuration.automation.playlists[0];
+        playlist.presentation = Some(
+            serde_json::from_value(serde_json::json!({"slides": [{
+                "id": playlist.entries[0].id,
+                "name": "Opening",
+                "background": "#101520",
+                "elements": [{
+                    "id": Uuid::new_v4(), "kind": "image", "x": 40, "y": 60,
+                    "width": 320, "height": 200, "strokeWidth": 2,
+                    "stroke": "#ff0", "imageAssetId": AssetId::new()
+                }]
+            }]}))
+            .unwrap(),
+        );
+        let restored = super::super::load(&super::super::save(&configuration)).unwrap();
+        assert_eq!(restored, configuration);
+        configuration.automation.playlists[0]
+            .presentation
+            .as_mut()
+            .unwrap()
+            .slides[0]
+            .elements[0]
+            .width = 1921.0;
+        assert!(
+            validate_automation(&configuration)
+                .unwrap_err()
+                .contains("width")
         );
     }
 

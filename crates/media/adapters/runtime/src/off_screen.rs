@@ -147,7 +147,7 @@ pub fn run(configuration: &MediaConfiguration, shared: Shared, shutdown: Shutdow
             let region = shown_region(&output.configuration);
             output
                 .renderer
-                .present(&draws, &state.master, mask, now, region);
+                .present(&draws, &state.effective_master(now), mask, now, region);
             // Pixel mapping is output rather than a preview, so it is decided before the
             // preview cadence and does not depend on anyone watching.
             if pixels.wants(&output.configuration, now.as_millis()) {

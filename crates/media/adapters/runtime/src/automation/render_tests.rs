@@ -5,6 +5,7 @@
 use media_domain::geometry::Size;
 use media_domain::playlist::{
     AuxiliaryLayer, AuxiliaryMode, LayerPreset, Playlist, PlaylistEntry, PlaylistTransform,
+    PlaylistTransition,
 };
 use media_domain::{
     AssetId, CatalogItem, CatalogSnapshot, Command, CommandKind, CommandSource, ItemKind,
@@ -83,6 +84,20 @@ impl RenderBench {
     }
 
     fn with_transforms(alpha: u8, fade_millis: u64, transforms: [PlaylistTransform; 2]) -> Self {
+        Self::with_transition(
+            alpha,
+            fade_millis,
+            transforms,
+            PlaylistTransition::Crossfade,
+        )
+    }
+
+    fn with_transition(
+        alpha: u8,
+        fade_millis: u64,
+        transforms: [PlaylistTransform; 2],
+        transition: PlaylistTransition,
+    ) -> Self {
         let gpu = Gpu::off_screen().expect("playlist rendering requires a GPU or software adapter");
         let output = OutputId::new();
         let renderer =
@@ -131,6 +146,7 @@ impl RenderBench {
                     plays: 1,
                     hold_millis: Some(100),
                     fade_millis,
+                    transition,
                 })
                 .collect(),
             auxiliary_layers: vec![AuxiliaryLayer {
@@ -355,4 +371,49 @@ fn rendered_step_framing_scales_moves_rotates_and_resets_without_moving_fixed_co
     assert_eq!(at_pixel(&wrapped, 10), [0, 0, 0]);
     assert_eq!(at_pixel(&wrapped, 14), [0, 255, 0]);
     bench.assert_overlay_unchanged();
+}
+
+#[test]
+fn rendered_motion_transitions_keep_the_output_covered_in_both_layer_orders() {
+    for mode in [
+        PlaylistTransition::MoveLeft,
+        PlaylistTransition::MoveRight,
+        PlaylistTransition::MoveUp,
+        PlaylistTransition::MoveDown,
+        PlaylistTransition::ZoomIn,
+        PlaylistTransition::ZoomOut,
+    ] {
+        let mut bench =
+            RenderBench::with_transition(255, 20, [PlaylistTransform::default(); 2], mode);
+        let mut before = bench.render(2);
+        for (start, entry) in [(81, 1), (161, 0)] {
+            assert_eq!(bench.tick(start).entry_index, Some(entry));
+            assert_eq!(
+                bench.render(start),
+                before,
+                "initial {mode:?} frame must show the outgoing image"
+            );
+            // As in the renderer's publication cycle, an acknowledgement arrives after restart.
+            assert_eq!(bench.tick(start).transition_progress, 0.0);
+            let middle = bench.tick(start + 10);
+            assert_eq!(middle.transition_progress, 0.5);
+            let pixels = bench.render(start + 10);
+            assert_ne!(
+                pixels, before,
+                "{mode:?} must have visibly advanced at its midpoint"
+            );
+            assert!(
+                pixels
+                    .chunks_exact(4)
+                    .all(|pixel| pixel[..3].iter().any(|value| *value > 0)),
+                "{mode:?} left a black gap between opaque images on entry {entry}"
+            );
+            assert_eq!(bench.tick(start + 20).phase, RunnerPhase::Playing);
+            let next = bench.render(start + 20);
+            assert_ne!(pixels, next, "{mode:?} must finish at the incoming frame");
+            bench.assert_overlay_unchanged();
+            before = next;
+            bench.tick(start + 21);
+        }
+    }
 }

@@ -67,6 +67,7 @@ fn fixture() -> (Bench, PreviewPlaylistStep) {
                 plays: 1,
                 hold_millis: None,
                 fade_millis: 500,
+                transition: Default::default(),
                 transform: PlaylistTransform {
                     scale_x: 1.2,
                     scale_y: 0.8,

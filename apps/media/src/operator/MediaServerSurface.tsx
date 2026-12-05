@@ -12,6 +12,7 @@ export const MEDIA_SERVER_SECTIONS = [
 	{ id: "media", label: "Playback", icon: "▣" },
 	{ id: "library", label: "Library", icon: "▦" },
 	{ id: "playlists", label: "Playlists", icon: "▷" },
+	{ id: "presentations", label: "Presentations", icon: "▤" },
 	{ id: "schedule", label: "Schedule", icon: "◷" },
 	{ id: "audio", label: "Audio", icon: "≋" },
 	{ id: "dmx", label: "DMX", icon: "↯" },

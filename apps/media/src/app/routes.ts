@@ -7,6 +7,7 @@ export const ROUTES = [
 	{ path: "/", label: "Playback" },
 	{ path: "/library", label: "Library" },
 	{ path: "/playlists", label: "Playlists" },
+	{ path: "/presentations", label: "Presentations" },
 	{ path: "/schedule", label: "Schedule" },
 	{ path: "/visualizers", label: "Visualizers" },
 	{ path: "/text", label: "Text" },

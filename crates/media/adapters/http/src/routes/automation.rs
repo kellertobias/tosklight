@@ -86,6 +86,9 @@ fn edit_playlist(playlist: &mut Playlist, body: &PlaylistEdit) -> Result<(), Api
     if let Some(auxiliary) = &body.auxiliary_layers {
         playlist.auxiliary_layers = convert(auxiliary)?;
     }
+    if let Some(presentation) = &body.presentation {
+        playlist.presentation = Some(convert(presentation)?);
+    }
     Ok(())
 }
 
@@ -302,6 +305,7 @@ fn settings(configuration: &mut MediaConfiguration, output_id: OutputId) -> &mut
                 enabled: false,
                 fallback_playlist_id: None,
                 dmx_silence_seconds: 10,
+                dmx_local_playback_enabled: false,
             });
             configuration.automation.outputs.len() - 1
         });
@@ -327,6 +331,9 @@ pub(super) async fn update_output(
     }
     if let Some(seconds) = body.dmx_silence_seconds {
         settings.dmx_silence_seconds = seconds;
+    }
+    if let Some(enabled) = body.dmx_local_playback_enabled {
+        settings.dmx_local_playback_enabled = enabled;
     }
     commit(&state, configuration, &body.request_id)
 }

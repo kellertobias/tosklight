@@ -174,3 +174,72 @@ fn autonomous_playback_reclaims_usable_homes_after_an_empty_desk_universe() {
     assert_eq!(restored.layers[0].scale_x, 1.0);
     assert!(restored.ownership.scheduler_active);
 }
+
+#[test]
+fn local_dmx_scales_the_authored_master_without_owning_playback_and_expires() {
+    let output = OutputId::new();
+    let mut state =
+        MediaState::with_outputs(vec![OutputState::new(output, LayerPersonality::TwoLayers)]);
+    let at = Timestamp::from_millis;
+    let master = |source, millis, dimmer| {
+        Command::new(
+            CommandKind::SetMasterControls {
+                output,
+                controls: Box::new(crate::command::MasterControls {
+                    dimmer: Some(dimmer),
+                    ..Default::default()
+                }),
+            },
+            source,
+            at(millis),
+        )
+    };
+    apply(
+        &mut state,
+        &command(output, CommandSource::Scheduler, 0, true),
+    );
+    apply(&mut state, &master(CommandSource::Scheduler, 10, 0.8));
+    let generation = state.output(output).unwrap().ownership.generation;
+    apply(
+        &mut state,
+        &Command::new(
+            CommandKind::SetDmxMasterDimmer {
+                output,
+                dimmer: 0.25,
+            },
+            CommandSource::ArtNet,
+            at(100),
+        ),
+    );
+    let authored = state.output(output).unwrap();
+    assert!(authored.ownership.scheduler_active);
+    assert_eq!(authored.ownership.generation, generation);
+    assert_eq!(authored.ownership.dmx, None);
+    assert_eq!(authored.master.dimmer, 0.8);
+    assert_eq!(authored.effective_master(at(100)).dimmer, 0.2);
+    apply(&mut state, &master(CommandSource::Scheduler, 200, 0.4));
+    let authored = state.output(output).unwrap();
+    assert_eq!(authored.effective_master(at(2599)).dimmer, 0.1);
+    assert_eq!(authored.effective_master(at(2600)).dimmer, 0.4);
+
+    apply(
+        &mut state,
+        &Command::new(
+            CommandKind::TakeOverPlayback {
+                output,
+                take_over: true,
+            },
+            CommandSource::Web,
+            at(250),
+        ),
+    );
+    apply(&mut state, &master(CommandSource::Web, 250, 0.6));
+    assert_eq!(
+        state
+            .output(output)
+            .unwrap()
+            .effective_master(at(250))
+            .dimmer,
+        0.6
+    );
+}

@@ -49,6 +49,7 @@ impl Bench {
                 plays: 1,
                 hold_millis: Some(100),
                 fade_millis: 0,
+                transition: Default::default(),
             }],
             ..Default::default()
         };
@@ -57,6 +58,7 @@ impl Bench {
             enabled: true,
             fallback_playlist_id: Some(playlist.id),
             dmx_silence_seconds: 10,
+            dmx_local_playback_enabled: false,
         };
         Self {
             engine: Engine::new(None),
@@ -150,6 +152,40 @@ fn fallback_starts_without_dmx_and_resumes_only_after_the_complete_silence_timeo
         status.play, 0,
         "resumption restarts by loading the first clip"
     );
+}
+
+#[test]
+fn local_master_frames_keep_playback_and_explicitly_return_it_after_desk_control() {
+    let mut bench = Bench::new();
+    bench.settings.dmx_local_playback_enabled = true;
+    bench.configure(vec![], vec![bench.playlist.clone()]);
+    assert_eq!(bench.tick(0, 0, &[]).owner, "fallback");
+    let trim = |output| CommandKind::SetDmxMasterDimmer {
+        output,
+        dimmer: 0.5,
+    };
+    for now in [50, 100, 150, 200] {
+        bench.command(trim(bench.output), CommandSource::ArtNet, now);
+        let status = bench.tick(now as i64, now, &[]);
+        assert_eq!(status.owner, "fallback");
+    }
+    bench.command(
+        CommandKind::SetLayerDimmer {
+            output: bench.output,
+            layer: 0,
+            dimmer: 0.3,
+        },
+        CommandSource::ArtNet,
+        250,
+    );
+    let desk = bench.tick(250, 250, &[]);
+    assert_eq!(desk.owner, "dmx");
+    assert_eq!(desk.resume_in_millis, Some(10_000));
+    bench.command(trim(bench.output), CommandSource::ArtNet, 300);
+    let local = bench.tick(300, 300, &[]);
+    assert_eq!(local.owner, "fallback");
+    assert_eq!(local.entry_index, Some(0));
+    assert_eq!(local.resume_in_millis, None);
 }
 
 #[test]

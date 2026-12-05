@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::{Command, CommandKind, CommandSource, ControlOwnership};
+use crate::command::{
+    Command, CommandKind, CommandSource, ControlOwnership, DMX_OWNERSHIP_TIMEOUT, Timestamp,
+};
 use crate::layer::LayerState;
 use crate::master::MasterState;
 use crate::output::OutputId;
@@ -23,6 +25,16 @@ pub struct OutputState {
     pub layers: Vec<LayerState>,
     pub master: MasterState,
     pub ownership: ControlOwnership,
+    #[serde(skip)]
+    local_dmx_master: Option<LocalDmxMaster>,
+    #[serde(skip)]
+    master_before_desk_playback: Option<MasterState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LocalDmxMaster {
+    dimmer: f32,
+    received_at: Timestamp,
 }
 
 impl OutputState {
@@ -33,7 +45,39 @@ impl OutputState {
             layers: vec![LayerState::default(); usize::from(personality.layer_count())],
             master: MasterState::default(),
             ownership: ControlOwnership::default(),
+            local_dmx_master: None,
+            master_before_desk_playback: None,
         }
+    }
+
+    /// Composites the desk's temporary trim with the level authored by local playback.
+    pub fn effective_master(&self, now: Timestamp) -> MasterState {
+        let mut master = self.master;
+        if !self.ownership.web_takeover
+            && let Some(local) = self.local_dmx_master
+            && now.since(local.received_at) < DMX_OWNERSHIP_TIMEOUT
+        {
+            master.dimmer *= local.dimmer;
+        }
+        master
+    }
+
+    fn is_stale_playback_frame(&self, command: &Command) -> bool {
+        let changes_playback = matches!(
+            command.kind,
+            CommandKind::SetDmxMasterDimmer { .. } | CommandKind::SetDeskPlaybackFrame { .. }
+        ) || (self.local_dmx_master.is_some()
+            && matches!(command.kind, CommandKind::SetDmxFrame { .. }));
+        changes_playback
+            && command.source.is_external_dmx()
+            && self
+                .ownership
+                .dmx
+                .map(|activity| activity.last_seen)
+                .into_iter()
+                .chain(self.local_dmx_master.map(|local| local.received_at))
+                .max()
+                .is_some_and(|last| command.at < last)
     }
 
     pub fn layer(&self, index: usize) -> Option<&LayerState> {
@@ -100,35 +144,25 @@ pub fn apply(state: &mut MediaState, command: &Command) -> Applied {
 
     let output = state.output_mut(id).expect("looked up immediately above");
 
+    if output.is_stale_playback_frame(command) {
+        return Applied::Unchanged;
+    }
     let previous_ownership = output.ownership;
-    if command.source.is_external_dmx() {
+    if command.source.is_external_dmx()
+        && !matches!(command.kind, CommandKind::SetDmxMasterDimmer { .. })
+    {
         observe_external_owner(output, command);
     }
 
     match &command.kind {
         CommandKind::SetDmxFrame { frame, .. } => {
-            // A frame carries exactly the personality's layer count. A desk cannot add layers by
-            // sending a longer one.
-            let mut changed = output.ownership != previous_ownership;
-            for (existing, incoming) in output.layers.iter_mut().zip(&frame.layers) {
-                // Runtime status belongs to playback, not to the wire. A desk repeating the same
-                // address must not reset a layer that has already failed or completed. Effect
-                // identity and typed parameters are configured on the Media Server; DMX carries
-                // only each configured slot's mix byte, so a frame must not clear that contract.
-                let mut effects = existing.effects.clone();
-                for (configured, wire) in effects.iter_mut().zip(&incoming.effects) {
-                    configured.mix = wire.mix;
-                }
-                let incoming = LayerState {
-                    source_status: existing.source_status,
-                    reset_trigger_id: existing.reset_trigger_id,
-                    effects,
-                    ..incoming.clone()
-                };
-                changed |= replace(existing, incoming);
-            }
-            changed |= replace(&mut output.master, frame.master);
-            changed_or_not(changed)
+            apply_dmx_frame(output, frame, previous_ownership, false)
+        }
+        CommandKind::SetDeskPlaybackFrame { frame, .. } => {
+            apply_dmx_frame(output, frame, previous_ownership, true)
+        }
+        CommandKind::SetDmxMasterDimmer { dimmer, .. } => {
+            apply_local_master_trim(output, *dimmer, command.at)
         }
         CommandKind::SelectMedia { layer, address, .. } => {
             let Some(target) = output.layers.get_mut(*layer) else {
@@ -246,9 +280,59 @@ fn observe_external_owner(output: &mut OutputState, command: &Command) {
     }
 }
 
+fn apply_dmx_frame(
+    output: &mut OutputState,
+    frame: &crate::personality::DecodedFrame,
+    previous_ownership: ControlOwnership,
+    preserve_local_master: bool,
+) -> Applied {
+    let mut changed = output.ownership != previous_ownership;
+    changed |= output.local_dmx_master.take().is_some();
+    if preserve_local_master {
+        if output.master_before_desk_playback.is_none() {
+            output.master_before_desk_playback = Some(output.master);
+            changed = true;
+        }
+    } else {
+        changed |= output.master_before_desk_playback.take().is_some();
+    }
+
+    // Keep source progress and configured effects when the desk repeats the layer's address.
+    for (existing, incoming) in output.layers.iter_mut().zip(&frame.layers) {
+        let mut effects = existing.effects.clone();
+        for (configured, wire) in effects.iter_mut().zip(&incoming.effects) {
+            configured.mix = wire.mix;
+        }
+        let incoming = LayerState {
+            source_status: existing.source_status,
+            reset_trigger_id: existing.reset_trigger_id,
+            effects,
+            ..incoming.clone()
+        };
+        changed |= replace(existing, incoming);
+    }
+    changed |= replace(&mut output.master, frame.master);
+    changed_or_not(changed)
+}
+
+fn apply_local_master_trim(output: &mut OutputState, dimmer: f32, at: Timestamp) -> Applied {
+    if output.master_before_desk_playback.is_some() {
+        restore_local_playback_homes(output);
+    }
+    let was_desk = output.ownership.dmx.take().is_some();
+    let changed = replace(
+        &mut output.local_dmx_master,
+        Some(LocalDmxMaster {
+            dimmer: dimmer.clamp(0.0, 1.0),
+            received_at: at,
+        }),
+    );
+    changed_or_not(was_desk || changed)
+}
+
 fn apply_scheduler_ownership(output: &mut OutputState, active: bool, silence: u64) -> Applied {
     if active && !output.ownership.scheduler_active {
-        restore_empty_desk_homes(output);
+        restore_local_playback_homes(output);
     }
     let previous = output.ownership;
     if output.ownership.scheduler_active != active {
@@ -268,10 +352,17 @@ fn apply_takeover(output: &mut OutputState, take_over: bool) -> Applied {
         output.ownership.generation = output.ownership.generation.wrapping_add(1);
     }
     if take_over && !output.ownership.web_takeover {
-        restore_empty_desk_homes(output);
+        restore_local_playback_homes(output);
     }
     output.ownership.web_takeover = take_over;
     changed_or_not(previous != output.ownership)
+}
+
+fn restore_local_playback_homes(output: &mut OutputState) {
+    restore_empty_desk_homes(output);
+    if let Some(authored) = output.master_before_desk_playback.take() {
+        output.master = authored;
+    }
 }
 
 fn restore_empty_desk_homes(output: &mut OutputState) {

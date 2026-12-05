@@ -75,6 +75,7 @@ pub struct IngressSample {
     source: String,
     frames_per_second: f32,
     received_at: Timestamp,
+    takes_playback: bool,
     slots: Vec<u8>,
 }
 
@@ -82,8 +83,8 @@ pub fn diagnostics() -> SharedDiagnostics {
     Arc::new(Mutex::new(HashMap::new()))
 }
 
-/// Last matching full-footprint input, including input ignored during manual takeover.
-pub(crate) fn last_received(
+/// Last matching input that requests desk playback, including input during manual takeover.
+pub(crate) fn last_playback_dmx(
     diagnostics: &SharedDiagnostics,
     output: OutputId,
 ) -> Option<Timestamp> {
@@ -91,6 +92,7 @@ pub(crate) fn last_received(
         .lock()
         .ok()?
         .get(&output)
+        .filter(|sample| sample.takes_playback)
         .map(|sample| sample.received_at)
 }
 
@@ -134,6 +136,7 @@ pub(crate) struct Route {
     pub(crate) protocol: DmxProtocol,
     start_address: u16,
     personality: media_domain::LayerPersonality,
+    local_playback_enabled: bool,
 }
 
 /// Builds the routing table from configuration.
@@ -148,6 +151,9 @@ pub(crate) fn routes(configuration: &MediaConfiguration) -> Vec<Route> {
             protocol: output.protocol,
             start_address: output.start_address,
             personality: output.personality,
+            local_playback_enabled: configuration.automation.outputs.iter().any(|settings| {
+                settings.output_id == output.id && settings.dmx_local_playback_enabled
+            }),
         })
         .collect()
 }
@@ -183,39 +189,52 @@ pub(crate) fn apply_frame_with_diagnostics(
     for route in matching {
         let start = usize::from(route.start_address.saturating_sub(1));
         let end = start.saturating_add(usize::from(route.personality.footprint().total()));
-        if let Some(slots) = frame.slots.get(start..end)
-            && let Ok(mut samples) = diagnostics.lock()
-        {
-            let frames_per_second = samples
-                .get(&route.output)
-                .map(|previous| frame.received_at.since(previous.received_at).as_micros())
-                .filter(|micros| *micros > 0)
-                .map(|micros| 1_000_000.0 / micros as f32)
-                .unwrap_or(0.0);
-            samples.insert(
-                route.output,
-                IngressSample {
-                    protocol: route.protocol,
-                    universe: route.universe,
-                    start_address: route.start_address,
-                    source: frame.source_label.clone(),
-                    frames_per_second,
-                    received_at: frame.received_at,
-                    slots: slots.to_vec(),
-                },
-            );
-        }
         match decode::frame(route.personality, route.start_address, &frame.slots) {
             Ok(decoded) => {
-                let command = Command::new(
+                // Master Mask uses the file byte in bank 1. Both 0 and 255 keep the mask blank.
+                let local = route.local_playback_enabled && decoded.master.mask.file == 255;
+                let kind = if local {
+                    CommandKind::SetDmxMasterDimmer {
+                        output: route.output,
+                        dimmer: decoded.master.dimmer,
+                    }
+                } else if route.local_playback_enabled {
+                    CommandKind::SetDeskPlaybackFrame {
+                        output: route.output,
+                        frame: Box::new(decoded),
+                    }
+                } else {
                     CommandKind::SetDmxFrame {
                         output: route.output,
                         frame: Box::new(decoded),
-                    },
-                    frame.source,
-                    frame.received_at,
-                );
-                commands.push(command);
+                    }
+                };
+                if let Ok(mut samples) = diagnostics.lock()
+                    && samples
+                        .get(&route.output)
+                        .is_none_or(|previous| previous.received_at <= frame.received_at)
+                {
+                    let frames_per_second = samples
+                        .get(&route.output)
+                        .map(|previous| frame.received_at.since(previous.received_at).as_micros())
+                        .filter(|micros| *micros > 0)
+                        .map(|micros| 1_000_000.0 / micros as f32)
+                        .unwrap_or(0.0);
+                    samples.insert(
+                        route.output,
+                        IngressSample {
+                            protocol: route.protocol,
+                            universe: route.universe,
+                            start_address: route.start_address,
+                            source: frame.source_label.clone(),
+                            frames_per_second,
+                            received_at: frame.received_at,
+                            takes_playback: !local,
+                            slots: frame.slots[start..end].to_vec(),
+                        },
+                    );
+                }
+                commands.push(Command::new(kind, frame.source, frame.received_at));
             }
             Err(error) => {
                 tracing::debug!(
@@ -312,6 +331,99 @@ mod tests {
         slots[base + 1] = 4; // file
         slots[base + 14] = 255; // dimmer
         slots
+    }
+
+    #[test]
+    fn opt_in_master_mask_hands_off_ownership_without_changing_dmx_personalities() {
+        use media_domain::CommandSource;
+        use media_domain::personality::channels::master;
+        use media_domain::playlist::AutomationOutput;
+
+        for (personality, protocol, source, start) in [
+            (
+                LayerPersonality::TwoLayers,
+                DmxProtocol::ArtNet,
+                CommandSource::ArtNet,
+                100,
+            ),
+            (
+                LayerPersonality::EightLayers,
+                DmxProtocol::Sacn,
+                CommandSource::Sacn,
+                1,
+            ),
+        ] {
+            let mut config = configuration(protocol, 3, start);
+            config.outputs[0].personality = personality;
+            let output = config.outputs[0].id;
+            config.automation.outputs.push(AutomationOutput {
+                output_id: output,
+                enabled: true,
+                fallback_playlist_id: None,
+                dmx_silence_seconds: 10,
+                dmx_local_playback_enabled: true,
+            });
+            let state = state_for(&config);
+            let diag = diagnostics();
+            let master_offset = usize::from(start - 1 + personality.footprint().master_offset());
+            let send = |routes: &[Route], mask, millis| {
+                let mut values = slots(start);
+                values[master_offset + master::DIMMER] = 128;
+                values[master_offset + master::MASK] = mask;
+                apply_frame_with_diagnostics(
+                    &state,
+                    routes,
+                    &UniverseFrame {
+                        universe: 3,
+                        source,
+                        source_label: "desk".to_owned(),
+                        slots: values,
+                        received_at: Timestamp::from_millis(millis),
+                    },
+                    &diag,
+                );
+            };
+            let local_routes = routes(&config);
+            let at = Timestamp::from_millis;
+            send(&local_routes, 255, 100);
+            {
+                let snapshot = state.load();
+                let pixel = snapshot.output(output).unwrap();
+                assert!(pixel.layers[0].address.is_blank());
+                assert_eq!(pixel.effective_master(at(100)).dimmer, 128.0 / 255.0);
+                assert_eq!(last_playback_dmx(&diag, output), None);
+                assert_eq!(diagnostic_snapshot(&diag, at(100)).len(), 1);
+            }
+            send(&local_routes, 254, 200);
+            {
+                let snapshot = state.load();
+                let pixel = snapshot.output(output).unwrap();
+                assert_eq!(pixel.layers[0].address, MediaAddress::new(1, 4));
+                assert_eq!(pixel.master.mask, MediaAddress::new(1, 254));
+                assert_eq!(last_playback_dmx(&diag, output), Some(at(200)));
+            }
+            send(&local_routes, 255, 300);
+            send(&local_routes, 0, 250);
+            assert_eq!(last_playback_dmx(&diag, output), None);
+            {
+                let snapshot = state.load();
+                let pixel = snapshot.output(output).unwrap();
+                assert_eq!(pixel.ownership.dmx, None);
+                assert_eq!(pixel.master.dimmer, 1.0);
+                assert!(pixel.master.mask.is_blank());
+                assert_eq!(pixel.effective_master(at(300)).dimmer, 128.0 / 255.0);
+            }
+            send(&local_routes, 0, 400);
+            assert_eq!(last_playback_dmx(&diag, output), Some(at(400)));
+
+            config.automation.outputs[0].dmx_local_playback_enabled = false;
+            send(&routes(&config), 255, 500);
+            let snapshot = state.load();
+            let pixel = snapshot.output(output).unwrap();
+            assert!(pixel.master.mask.is_blank());
+            assert_eq!(pixel.layers[0].address, MediaAddress::new(1, 4));
+            assert_eq!(last_playback_dmx(&diag, output), Some(at(500)));
+        }
     }
 
     #[test]

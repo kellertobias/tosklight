@@ -11,6 +11,7 @@ import { DmxPage } from "../features/dmx/DmxPage";
 import { MediaPanePage } from "../features/layers/MediaPanePage";
 import { LibraryPage } from "../features/media-library/LibraryPage";
 import { PixelMapPage } from "../features/pixelmap/PixelMapPage";
+import { PresentationsPage } from "../features/presentations/PresentationsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { DeskIdentityProvider } from "../operator/DeskIdentityContext";
 import {
@@ -45,6 +46,7 @@ const PAGES: Record<RoutePath, () => React.ReactElement> = {
 	"/": MediaPanePage,
 	"/library": () => <LibraryPage />,
 	"/playlists": PlaylistsPage,
+	"/presentations": PresentationsPage,
 	"/schedule": SchedulePage,
 	"/visualizers": () => <LibraryPage mode="visualizers" />,
 	"/text": () => <LibraryPage mode="text" />,
@@ -60,6 +62,7 @@ const SECTION_BY_PATH: Record<RoutePath, MediaServerSection> = {
 	"/": "media",
 	"/library": "library",
 	"/playlists": "playlists",
+	"/presentations": "presentations",
 	"/schedule": "schedule",
 	"/visualizers": "library",
 	"/text": "library",
@@ -93,6 +96,7 @@ function AppSurface() {
 		path === "/" ||
 		path === "/library" ||
 		path === "/playlists" ||
+		path === "/presentations" ||
 		path === "/schedule" ||
 		path === "/visualizers" ||
 		path === "/text" ||

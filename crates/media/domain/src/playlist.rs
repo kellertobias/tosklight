@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::layer::MaskState;
+use crate::presentation::Presentation;
 use crate::{
     AssetId, BlendMode, EffectBankState, EffectSlot, LayerControls, LayerState, MediaAddress,
     ModelMapping, OutputId, PlayMode, ScalingMode, SpeedMultiplier, Tint,
@@ -39,6 +40,9 @@ pub struct Playlist {
     pub entries: Vec<PlaylistEntry>,
     #[serde(default)]
     pub auxiliary_layers: Vec<AuxiliaryLayer>,
+    /// Editable slide content. Absent for an ordinary playlist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presentation: Option<Presentation>,
 }
 
 const fn default_layers() -> [usize; 2] {
@@ -61,6 +65,7 @@ impl Default for Playlist {
             default_fade_millis: 0,
             entries: Vec::new(),
             auxiliary_layers: Vec::new(),
+            presentation: None,
         }
     }
 }
@@ -76,8 +81,40 @@ pub struct PlaylistEntry {
     pub hold_millis: Option<u64>,
     #[serde(default)]
     pub fade_millis: u64,
+    #[serde(default, skip_serializing_if = "PlaylistTransition::is_crossfade")]
+    pub transition: PlaylistTransition,
     #[serde(default)]
     pub transform: PlaylistTransform,
+}
+
+impl PlaylistEntry {
+    pub fn transition_millis(&self) -> u64 {
+        if self.transition == PlaylistTransition::Cut {
+            0
+        } else {
+            self.fade_millis
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlaylistTransition {
+    #[default]
+    Crossfade,
+    Cut,
+    MoveLeft,
+    MoveRight,
+    MoveUp,
+    MoveDown,
+    ZoomIn,
+    ZoomOut,
+}
+
+impl PlaylistTransition {
+    fn is_crossfade(&self) -> bool {
+        *self == Self::Crossfade
+    }
 }
 
 /// Framing authored independently for one playlist step, in ordinary layer-control units.
@@ -275,6 +312,8 @@ pub struct AutomationOutput {
     pub fallback_playlist_id: Option<Uuid>,
     #[serde(default = "default_dmx_silence_seconds")]
     pub dmx_silence_seconds: u64,
+    #[serde(default)]
+    pub dmx_local_playback_enabled: bool,
 }
 
 pub const fn default_dmx_silence_seconds() -> u64 {
@@ -328,6 +367,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn existing_output_settings_keep_legacy_dmx_takeover() {
+        let output = OutputId::new();
+        let settings: AutomationOutput = serde_json::from_value(serde_json::json!({
+            "outputId": output,
+            "enabled": true,
+            "dmxSilenceSeconds": 15,
+        }))
+        .unwrap();
+        assert_eq!(settings.output_id, output);
+        assert!(settings.enabled);
+        assert_eq!(settings.dmx_silence_seconds, 15);
+        assert!(!settings.dmx_local_playback_enabled);
+    }
+
+    #[test]
     fn loading_a_playlist_never_invents_its_persisted_identity() {
         assert!(serde_json::from_str::<Playlist>(r#"{"name":"Draft","enabled":false}"#).is_err());
         let playlist = Playlist {
@@ -346,6 +400,18 @@ mod tests {
         let mut value = serde_json::json!({"id":id,"assetId":asset,"plays":2,"fadeMillis":500});
         let legacy: PlaylistEntry = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(legacy.transform, PlaylistTransform::default());
+        assert_eq!(legacy.transition, PlaylistTransition::Crossfade);
+        assert_eq!(legacy.transition_millis(), 500);
+        assert!(
+            serde_json::to_value(&legacy)
+                .unwrap()
+                .get("transition")
+                .is_none()
+        );
+        let mut cut_value = value.clone();
+        cut_value["transition"] = serde_json::json!("cut");
+        let cut: PlaylistEntry = serde_json::from_value(cut_value).unwrap();
+        assert_eq!(cut.transition_millis(), 0);
         value["transform"] = serde_json::json!({"rotation":90.0});
         let partial: PlaylistEntry = serde_json::from_value(value).unwrap();
         assert_eq!(partial.transform.scale_x, 1.0);

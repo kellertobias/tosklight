@@ -67,7 +67,7 @@ pub(crate) fn spawn(
             };
             let state = shared.state.load_full();
             let received: HashMap<_, _> = state.outputs.iter().filter_map(|output| {
-                crate::dmx::last_received(&dmx_diagnostics, output.id).map(|at| (output.id, at))
+                crate::dmx::last_playback_dmx(&dmx_diagnostics, output.id).map(|at| (output.id, at))
             }).collect();
             let catalog = shared.catalog.load_full();
             let status = engine.tick(&shared.state, &catalog, &calendar, &received, &apply_now, local.timestamp_millis(), now);

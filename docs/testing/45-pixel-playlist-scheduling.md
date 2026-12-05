@@ -58,7 +58,8 @@ Record the injected clock tests separately from native OS time-zone verification
 
 ### DMX and operator ownership
 
-Set the silence timeout to 10 seconds. Send valid matching Art-Net or sACN while a playlist runs.
+Leave **Select playback with Master Mask** off and set the silence timeout to 10 seconds.
+Send valid matching Art-Net or sACN while a playlist runs.
 The first packet must hand control to DMX. Continue sending unchanged packets and verify that automation
 remains suspended. Stop input and verify automatic resumption after 10 seconds from the last packet.
 
@@ -66,6 +67,13 @@ Repeat with a different configured timeout, intermittent gaps and more than one 
 Unrelated universes and short or invalid packets must not refresh the deadline.
 The display must identify DMX ownership and show the remaining wait.
 An event ending during suspension must not return, and a missed single-pass event must not run late.
+
+Enable **Select playback with Master Mask** on the output. Send Master Mask 255 while a playlist
+runs. Change the desk’s Master intensity and confirm that it scales the picture while the playlist
+advances. Stop DMX for 2.5 seconds and confirm that the picture returns to the authored Master level.
+Send Master Mask 0 and verify immediate desk control, then send 255 to hand playback back to Pixel
+without waiting for the silence timeout. Verify that manual takeover and step preview still have
+priority. Repeat with the 2-layer and 8-layer personalities without changing either footprint.
 
 Take over manually and use library preview. Release preview after a calendar boundary and after new
 DMX arrives. No stale preview snapshot may overwrite the new owner.
@@ -88,3 +96,17 @@ Open a supported older configuration through actual server startup. It must reta
 outputs, network and clock settings while initializing scheduling disabled.
 An invalid configuration must retain the original bytes and show an actionable startup error.
 Record unit, route, browser, GPU and packaged-app results separately from human acceptance.
+
+## PIXEL-021 presentation authoring and playback
+
+Create two slides with distinct backgrounds. Add a rectangle, circle, line, text, and a library
+image. Change the text font, a fill, and an outline. Reorder the slides, choose their holds
+and outgoing transitions, then enable and save. Reload Pixel and verify the editable objects,
+slide order, and rendered stills.
+
+Run the saved presentation in a looping schedule. Close the browser and verify the output
+continues to change. Check that the full stationary hold elapses before each transition.
+Check the cuts, crossfades, four directions and both zooms in both playback-layer orders.
+With Master Mask playback selection enabled, send local-playback and desk-playback DMX.
+Verify that Master dimmer changes the scheduled picture while 255 keeps the schedule running,
+then verify desk layers take over at 0 and release immediately when 255 returns.
