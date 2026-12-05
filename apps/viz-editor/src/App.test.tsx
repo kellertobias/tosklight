@@ -604,19 +604,28 @@ describe("the Viz editor window", () => {
 				.compareDocumentPosition(halves as Element) &
 				Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
-		fireEvent.change(within(information).getByLabelText("Lighting designer name"), {
-			target: { value: "Tobias Keller" },
-		});
-		expect(within(information).queryByRole("button", { name: "Save project info" })).toBeNull();
-		await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_document_paperwork", {
-			showId: SHOW_ID,
-			paperwork: expect.objectContaining({ lightingDesigner: "Tobias Keller" }),
-		}));
+		vi.useFakeTimers();
+		try {
+			fireEvent.change(within(information).getByLabelText("Lighting designer name"), {
+				target: { value: "Tobias Keller" },
+			});
+			expect(within(information).queryByRole("button", { name: "Save project info" })).toBeNull();
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(350);
+			});
+			expect(invoke).toHaveBeenCalledWith("save_document_paperwork", {
+				showId: SHOW_ID,
+				paperwork: expect.objectContaining({ lightingDesigner: "Tobias Keller" }),
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("shows the layers the document itself carries", async () => {
 		renderApp();
-		fireEvent.click(await screen.findByRole("button", { name: "Patch" }));
+		await screen.findByRole("img", { name: "Read-only rig overview for Planning show" });
+		fireEvent.click(screen.getByRole("button", { name: "Patch" }));
 		// The sheet counts the layers it was given: a document written on a desk arrives with
 		// its own, and its fixtures belong to them.
 		expect(
