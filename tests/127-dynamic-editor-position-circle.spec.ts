@@ -115,6 +115,7 @@ scenario(
 	"Color and Zoom lanes chosen in the Dynamics editor are stored as semantic family lanes in their own units",
 	async (t) => {
 		await t.show.use(Show.Empty);
+		await t.show.colorModel("direct");
 		await t.app.open();
 		await t.app.expect.ready();
 		await t.builtIn.open(PaneType.Dynamics);

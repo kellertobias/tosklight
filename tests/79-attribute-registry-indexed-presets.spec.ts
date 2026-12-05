@@ -32,6 +32,7 @@ test.describe("docs/testing/04-osc-api-and-cross-surface.md", () => {
 			.locator(".setup-window nav")
 			.getByRole("button", { name: "Attributes & encoders", exact: true })
 			.click();
+		await page.getByRole("tab", { name: "Encoder groups", exact: true }).click();
 		const registry = page.locator(".programmer-setup-list");
 		for (const group of [
 			"Intensity",

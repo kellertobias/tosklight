@@ -100,13 +100,13 @@ export class ShowOperatorAdapter {
 				.getByRole("button", { name: "Keep as Separate Show", exact: true })
 				.click();
 		} else {
-			await expect(menu.getByRole("status")).toContainText(
-				`Current show: ${active.name}`,
-			);
-			await expect(menu.getByRole("status")).toContainText("Last saved:");
-			await expect(menu.getByRole("status")).not.toContainText(
-				"Last saved: Unknown",
-			);
+			const currentShow = menu.getByRole("button", {
+				name: `Current show: ${active.name}`,
+				exact: true,
+			});
+			await expect(currentShow).toBeVisible();
+			await expect(currentShow).toContainText("Last saved:");
+			await expect(currentShow).not.toContainText("Last saved: Unknown");
 			await expect(
 				menu.getByRole("button", { name: "Save", exact: true }),
 			).toHaveCount(0);
