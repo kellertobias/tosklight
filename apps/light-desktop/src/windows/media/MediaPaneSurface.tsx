@@ -945,6 +945,7 @@ function MediaControlEditor({
 					minimum={control.minimum}
 					maximum={control.maximum}
 					step={control.step}
+					exactInput={control.exactInput}
 					display={control.display}
 					displayFormat={control.displayFormat}
 					accentColor={control.accentColor}

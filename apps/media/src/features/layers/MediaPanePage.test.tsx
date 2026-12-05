@@ -239,6 +239,28 @@ describe("the production Media pane", () => {
 		).toHaveLength(1);
 	});
 
+	it("applies an exact layer dimmer value only after takeover and confirmation", async () => {
+		const server = stubServer();
+		render(<MediaPanePage />);
+		const dimmer = await screen.findByRole("slider", { name: "Dimmer" });
+		fireEvent.contextMenu(dimmer);
+		expect(screen.queryByRole("dialog", { name: "Set Dimmer" })).toBeNull();
+		await userEvent.click(screen.getByRole("switch", { name: "Take over playback" }));
+		await waitFor(() => expect(dimmer).toBeEnabled());
+
+		fireEvent.contextMenu(dimmer);
+		const editor = screen.getByRole("dialog", { name: "Set Dimmer" });
+		expect(within(editor).getByLabelText("Unit")).toHaveTextContent("%");
+		await userEvent.keyboard("37.5");
+		expect(server.writes.filter((path) => path.endsWith("/layers/0/update"))).toHaveLength(0);
+		await userEvent.keyboard("{Enter}");
+
+		await waitFor(() => expect(server.outputs[0].layers[0].dimmer).toBe(0.375));
+		expect(dimmer).toHaveValue("37.5");
+		expect(server.writes.filter((path) => path.endsWith("/layers/0/update"))).toHaveLength(1);
+		expect(screen.queryByRole("dialog", { name: "Set Dimmer" })).toBeNull();
+	});
+
 	it("selects an exact speed band and serializes fractional BPM as an integer", async () => {
 		const server = stubServer();
 		render(<MediaPanePage />);

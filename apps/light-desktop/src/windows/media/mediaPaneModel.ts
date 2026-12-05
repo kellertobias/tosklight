@@ -123,6 +123,7 @@ export interface MediaValueControl extends MediaControlBase {
 	minimum?: number;
 	maximum?: number;
 	step?: number;
+	exactInput?: { unit?: string };
 	display?: string;
 	/**
 	 * How the fader writes the value it currently holds. A control that sets this reads its own

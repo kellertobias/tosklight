@@ -5,7 +5,8 @@ import {
 	type CSSProperties,
 	type ReactNode,
 } from "react";
-import { FormField, Input } from "./controls";
+import { FaderValueInput } from "../faders/FaderValueInput";
+import { FormField } from "./controls";
 
 const CONTINUOUS_CHANGE_INTERVAL_MS = 50;
 
@@ -26,6 +27,8 @@ export interface HorizontalFaderProps {
 	accentColor?: string;
 	className?: string;
 	showLabel?: boolean;
+	/** Enable the desk number pad for right-click and keyboard entry. */
+	exactInput?: { unit?: ReactNode };
 	onChange: (value: number) => void;
 }
 
@@ -50,6 +53,7 @@ export function HorizontalFader({
 	accentColor,
 	className = "",
 	showLabel = true,
+	exactInput,
 	onChange,
 }: HorizontalFaderProps) {
 	const [local, setLocal] = useState(value);
@@ -119,16 +123,24 @@ export function HorizontalFader({
 					? formatFaderValue(local, displayFormat)
 					: (display ?? `${Math.round(local)}%`)}
 			</strong>
-			<Input
+			<FaderValueInput
 				aria-label={label}
 				disabled={disabled}
-				type="range"
 				min={minimum}
 				max={maximum}
 				step={step}
 				value={local}
-				onPointerDown={() => {
-					dragging.current = true;
+				exactInput={exactInput && {
+					label,
+					unit: exactInput.unit,
+					onCommit: (next) => {
+						latest.current = next;
+						setLocal(next);
+						finish();
+					},
+				}}
+				onPointerDown={(event) => {
+					if (!(event.button > 0)) dragging.current = true;
 				}}
 				onInput={(event) => {
 					const next = Number(event.currentTarget.value);
@@ -136,7 +148,9 @@ export function HorizontalFader({
 					setLocal(next);
 					schedule();
 				}}
-				onPointerUp={finish}
+				onPointerUp={(event) => {
+					if (!(event.button > 0)) finish();
+				}}
 				onPointerCancel={finish}
 				onBlur={() => {
 					if (dragging.current) finish();

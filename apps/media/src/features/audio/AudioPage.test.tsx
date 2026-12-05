@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ModalProvider } from "@tosklight/ui/modals";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anAudioPanel, stubServer } from "../../testing/server";
 import { AudioPage } from "./AudioPage";
@@ -206,6 +207,35 @@ describe("the audio monitor", () => {
 
 		await waitFor(() => expect(server.audio.settings.autoGain).toBe(false));
 		expect(server.writes).toContain("/audio/update");
+	});
+
+	it("opens the number pad on the gain sliders and validates the exact increment", async () => {
+		const server = stubServer();
+		render(<AudioPage />, { wrapper: ModalProvider });
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Change audio settings" }),
+		);
+		for (const label of ["Gain", "Beat sensitivity", "Bass", "Mid", "Treble"])
+			expect(screen.getByRole("slider", { name: label })).toHaveAttribute(
+				"aria-haspopup",
+				"dialog",
+			);
+
+		const gain = screen.getByRole("slider", { name: "Gain" });
+		gain.focus();
+		await userEvent.keyboard("{Enter}");
+		const editor = within(screen.getByRole("dialog", { name: "Set Gain" }));
+		expect(editor.getByLabelText("Unit")).toHaveTextContent("×");
+		await userEvent.keyboard("12{Enter}");
+		expect(editor.getByRole("alert")).toHaveTextContent("Enter a value from 0 to 10.");
+		await userEvent.keyboard("{Backspace}{Backspace}2.33{Enter}");
+		expect(editor.getByRole("alert")).toHaveTextContent("Use increments of 0.05.");
+		expect(server.writes).not.toContain("/audio/update");
+		await userEvent.keyboard("{Backspace}");
+		await userEvent.click(editor.getByRole("button", { name: "5" }));
+		await userEvent.click(editor.getByRole("button", { name: "ENTER" }));
+
+		await waitFor(() => expect(server.audio.settings.inputGain).toBe(2.35));
 	});
 
 	it("offers the inputs this machine has, and says a device change waits for a start", async () => {

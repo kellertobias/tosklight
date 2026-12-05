@@ -8,6 +8,8 @@ Use **Media** to select content and adjust the selected output's layers. **Maste
 
 Choose the output in the dock and enable **Take over playback** before changing its layers in Pixel. The browser then overrides incoming DMX for that output. Release takeover to return playback to the desk.
 
+Right-click a slider or focus it and press **Enter** to open the number pad. Type the value or tap the number keys, then press **Enter** to apply it. This also works for the gain sliders in Audio.
+
 ## Preview library items on the output
 
 To audition content on the physical output, turn on **Enable preview** below **Take over playback** in the dock while the Library is open. Pixel takes over playback of the output chosen in the dock, puts every layer out and brings the master full up. Click a media item to loop it on **Layer 1** at full level, with every other layer out. The output keeps its current display, pixel map and effect settings. Clicking another item switches immediately. Shift- and Command/Ctrl-clicks only change the selection. Preview stays enabled while you move between Library, **Visualizers**, **Text**, **Effects** and **Models**. Each page previews its selected item:

@@ -37,6 +37,7 @@ export function valueControl(
 		maximum,
 		disabled,
 		step,
+		exactInput: { unit: suffix || undefined },
 		display: `${Number(value.toFixed(2))}${suffix}`,
 	};
 }

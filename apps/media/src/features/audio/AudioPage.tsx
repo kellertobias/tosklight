@@ -327,6 +327,7 @@ function AudioSettings({
 					minimum={0}
 					maximum={10}
 					step={0.05}
+					exactInput={{ unit: "×" }}
 					value={gains[gain.field]}
 					display={`${gains[gain.field].toFixed(2)}×`}
 					onChange={(value) =>

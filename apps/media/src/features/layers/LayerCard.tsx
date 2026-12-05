@@ -2,6 +2,7 @@ import { ErrorAlert } from "@tosklight/ui";
 // One layer's controls.
 
 import { Button } from "@tosklight/ui/controls";
+import { FaderValueInput } from "@tosklight/ui/faders";
 import { addressLabel } from "../../entities/catalog";
 import { layerName, percent, sourceBadge } from "../../entities/output";
 import { sourceLabel } from "../../entities/sourceLabel";
@@ -81,14 +82,18 @@ export function LayerCard({
 
 			<div className="media-layer-dimmer">
 				<label htmlFor={dimmerId}>Dimmer</label>
-				<input
+				<FaderValueInput
 					id={dimmerId}
-					type="range"
 					min={0}
 					max={100}
 					step={1}
 					value={Math.round(layer.dimmer * 100)}
 					disabled={readOnly}
+					exactInput={{
+						label: "Dimmer",
+						unit: "%",
+						onCommit: (value) => onChange({ dimmer: value / 100 }),
+					}}
 					onChange={(event) =>
 						onChange({ dimmer: Number(event.target.value) / 100 })
 					}
