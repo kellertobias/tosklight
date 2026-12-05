@@ -1,6 +1,7 @@
 import type {
   HelpCatalog,
   HelpCatalogEntry,
+  HelpSearchResult,
   HelpTopic,
 } from "../../../light-desktop/src/api/types";
 
@@ -87,4 +88,13 @@ Commands use the same grammar from software, keyboard, OSC, and attached hardwar
 
 Press [FIX] [1] [THRU] [6] [AT] [5] [0] [ENT].
 `,
+};
+
+export const helpCommandLinePassage: HelpSearchResult = {
+  id: helpNestedTopicId,
+  title: helpNestedTopic.title,
+  heading: helpNestedTopic.title,
+  line: 3,
+  column: 1,
+  snippet: "Commands use the same grammar from software, keyboard, OSC, and attached hardware.",
 };

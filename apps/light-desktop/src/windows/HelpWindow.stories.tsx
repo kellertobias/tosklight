@@ -5,13 +5,14 @@ import {
 	emptyHelpCatalog,
 	helpCatalog,
 	helpCatalogWarning,
+	helpCommandLinePassage,
 	helpNestedFolderId,
 	helpNestedTopic,
 	helpNestedTopicId,
 	helpQuickStartId,
 	helpQuickStartTopic,
 } from "../../../ui-library/storybook/fixtures/help";
-import type { HelpCatalog, HelpTopic } from "../api/types";
+import type { HelpCatalog, HelpSearchResult, HelpTopic } from "../api/types";
 import {
   HelpWindowView,
   type HelpWindowViewProps,
@@ -46,7 +47,12 @@ function HelpStoryHarness({
   const [selected, setSelected] = useState<string | null>(initialSelected);
   const [topic, setTopic] = useState<HelpTopic | null>(initialTopic);
   const [query, setQuery] = useState(props.query ?? "");
+  const [passage, setPassage] = useState<HelpSearchResult | null>(null);
+  const normalized = query.trim().toLowerCase();
+  const searchableText = `${helpCommandLinePassage.title} ${helpCommandLinePassage.snippet}`;
+  const results = normalized && searchableText.toLowerCase().includes(normalized) ? [helpCommandLinePassage] : [];
   const select = (id: string) => {
+    setPassage(null);
     setSelected(id);
     setTopic(id === helpNestedTopicId ? helpNestedTopic : helpQuickStartTopic);
   };
@@ -58,8 +64,14 @@ function HelpStoryHarness({
       error={props.error}
       loading={props.loading}
       onSelect={select}
+      onSelectPassage={(result) => {
+        select(result.id);
+        setPassage(result);
+      }}
       onQueryChange={setQuery}
+      passage={passage}
       query={query}
+      search={{ query, response: { results, truncated: false } }}
       selected={selected}
       topic={topic}
       urlTransform={storyUrlTransform}

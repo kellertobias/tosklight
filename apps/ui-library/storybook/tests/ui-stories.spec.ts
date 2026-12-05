@@ -1230,19 +1230,19 @@ test("Help application stories render real navigation, Markdown, search, and sta
 		page.getByRole("textbox", { name: "Search Help" }),
 	).toBeVisible();
 
-	await page.getByRole("textbox", { name: "Search Help" }).fill("Command Line");
+	await page.getByRole("textbox", { name: "Search Help" }).fill("attached hardware");
 	await expect(page.getByRole("button", { name: "Quick Start" })).toHaveCount(
 		0,
 	);
-	// Searching keeps a match's real place in the manual rather than flattening the tree, so the
-	// match shows under the folder that holds it, which this story has open.
-	await expect(
-		page.getByRole("button", { name: "Command Line" }),
-	).toBeVisible();
+	const results = page.getByRole("navigation", { name: "Help search results" });
+	await expect(results.getByRole("list")).toBeVisible();
+	await results.getByRole("button", { name: /Command Line.*attached hardware/u }).click();
+	await expect(page.locator(".help-content h1")).toHaveText("Command Line");
+	await expect(page.locator("[data-help-match]")).toContainText("attached hardware");
 	await page
 		.getByRole("textbox", { name: "Search Help" })
 		.fill("No such topic");
-	await expect(page.getByText("No matching help topics.")).toBeVisible();
+	await expect(page.getByText("No matching help passages.")).toBeVisible();
 
 	await page.goto(
 		"/iframe.html?id=tosklight-windows-help--loading&viewMode=story",
@@ -1306,7 +1306,7 @@ test("Help application stories render real navigation, Markdown, search, and sta
 		0,
 	);
 	await expect(
-		page.getByRole("button", { name: "Command Line" }),
+		page.getByRole("button", { name: /Command Line.*attached hardware/u }),
 	).toBeVisible();
 	await expect(page.locator(".help-content h1")).toHaveText("Command Line");
 
@@ -1316,7 +1316,7 @@ test("Help application stories render real navigation, Markdown, search, and sta
 	await expect(page.getByRole("textbox", { name: "Search Help" })).toHaveValue(
 		"No such topic",
 	);
-	await expect(page.getByText("No matching help topics.")).toBeVisible();
+	await expect(page.getByText("No matching help passages.")).toBeVisible();
 });
 
 test("application shell stories preserve Dock and software or hardware control modes", async ({

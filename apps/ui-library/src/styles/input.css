@@ -37,6 +37,11 @@
 	background: #111820;
 }
 
+/* Non-modal panels can already scroll their own body within the surrounding desk. */
+:where([aria-modal="false"]) > .ui-modal-titlebar {
+	position: static;
+}
+
 .ui-modal-title-copy {
 	min-width: 0;
 	max-width: min(360px, 32vw);
