@@ -225,13 +225,13 @@ fn future_schema_refusal_keeps_original_content_and_separate_recovery_is_availab
     let (path, store) = create();
     store
         .conn
-        .execute("UPDATE schema_info SET version=14", [])
+        .execute("UPDATE schema_info SET version=15", [])
         .unwrap();
     drop(store);
     let before = std::fs::read(&path).unwrap();
     let error = ShowStore::open(&path).err().unwrap().to_string();
     assert!(
-        error.contains("show schema 14 is newer than supported schema 13"),
+        error.contains("show schema 15 is newer than supported schema 14"),
         "{error}"
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -285,7 +285,7 @@ fn reader_version_preflight_preserves_sql_errors_for_malformed_or_missing_schema
 
 #[test]
 fn reader_version_preflight_rejects_only_newer_versions_without_touching_the_show() {
-    for version in [10, 11, 12, 13, 14] {
+    for version in [10, 11, 12, 13, 14, 15] {
         let (path, store) = create();
         store
             .conn
@@ -294,9 +294,9 @@ fn reader_version_preflight_rejects_only_newer_versions_without_touching_the_sho
         drop(store);
         let original = std::fs::read(&path).unwrap();
         let result = crate::validate_show_reader_version(&path);
-        if version > 13 {
+        if version > 14 {
             assert!(
-                matches!(result,Err(crate::StoreError::Invalid(message)) if message.contains("show schema 14 is newer than supported schema 13"))
+                matches!(result,Err(crate::StoreError::Invalid(message)) if message.contains("show schema 15 is newer than supported schema 14"))
             );
         } else {
             result.unwrap();
@@ -304,4 +304,79 @@ fn reader_version_preflight_rejects_only_newer_versions_without_touching_the_sho
         assert_eq!(std::fs::read(&path).unwrap(), original);
         std::fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn fixture_defaults_promote_reader_floor_and_preserve_it_after_undo_reset_and_reopen() {
+    let (path, store) = create();
+    let empty = json!({"values": {}});
+    let body = json!({"values": {"2e99aaac-c65e-4fbf-81f3-c3f817131234": {"intensity": {"kind": "normalized", "value": 0.8}}}});
+    store
+        .put_object("fixture_defaults", "main", &empty, 0)
+        .unwrap();
+    assert_eq!(schema(&store), 10);
+    store
+        .put_object("fixture_defaults", "main", &body, 1)
+        .unwrap();
+    assert_eq!(schema(&store), 14);
+    drop(store);
+    let store = ShowStore::open(&path).unwrap();
+    assert_eq!(store.objects("fixture_defaults").unwrap()[0].body, body);
+    let mut undo = store.portable_document().unwrap().transaction();
+    undo.undo_object(
+        store
+            .prepare_object_undo("fixture_defaults", "main", 2)
+            .unwrap(),
+    );
+    store.apply_portable_transaction(undo).unwrap();
+    assert_eq!(store.objects("fixture_defaults").unwrap()[0].body, empty);
+    assert_eq!(schema(&store), 14);
+    let mut redo = store.portable_document().unwrap().transaction();
+    redo.redo_object(
+        store
+            .prepare_object_redo("fixture_defaults", "main", 3)
+            .unwrap(),
+    );
+    store.apply_portable_transaction(redo).unwrap();
+    assert_eq!(store.objects("fixture_defaults").unwrap()[0].body, body);
+    store
+        .put_object("fixture_defaults", "main", &empty, 4)
+        .unwrap();
+    store.delete_object("fixture_defaults", "main").unwrap();
+    assert_eq!(schema(&store), 14);
+    drop(store);
+    assert_eq!(schema(&ShowStore::open(&path).unwrap()), 14);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn failed_atomic_fixture_default_write_does_not_promote_reader_floor() {
+    let (path, store) = create();
+    let body = json!({"values": {"2e99aaac-c65e-4fbf-81f3-c3f817131234": {"intensity": {"kind": "normalized", "value": 0.8}}}});
+    let conflict = json!({"text":"conflict"});
+    assert!(
+        store
+            .mutate_objects_atomically(
+                &[
+                    AtomicObjectWrite {
+                        kind: "fixture_defaults",
+                        id: "main",
+                        body: &body,
+                        expected: 0
+                    },
+                    AtomicObjectWrite {
+                        kind: "fixture_note",
+                        id: "conflict",
+                        body: &conflict,
+                        expected: 99
+                    },
+                ],
+                &[]
+            )
+            .is_err()
+    );
+    assert_eq!(schema(&store), 10);
+    assert!(store.objects("fixture_defaults").unwrap().is_empty());
+    drop(store);
+    std::fs::remove_file(path).unwrap();
 }

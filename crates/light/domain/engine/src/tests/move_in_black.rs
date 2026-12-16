@@ -21,6 +21,7 @@ fn hazardous_fixture_defaults_to_immediate_safe_on_control_loss() {
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 0,
+            fixture_defaults: Default::default(),
             native_color_sources: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![].into(),

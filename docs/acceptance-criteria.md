@@ -48,6 +48,15 @@ the applicable compatibility and recovery path above.
 
 ## Additive programming features
 
+- **Per-head defaults (TL-907), reader capability schema 14.** Supported earlier shows
+  without authored defaults keep their profile fallback behavior. Recording static defaults
+  writes the show-owned `fixture_defaults/main` object and promotes the reader floor to 14
+  atomically. Reset and Undo never lower that floor; older readers refuse the file before
+  writable use. Overrides retain stable logical-head identities, including dormant references
+  to deleted heads, and never propagate to new fixtures or later Group members. Save/reopen
+  retains defaults without changing profile definitions. Recording, reset and Cancel preserve
+  the Programmer and selection. See [the acceptance scenarios](testing/46-head-default-values.md).
+
 - **Live Cue Preset references (TL-685), feature contract 2.** Supported contract-1 Shows
   retain literal Cue behavior. New references are authored only by an actual Preset recall;
   matching literal values never acquire links implicitly. Existing Presets receive a stable

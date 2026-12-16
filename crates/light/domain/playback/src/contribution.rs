@@ -28,6 +28,16 @@ pub type SnapOverride<'a> = &'a dyn Fn(FixtureId, &AttributeKey) -> bool;
 pub trait FamilyStartSource: Send + Sync {
     fn family_start(&self, fixture: FixtureId, attribute: &AttributeKey) -> Option<AttributeValue>;
 
+    /// An explicitly authored show default for a scalar fading in over no Cue value. Ordinary
+    /// profile defaults retain their established zero-start compatibility behavior.
+    fn authored_scalar_default(
+        &self,
+        _fixture: FixtureId,
+        _attribute: &AttributeKey,
+    ) -> Option<f32> {
+        None
+    }
+
     /// Sample a representation requiring this generation's pinned physical source model.
     /// Unsupported pairs retain their compatibility hold; no destination model is guessed.
     fn sample_native_transition(

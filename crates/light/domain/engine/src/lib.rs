@@ -15,6 +15,8 @@ mod cue_preview;
 mod declared_family_starts;
 mod engine;
 mod fixture;
+mod fixture_defaults;
+pub use fixture_defaults::FixtureDefaults;
 mod frame_pool;
 mod frame_slots;
 mod frame_state;

@@ -57,3 +57,5 @@ pub mod stage_layout;
 pub mod timecode;
 pub mod visualization;
 pub mod visualizer_view;
+
+pub mod fixture_defaults;

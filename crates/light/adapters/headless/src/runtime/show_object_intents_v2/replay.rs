@@ -12,6 +12,7 @@ pub(in crate::runtime) enum ReplayAction {
     UserLayout(wire::UserLayoutAction),
     PatchLayer(wire::PatchLayerAction),
     Preload(wire::PreloadRecordAction),
+    FixtureDefaults(light_wire::v2::fixture_defaults::FixtureDefaultsUpdateRequest),
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

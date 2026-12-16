@@ -163,7 +163,9 @@ impl Engine {
         let base = if lane.playback.move_in_black_candidates.is_empty() {
             Default::default()
         } else {
-            resolver.values()
+            let mut values = resolver.values();
+            crate::fixture_defaults::apply_to_values(generation, &mut values);
+            values
         };
         let move_in_black = crate::timed(crate::RenderPhase::MoveInBlack, || {
             Self::move_in_black_contributions_with_state(
@@ -185,6 +187,7 @@ impl Engine {
             &mut resolved,
             &programmer_colors,
         );
+        crate::fixture_defaults::apply(generation, &mut resolved);
         Self::apply_captured_tracking(&frame.tracked, generation, &mut resolved);
         resolved.automatic_playback_transitions = lane.playback.automatic_transitions.clone();
         resolved
@@ -332,7 +335,9 @@ impl Engine {
         let base = if playback.move_in_black_candidates.is_empty() {
             crate::ResolvedValues::default()
         } else {
-            resolver.values()
+            let mut values = resolver.values();
+            crate::fixture_defaults::apply_to_values(generation, &mut values);
+            values
         };
         let move_in_black = crate::timed(crate::RenderPhase::MoveInBlack, || {
             Self::move_in_black_contributions_with_state(
@@ -354,6 +359,7 @@ impl Engine {
             &mut resolved,
             &programmer_colors,
         );
+        crate::fixture_defaults::apply(generation, &mut resolved);
         // Last, and on the read path as well as the render path: a 3D Point that a tracking
         // system holds has to read as moved everywhere the desk looks at it — the visualizer, the
         // Stage view, and `Fixture 1 AT Fixture 5` all ask for resolved values, and a beam aimed

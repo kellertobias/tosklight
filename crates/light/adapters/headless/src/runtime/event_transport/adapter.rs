@@ -755,6 +755,7 @@ fn wire_show_object_change(change: &application::ActiveShowObjectChange) -> wire
         };
     }
     match change.kind {
+        application::ActiveShowObjectKind::FixtureDefaults => variant!(FixtureDefaults),
         application::ActiveShowObjectKind::AttributeConfiguration => {
             variant!(AttributeConfiguration)
         }

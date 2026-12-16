@@ -343,7 +343,8 @@ fn wire_kind(
     match kind {
         Input::CueList => Ok(Output::CueList),
         Input::PlaybackPage => Ok(Output::PlaybackPage),
-        Input::AttributeConfiguration
+        Input::FixtureDefaults
+        | Input::AttributeConfiguration
         | Input::Group
         | Input::Macro
         | Input::Dynamic

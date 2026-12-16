@@ -81,10 +81,16 @@ impl ContributionContext<'_> {
             Some(is_snap) => is_snap(fixture_id, key),
             None => attribute.uses_snap_transition(),
         };
+        let authored_scalar = match (previous, target, self.family_start) {
+            (None, Some(AttributeValue::Normalized(_)), Some(start)) => start
+                .authored_scalar_default(fixture_id, key)
+                .map(AttributeValue::Normalized),
+            _ => None,
+        };
         let progress = progress_for(
             frame,
             attribute.is_intensity(),
-            previous,
+            previous.or(authored_scalar.as_ref()),
             target,
             attribute.timing(frame.target_index),
             snap,
@@ -92,14 +98,14 @@ impl ContributionContext<'_> {
         // A semantic family fading in over nothing starts from the fixture's declared default
         // (Position TL-552; Color, Zoom and Focus TL-544 G2). Only the frame value uses it;
         // evidence still names the authored endpoints alone.
-        let declared = match (previous, target, self.family_start) {
+        let declared = authored_scalar.or_else(|| match (previous, target, self.family_start) {
             (None, Some(to), Some(start)) if progress < 1.0 && fades_from_declared(key, to) => {
                 start
                     .family_start(fixture_id, key)
                     .filter(|from| declared_start_matches(from, to))
             }
             _ => None,
-        };
+        });
         // TL-544 G1: an interrupted crossing starts from its live pose, not its held source.
         let native_sample = previous.zip(target).and_then(|(from, to)| {
             self.family_start?

@@ -20,8 +20,8 @@ line shows?**
   values on fixtures, pressing the virtual hardware / touch programmer keys, programmer
   keyboard shortcuts, GO/flash/fader on a playback.
 - **No → it is an object-intent update** (rule 3). Examples: window settings, desk
-  settings, a fixture's DMX address, name, or stage position — everything that edits stored
-  configuration rather than live state.
+  settings, recording per-head fixture defaults, a fixture's DMX address, name, or stage
+  position — everything that edits stored configuration rather than live state.
 
 Reads load whole-object state (snapshots); volatile state is pushed (events/telemetry), not
 polled.
@@ -57,6 +57,14 @@ polled.
   gesture as one multi-object transaction so it commits atomically or not at all, and its request
   identities are stored durably in the show file rather than in a replay window. It is the only
   multi-object write route; see `docs/engineering/show-sync.md`.
+
+Recording per-head defaults is a show object intent, like storing a Preset: it edits the
+show-owned fallback configuration. `POST /api/v2/fixture-defaults/preview` captures the selected
+logical heads and explicit static Programmer values on the server; it does not change the
+Programmer. `POST /api/v2/fixture-defaults/update` applies that immutable capture with request
+identity, the active-show guard, the defaults object revision and frozen target validity checks,
+and desk recording Undo. Unrelated layout autosaves do not invalidate a capture. Neither request
+clears values or selection.
 
 ## 4 — Show logic lives on the server
 

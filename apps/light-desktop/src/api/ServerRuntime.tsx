@@ -341,6 +341,8 @@ function useProviderActionSources(
 			generateFixturePresets: value.generateFixturePresets,
 			alignSelection: value.alignSelection,
 			storePreload: value.storePreload,
+			previewFixtureDefaults: value.previewFixtureDefaults,
+			updateFixtureDefaults: value.updateFixtureDefaults,
 		}),
 		[
 			value.undoProgrammer,
@@ -351,6 +353,8 @@ function useProviderActionSources(
 			value.generateFixturePresets,
 			value.alignSelection,
 			value.storePreload,
+			value.previewFixtureDefaults,
+			value.updateFixtureDefaults,
 		],
 	);
 	const dmxDiagnostics = useMemo(

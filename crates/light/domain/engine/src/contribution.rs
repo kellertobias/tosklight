@@ -608,12 +608,23 @@ impl ResolvedFrame {
         value: AttributeValue,
         changed_at: Option<DateTime<Utc>>,
     ) {
-        let Some((_, winner)) = self
-            .overflow
-            .get_mut(&fixture)
-            .and_then(|values| values.iter_mut().find(|(key, _)| key == attribute))
-        else {
-            return;
+        let values = self.overflow.entry(fixture).or_default();
+        let winner = if let Some(index) = values.iter().position(|(key, _)| key == attribute) {
+            &mut values[index].1
+        } else {
+            // Overrides can introduce an unnumbered pair just as force_at introduces an empty
+            // dense slot. Show defaults and held values must survive when the profile has no
+            // slot for their authored address.
+            values.push((
+                attribute.clone(),
+                EngineWinner {
+                    value: value.clone(),
+                    changed_at: changed_at.unwrap_or(DateTime::<Utc>::MIN_UTC),
+                    projected_changed_at: Some(changed_at),
+                    ..Default::default()
+                },
+            ));
+            &mut values.last_mut().expect("inserted overflow value").1
         };
         winner.value = value;
         if let Some(changed_at) = changed_at {

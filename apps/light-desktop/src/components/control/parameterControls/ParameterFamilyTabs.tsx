@@ -1,3 +1,4 @@
+import { FixtureDefaultsDialog } from "../../../features/fixtureDefaults/FixtureDefaultsDialog";
 import { Button } from "@tosklight/ui";
 import { EncoderGroupTabs } from "@tosklight/ui/encoders";
 import type { ReactNode } from "react";
@@ -143,44 +144,51 @@ export function ParameterFamilyTabs({
 	const sectionSwitch = useLowerSectionSwitch();
 	if (editor.session) return <DynamicEditorTaskTabs />;
 	return (
-		<EncoderGroupTabs
-			className="family-tabs"
-			groups={(Object.keys(parameterFamilies) as ParameterFamily[]).map(
-				(name) => ({
-					id: name,
-					label: name,
-					compactLabel: compactFamilyLabels[name],
-					pageCount:
-						controller.familyEncoders?.pageCountFor(name) ??
-						controller.encoderGroups.find(
-							(group) => group.id === name.toLowerCase(),
-						)?.pages.length ??
-						1,
-				}),
+		<>
+			{controller.fixtureDefaults && (
+				<FixtureDefaultsDialog controller={controller.fixtureDefaults} />
 			)}
-			activeGroup={controller.family}
-			page={controller.encoderPage}
-			pageFormat="of"
-			onChange={controller.selectEncoderGroup}
-			trailing={
-				<>
-					<AlignmentControl controller={controller} />
-					{specialDialog === undefined ? (
-						<SpecialDialogButton controller={controller} />
-					) : (
-						specialDialog
-					)}
-					<Button
-						aria-label="Dynamics"
-						className={`dynamics-family ${controller.dynamicsMode ? "active" : ""}`}
-						onClick={() => controller.setDynamicsMode(!controller.dynamicsMode)}
-					>
-						<FamilyLabel full="Dynamics" compact="Dyn" />
-					</Button>
-					{sectionSwitch}
-				</>
-			}
-		/>
+			<EncoderGroupTabs
+				className="family-tabs"
+				groups={(Object.keys(parameterFamilies) as ParameterFamily[]).map(
+					(name) => ({
+						id: name,
+						label: name,
+						compactLabel: compactFamilyLabels[name],
+						pageCount:
+							controller.familyEncoders?.pageCountFor(name) ??
+							controller.encoderGroups.find(
+								(group) => group.id === name.toLowerCase(),
+							)?.pages.length ??
+							1,
+					}),
+				)}
+				activeGroup={controller.family}
+				page={controller.encoderPage}
+				pageFormat="of"
+				onChange={controller.selectEncoderGroup}
+				trailing={
+					<>
+						<AlignmentControl controller={controller} />
+						{specialDialog === undefined ? (
+							<SpecialDialogButton controller={controller} />
+						) : (
+							specialDialog
+						)}
+						<Button
+							aria-label="Dynamics"
+							className={`dynamics-family ${controller.dynamicsMode ? "active" : ""}`}
+							onClick={() =>
+								controller.setDynamicsMode(!controller.dynamicsMode)
+							}
+						>
+							<FamilyLabel full="Dynamics" compact="Dyn" />
+						</Button>
+						{sectionSwitch}
+					</>
+				}
+			/>
+		</>
 	);
 }
 

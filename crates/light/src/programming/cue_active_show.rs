@@ -93,7 +93,8 @@ fn projection_for_kind(
     match kind {
         ActiveShowObjectKind::CueList => Some(&result.projections.cue_list),
         ActiveShowObjectKind::PlaybackPage => result.projections.page.as_ref(),
-        ActiveShowObjectKind::AttributeConfiguration
+        ActiveShowObjectKind::FixtureDefaults
+        | ActiveShowObjectKind::AttributeConfiguration
         | ActiveShowObjectKind::Group
         | ActiveShowObjectKind::Macro
         | ActiveShowObjectKind::Dynamic

@@ -10,6 +10,7 @@ pub mod command_macro_runtime;
 pub mod cuelist_pool;
 pub mod dynamics;
 pub mod event;
+pub mod fixture_defaults;
 pub mod fixture_position;
 pub mod highlight;
 pub mod lossless_json;

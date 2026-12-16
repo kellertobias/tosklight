@@ -1,3 +1,4 @@
+import { createFixtureDefaultsActions } from "./fixtureDefaults";
 import { createFileActions } from "../files/actions";
 import { createScreenActions } from "../screens/actions";
 import { createCommandLineActions } from "./commandLine";
@@ -37,6 +38,7 @@ export function createServerCapabilities(model: ServerController) {
 		...createProgrammerAlignmentActions(model),
 		...createProgrammerSelectionActions(model),
 		...createFixtureProgrammingActions(model),
+		...createFixtureDefaultsActions(model),
 		...createOutputActions(model),
 		...createShowLifecycleActions(model),
 		...createShowRevisionActions(model),

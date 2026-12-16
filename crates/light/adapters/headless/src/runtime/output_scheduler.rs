@@ -47,6 +47,8 @@ use uuid::Uuid;
 mod cold_preset_materialization;
 mod dynamic_projection;
 #[cfg(test)]
+pub(in crate::runtime) use dynamic_projection::physical_adapter::color::profiles as fixture_defaults_test_profiles;
+#[cfg(test)]
 pub(super) use dynamic_projection::physical_adapter::{
     PhysicalAdapterLane,
     position::{PositionAdapter, tests as position_test_support},

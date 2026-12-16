@@ -62,6 +62,7 @@ pub fn prepare_normalized_show_candidate_incremental(
             "route" => dirty.routes = true,
             "control_mapping" => dirty.control_mappings = true,
             "group" => dirty.groups = true,
+            "fixture_defaults" => dirty.fixture_defaults = true,
             _ => {}
         }
     }

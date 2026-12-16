@@ -1,3 +1,4 @@
+import { useFixtureDefaults } from "../../../features/fixtureDefaults/useFixtureDefaults";
 import { useEffect, useRef, useState } from "react";
 import { useSessionSnapshot } from "../../../features/deskSnapshot/DeskSnapshotState";
 import { useEncoderNavigation } from "./useEncoderNavigation";
@@ -104,7 +105,8 @@ export function useParameterController(
 	active = true,
 	{ bindHardware = true, ownerContext = "programmer" }: { bindHardware?: boolean; ownerContext?: EncoderOwnerContext } = {},
 ) {
-	const { dispatch } = useApp();
+	const { state, dispatch } = useApp();
+	const fixtureDefaults = useFixtureDefaults();
 	const session = useSessionSnapshot();
 	const [navigation, selectNavigation, navigationActions] = useEncoderNavigation(session?.desk.id ?? null);
 	const editor = useDynamicEditorSession();
@@ -149,6 +151,10 @@ export function useParameterController(
 		familyEncoders.selectPage(family, requestedEncoderPage);
 	}, [family, requestedEncoderPage, familyEncoders.active]);
 	const selectEncoderGroup = (next: ParameterFamily, page: number) => {
+		if (state.storeArmed && encoderContext === "programmer") {
+			void fixtureDefaults.open(next);
+			return;
+		}
 		familyEncoders.selectPage(next, page);
 		const group = projection.encoderGroups.find(
 			(candidate) => candidate.id === next.toLowerCase(),
@@ -230,6 +236,7 @@ export function useParameterController(
 		familyEncoders,
 		encoderPageAnchor,
 		selectEncoderGroup,
+		fixtureDefaults,
 		alignMode,
 		dynamicsMode,
 		setDynamicsMode,

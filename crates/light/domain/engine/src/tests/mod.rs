@@ -495,6 +495,7 @@ fn mib_snapshot(fixtures: Vec<PatchedFixture>, fixture_ids: &[FixtureId]) -> Eng
     };
     EngineSnapshot {
         required_programming_contract: 0,
+        fixture_defaults: Default::default(),
         native_color_sources: Default::default(),
         fixtures: fixtures.into(),
         cue_lists: vec![cue_list].into(),
@@ -522,6 +523,7 @@ mod profile_visualization;
 mod patch_and_heads;
 mod replacement_projection;
 
+mod fixture_defaults;
 mod masters;
 
 mod group_colors;

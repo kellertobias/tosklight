@@ -135,6 +135,25 @@ impl ProgrammingResource {
             .is_some_and(|summary| summary.preload_active)
     }
 
+    pub(in crate::runtime) fn capture_update_menu(
+        &self,
+        session: SessionId,
+    ) -> Result<
+        light_programmer::ProgrammerUpdateMenuCapture,
+        light_programmer::ProgrammerUpdateCaptureError,
+    > {
+        self.programmers.capture_update_menu(session)
+    }
+
+    pub(in crate::runtime) fn remember_recorded_show_mutation(
+        &self,
+        context: &light_application::ActionContext,
+        target: light_application::ProgrammingShowUndoTarget,
+    ) -> Result<(), light_application::ActionError> {
+        self.service
+            .remember_recorded_show_mutation(context, target)
+    }
+
     pub(in crate::runtime) fn remember_selective_import(
         &self,
         context: &light_application::ActionContext,

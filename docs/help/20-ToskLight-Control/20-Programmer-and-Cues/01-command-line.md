@@ -188,6 +188,10 @@ Choose another attribute group by adding its second-layer family key. For exampl
 
 For example, if an earlier Cue gives a fixture 100% intensity and a later Cue contains RELEASE for that intensity, the later Cue does not store 0%. It removes the Cuelist's ownership of the intensity entirely. In contrast, `[CLR]` only removes the current programmer entry and does not create a Release instruction that can be recorded.
 
+### Recording head defaults from the encoder family
+
+After programming a look for the selected heads, press **REC** and click the existing encoder family button, such as **Position** or **Color**. The defaults dialog offers **Overwrite Default**, **Reset to Built-in Default** and **Cancel**. A family click addresses all encoder pages in that family. Both storing and resetting preserve the complete Programmer and selection, so you can record Position and then Color from the same look. Clear only when you choose to. See [Store defaults for selected heads](02-selecting-and-setting-values.md#store-defaults-for-selected-heads) for the scope, capture rules and a complete example.
+
 ### Recording a Preset
 
 Presets store a look for later recall.

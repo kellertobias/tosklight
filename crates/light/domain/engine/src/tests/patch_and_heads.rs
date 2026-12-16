@@ -112,6 +112,7 @@ fn patched_multipatch_instances_duplicate_output_while_visual_only_instances_do_
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 0,
+            fixture_defaults: Default::default(),
             native_color_sources: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![].into(),
@@ -155,6 +156,7 @@ fn logical_head_programmer_value_renders_to_physical_patch() {
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 0,
+            fixture_defaults: Default::default(),
             native_color_sources: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![].into(),

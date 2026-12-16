@@ -1,3 +1,11 @@
+import type { FixtureDefaultsPreview } from "../../features/fixtureDefaults/contracts";
+import { decodeFixtureDefaultsPreview } from "../fixtureDefaultsWire";
+import type {
+	FixtureDefaultsPreviewRequest,
+	FixtureDefaultsUpdateRequest,
+	ShowObjectActionOutcome,
+} from "../generated/light-wire";
+import { jsonRequest } from "./transport";
 import type { CommandPoolTapProjection } from "../types";
 import type {
 	PresetRecallOutcome,
@@ -69,6 +77,40 @@ import { WireValidationError } from "../wireValidation";
 
 export class ProgrammingApiClient {
 	constructor(private readonly transport: LiveClientTransport) {}
+
+	async previewFixtureDefaults(
+		family: string,
+		expectedShowId?: string,
+	): Promise<FixtureDefaultsPreview> {
+		const body: FixtureDefaultsPreviewRequest = { family };
+		const request = jsonRequest("POST", body);
+		const value = await this.transport.request<unknown>(
+			"/api/v2/fixture-defaults/preview",
+			{
+				...request,
+				headers: expectedShowId
+					? { ...request.headers, "x-tosk-show": expectedShowId }
+					: request.headers,
+			},
+		);
+		return decodeFixtureDefaultsPreview(value, expectedShowId);
+	}
+
+	updateFixtureDefaults(
+		capture: FixtureDefaultsPreview,
+		operation: "overwrite" | "reset",
+	): Promise<ShowObjectActionOutcome> {
+		const body: FixtureDefaultsUpdateRequest = {
+			request_id: `${capture.capture_id}-${operation}`,
+			capture_id: capture.capture_id,
+			operation,
+		};
+		const request = jsonRequest("POST", body);
+		return this.transport.request("/api/v2/fixture-defaults/update", {
+			...request,
+			headers: { ...request.headers, "x-tosk-show": capture.show_id },
+		});
+	}
 
 	async programmingInteractionSnapshot(
 		deskId: string,
@@ -175,10 +217,7 @@ export class ProgrammingApiClient {
 			{ type: "programmer_preload_values", request: wireRequest },
 			wireRequest.request_id,
 		);
-		return decodeProgrammerPreloadValuesActionOutcome(
-			value,
-			request.requestId,
-		);
+		return decodeProgrammerPreloadValuesActionOutcome(value, request.requestId);
 	}
 
 	/**
@@ -199,7 +238,11 @@ export class ProgrammingApiClient {
 		);
 		const outcome = recordAt(response, "$");
 		if (stringAt(outcome.request_id, "$.request_id") !== requestId)
-			throw new WireValidationError("$.request_id", requestId, outcome.request_id);
+			throw new WireValidationError(
+				"$.request_id",
+				requestId,
+				outcome.request_id,
+			);
 		return decodeProgrammingAlignment(outcome.alignment, "$.alignment");
 	}
 

@@ -14,6 +14,7 @@ use crate::v2::dynamics::*;
 use crate::v2::events::*;
 use crate::v2::extensions::*;
 use crate::v2::files::*;
+use crate::v2::fixture_defaults::*;
 use crate::v2::fixture_library::*;
 use crate::v2::group_management::*;
 use crate::v2::group_recording::*;
@@ -580,6 +581,10 @@ fn show_library(config: &Config) -> Vec<String> {
         PreloadPresetMode::decl(config),
         PreloadPresetFamily::decl(config),
         ShowObjectActionOutcome::decl(config),
+        FixtureDefaultsPreviewRequest::decl(config),
+        FixtureDefaultsPreview::decl(config),
+        FixtureDefaultsUpdateRequest::decl(config),
+        FixtureDefaultsOperation::decl(config),
     ]
 }
 

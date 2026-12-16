@@ -14,6 +14,7 @@ pub enum ActiveShowObjectKind {
     AttributeConfiguration,
     CueList,
     Dynamic,
+    FixtureDefaults,
     Group,
     Macro,
     PatchLayer,
@@ -35,6 +36,7 @@ pub enum ActiveShowObjectBody {
     AttributeConfiguration(LosslessBody<AttributeConfiguration>),
     CueList(LosslessBody<CueList>),
     Dynamic(LosslessBody<DynamicDefinition>),
+    FixtureDefaults(LosslessBody<light_engine::FixtureDefaults>),
     Group(LosslessBody<GroupDefinition>),
     Macro(LosslessBody<crate::CommandMacroDefinition>),
     PatchLayer(LosslessBody<PatchLayer>),
@@ -56,6 +58,9 @@ impl ActiveShowObjectBody {
             }
             ActiveShowObjectKind::CueList => Self::CueList(LosslessBody::decode(raw)?),
             ActiveShowObjectKind::Dynamic => Self::Dynamic(LosslessBody::decode(raw)?),
+            ActiveShowObjectKind::FixtureDefaults => {
+                Self::FixtureDefaults(LosslessBody::decode(raw)?)
+            }
             ActiveShowObjectKind::Group => Self::Group(LosslessBody::decode(raw)?),
             ActiveShowObjectKind::Macro => Self::Macro(LosslessBody::decode(raw)?),
             ActiveShowObjectKind::PatchLayer => Self::PatchLayer(LosslessBody::decode(raw)?),
@@ -74,6 +79,7 @@ impl ActiveShowObjectBody {
             Self::AttributeConfiguration(_) => ActiveShowObjectKind::AttributeConfiguration,
             Self::CueList(_) => ActiveShowObjectKind::CueList,
             Self::Dynamic(_) => ActiveShowObjectKind::Dynamic,
+            Self::FixtureDefaults(_) => ActiveShowObjectKind::FixtureDefaults,
             Self::Group(_) => ActiveShowObjectKind::Group,
             Self::Macro(_) => ActiveShowObjectKind::Macro,
             Self::PatchLayer(_) => ActiveShowObjectKind::PatchLayer,
@@ -92,6 +98,7 @@ impl ActiveShowObjectBody {
             Self::AttributeConfiguration(body) => body.encode(),
             Self::CueList(body) => body.encode(),
             Self::Dynamic(body) => body.encode(),
+            Self::FixtureDefaults(body) => body.encode(),
             Self::Group(body) => body.encode(),
             Self::Macro(body) => body.encode(),
             Self::PatchLayer(body) => body.encode(),
@@ -122,6 +129,13 @@ impl ActiveShowObjectBody {
     pub(crate) fn dynamic(&self) -> Option<&LosslessBody<DynamicDefinition>> {
         match self {
             Self::Dynamic(body) => Some(body),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn fixture_defaults(&self) -> Option<&LosslessBody<light_engine::FixtureDefaults>> {
+        match self {
+            Self::FixtureDefaults(body) => Some(body),
             _ => None,
         }
     }
@@ -267,6 +281,7 @@ fn validate_family_shape(
             "speed",
             "default_activation",
         ],
+        ActiveShowObjectKind::FixtureDefaults => &["values"],
         ActiveShowObjectKind::Group => unreachable!("handled above"),
         ActiveShowObjectKind::Macro => &["id", "number", "name", "source"],
         ActiveShowObjectKind::PatchLayer => &["id", "name", "order"],
@@ -643,6 +658,7 @@ impl ActiveShowObjectKind {
             "attribute_configuration" => Some(Self::AttributeConfiguration),
             "cue_list" => Some(Self::CueList),
             "dynamic" => Some(Self::Dynamic),
+            "fixture_defaults" => Some(Self::FixtureDefaults),
             "group" => Some(Self::Group),
             "macro" => Some(Self::Macro),
             "patch_layer" => Some(Self::PatchLayer),
@@ -662,6 +678,7 @@ impl ActiveShowObjectKind {
             Self::AttributeConfiguration => "attribute_configuration",
             Self::CueList => "cue_list",
             Self::Dynamic => "dynamic",
+            Self::FixtureDefaults => "fixture_defaults",
             Self::Group => "group",
             Self::Macro => "macro",
             Self::PatchLayer => "patch_layer",

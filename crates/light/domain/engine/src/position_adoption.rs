@@ -65,6 +65,25 @@ impl DeclaredPositions {
 
     /// See [`Engine::declared_default_position`].
     pub(crate) fn pose(&self, owner: FixtureId) -> Option<JointAngles> {
+        self.projections.owner(owner)?;
+        if let Some(light_core::AttributeValue::Position(position)) =
+            self.snapshot.fixture_defaults.value(
+                owner,
+                light_core::programming::ProgrammingOwner::Position.key_ref(),
+            )
+        {
+            return match position.as_ref() {
+                light_core::programming::PositionIntent::Angles {
+                    pan_degrees: light_core::programming::ScalarIntent::Value(pan_degrees),
+                    tilt_degrees: light_core::programming::ScalarIntent::Value(tilt_degrees),
+                } => Some(JointAngles {
+                    pan_degrees: *pan_degrees,
+                    tilt_degrees: *tilt_degrees,
+                }),
+                // A stored Target remains a Target. Never invent joint angles without a solve.
+                _ => None,
+            };
+        }
         if let Some(known) = self.cache.lock().get(&owner) {
             return *known;
         }
@@ -114,6 +133,10 @@ impl light_playback::FamilyStartSource for DeclaredPositions {
     ) -> Option<light_core::AttributeValue> {
         if *attribute != light_core::programming::ProgrammingOwner::Position.key() {
             return None;
+        }
+        self.projections.owner(fixture)?;
+        if let Some(value) = self.snapshot.fixture_defaults.value(fixture, attribute) {
+            return Some(value.clone());
         }
         let pose = self.pose(fixture)?;
         Some(light_core::AttributeValue::Position(Arc::new(

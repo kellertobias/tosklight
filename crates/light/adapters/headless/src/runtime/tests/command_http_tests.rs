@@ -51,3 +51,6 @@ mod preload_layout_authority_tests;
 mod named_presets;
 
 include!("tl784_preset_alias_tests.rs");
+
+#[path = "fixture_defaults_tests.rs"]
+mod fixture_defaults_tests;

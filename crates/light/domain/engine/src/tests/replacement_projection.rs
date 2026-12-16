@@ -94,6 +94,7 @@ fn assert_semantic_color_root_group_routes_owned_logical_head(source: &str) {
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: vec![fixture, peer].into(),
             groups: vec![group].into(),
             cue_lists: vec![list].into(),
@@ -461,6 +462,7 @@ fn semantic_group_family_exception_routes_and_releases_without_expanding_direct_
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: fixtures.into(),
             groups: groups.values().cloned().collect::<Vec<_>>().into(),
             cue_lists: vec![list.clone()].into(),
@@ -568,6 +570,7 @@ fn replacement_projection_stored_cue_routes_two_heads_but_new_master_is_independ
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![list].into(),
             ..Default::default()
@@ -622,6 +625,7 @@ fn replacement_projection_live_group_preserves_original_rank_and_membership_refr
     let id = list.id;
     let snapshot = |members| EngineSnapshot {
         required_programming_contract: 4,
+        fixture_defaults: Default::default(),
         fixtures: vec![fixture.clone(), peer.clone()].into(),
         cue_lists: vec![list.clone()].into(),
         groups: vec![GroupDefinition {
@@ -686,6 +690,7 @@ fn replacement_projection_programmer_priority_provenance_and_identical_master_ed
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: vec![fixture].into(),
             ..Default::default()
         })
@@ -810,6 +815,7 @@ fn replacement_projection_release_uses_authored_history_and_cue_only_effective_a
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![only_projected].into(),
             ..Default::default()
@@ -898,6 +904,7 @@ fn replacement_projection_running_shared_source_recompiles_without_restart() {
         .replace_snapshot(EngineSnapshot {
             revision: 2,
             required_programming_contract: 4,
+            fixture_defaults: Default::default(),
             fixtures: vec![next].into(),
             cue_lists: vec![list].into(),
             ..Default::default()
@@ -969,6 +976,7 @@ fn replacement_projection_interrupted_transition_migrates_atomically_without_adv
     let candidate = EngineSnapshot {
         revision: 2,
         required_programming_contract: 4,
+        fixture_defaults: Default::default(),
         fixtures: vec![next].into(),
         cue_lists: vec![list].into(),
         ..Default::default()
@@ -1014,4 +1022,46 @@ fn replacement_projection_interrupted_transition_migrates_atomically_without_adv
     clock.advance_millis(500);
     let frame = engine.render(Default::default()).unwrap();
     assert_eq!(&frame.universes[&1][..2], &[64, 64]);
+}
+
+#[test]
+fn fixture_default_group_color_capture_uses_optical_head_and_keeps_root_values_independent() {
+    let (fixture, root, child) = logical_color_fixture();
+    let plan = ReplacementDestinationPlan::compile(&[fixture.clone()]).unwrap();
+    let color = semantic_color();
+    assert_eq!(
+        plan.semantic_group_color_destinations(root, &AttributeKey::color(), Some(&color)),
+        vec![child]
+    );
+    let engine = Engine::new(ProgrammerRegistry::default());
+    engine
+        .replace_snapshot(EngineSnapshot {
+            fixtures: vec![fixture].into(),
+            fixture_defaults: Arc::new(FixtureDefaults {
+                values: HashMap::from([
+                    (
+                        child,
+                        HashMap::from([(AttributeKey::color(), color.clone())]),
+                    ),
+                    (
+                        root,
+                        HashMap::from([(
+                            AttributeKey::intensity(),
+                            AttributeValue::Normalized(0.5),
+                        )]),
+                    ),
+                ]),
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    let values = engine.resolved_values();
+    assert_eq!(values.get(&(child, AttributeKey::color())), Some(&color));
+    assert!(!values.contains_key(&(root, AttributeKey::color())));
+    assert_eq!(
+        values.get(&(root, AttributeKey::intensity())),
+        Some(&AttributeValue::Normalized(0.5)),
+        "shared/root scalar defaults are distinct from child optical values"
+    );
+    assert!(!values.contains_key(&(child, AttributeKey::intensity())));
 }

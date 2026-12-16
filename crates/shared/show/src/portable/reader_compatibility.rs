@@ -8,6 +8,18 @@ pub(super) fn stamp(tx: &Transaction<'_>, kind: &str, body: &Value) -> Result<()
         "patched_fixture" if contains_architecture(body) => 11,
         "group" if body.get("group_master_mode").and_then(Value::as_str) == Some("lotp") => 12,
         "playback_page" if contains_pane_footprint(body) => 13,
+        "fixture_defaults"
+            if body
+                .get("values")
+                .and_then(Value::as_object)
+                .is_some_and(|heads| {
+                    heads
+                        .values()
+                        .any(|values| values.as_object().is_some_and(|values| !values.is_empty()))
+                }) =>
+        {
+            14
+        }
         _ => return Ok(()),
     };
     tx.execute(

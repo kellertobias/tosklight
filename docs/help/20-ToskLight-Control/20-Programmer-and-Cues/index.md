@@ -43,3 +43,5 @@ Build a look in the Programmer, record it, then clear the Programmer to check th
 - [Schedules](15-schedules.md): wall-clock playback actions.
 
 The [command-line reference](01-command-line.md) keeps the complete syntax, button notation, and addressing rules. [Keypad and keyboard](../../99-Appendix/00-keypad-and-keyboard.md) lists the keys.
+
+[Head defaults](02-selecting-and-setting-values.md#store-defaults-for-selected-heads) stores the selected heads' idle values from the Programmer using REC and an encoder family button.

@@ -4,7 +4,7 @@ use light_engine::NativeColorSourceCatalog;
 use light_programmer::Preset;
 use std::collections::HashMap;
 
-pub(super) fn resolve(
+pub(crate) fn resolve(
     reference: &PresetValueReference,
     presets: &HashMap<uuid::Uuid, Preset>,
     native: &NativeColorSourceCatalog,

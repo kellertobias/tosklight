@@ -429,3 +429,60 @@ fn live_preset_edit_recompiles_active_cue_without_restarting_or_changing_literal
                 && row.value.value == AttributeValue::Normalized(0.4))
     );
 }
+
+#[test]
+fn fixture_default_edit_rebuilds_only_defaults_and_matches_full_compilation() {
+    let (_store, document) = normalized_document();
+    let previous = prepare_show_candidate(&document, document.transaction())
+        .unwrap()
+        .into_parts()
+        .1;
+    assert!(
+        previous.fixture_defaults.values.is_empty(),
+        "legacy shows have no authored fallback overrides"
+    );
+    let head = light_core::FixtureId::new();
+    let defaults = light_engine::FixtureDefaults {
+        values: std::collections::HashMap::from([(
+            head,
+            std::collections::HashMap::from([(
+                light_core::AttributeKey::intensity(),
+                light_core::AttributeValue::Normalized(0.8),
+            )]),
+        )]),
+    };
+    let mut transaction = document.transaction();
+    transaction.put(
+        "fixture_defaults",
+        "main",
+        serde_json::to_value(&defaults).unwrap(),
+    );
+    let incremental =
+        prepare_normalized_show_candidate_incremental(&document, transaction.clone(), &previous)
+            .unwrap()
+            .into_parts()
+            .1;
+    let full = compile_show_candidate(document.candidate(&transaction).unwrap()).unwrap();
+    assert_eq!(
+        snapshot_without_revision(incremental.clone()),
+        snapshot_without_revision(full)
+    );
+    assert_eq!(
+        *incremental.fixture_defaults, defaults,
+        "dormant head identities must be preserved through compilation"
+    );
+    assert!(Arc::ptr_eq(&incremental.fixtures, &previous.fixtures));
+    assert!(Arc::ptr_eq(&incremental.cue_lists, &previous.cue_lists));
+    assert!(Arc::ptr_eq(&incremental.groups, &previous.groups));
+    assert!(Arc::ptr_eq(&incremental.routes, &previous.routes));
+}
+
+#[test]
+fn fixture_defaults_reject_non_main_object_identity_on_load() {
+    let (_store, document) =
+        document_with_objects(&[("fixture_defaults", "other", json!({"values":{}}))]);
+    let error = prepare_show_candidate(&document, document.transaction())
+        .err()
+        .expect("an invalid singleton identity must not open");
+    assert!(error.message.contains("main show-owned object"));
+}

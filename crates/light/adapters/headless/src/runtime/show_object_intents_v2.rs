@@ -7,6 +7,7 @@ use light_wire::v2::show_objects as wire;
 use std::collections::VecDeque;
 
 mod dynamic_pool_transfer;
+pub(in crate::runtime) mod fixture_defaults;
 mod replay;
 mod spatial;
 pub(super) use dynamic_pool_transfer::prepare_dynamic_pool_mutation;
@@ -31,6 +32,14 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/v2/user-layouts/{id}/update", post(user_layout_action))
         .route("/api/v2/patch/layers/{id}/update", post(patch_layer_action))
         .route("/api/v2/preload/record", post(preload_record_action))
+        .route(
+            "/api/v2/fixture-defaults/preview",
+            post(fixture_defaults::preview),
+        )
+        .route(
+            "/api/v2/fixture-defaults/update",
+            post(fixture_defaults::update),
+        )
 }
 
 fn rewrite_dynamic_lane_ids(body: &mut serde_json::Value, changed: &[(Uuid, Uuid)]) {

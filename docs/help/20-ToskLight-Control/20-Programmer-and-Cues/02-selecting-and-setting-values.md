@@ -20,6 +20,26 @@ Use [Align](26-align.md) to fan future relative encoder movement across the orde
 
 Use [Highlight and step through](27-highlight-and-step.md) to identify fixtures with HIGH, PREV, NEXT, and ALL, then adjust the active fixture. The identification look stays separate from recorded values.
 
+## Store defaults for selected heads
+
+Show defaults define the values a head returns to when the Programmer and running Playbacks no longer supply those attributes. An attribute without a stored show default uses its fixture profile's built-in default.
+
+1. Select the fixtures or individual heads whose defaults you want to set.
+2. Program the desired look with the encoders, Presets or command line.
+3. Press **REC**.
+4. Click the existing encoder attribute-group button, such as **Position** or **Color**.
+5. In **Position defaults** or **Color defaults**, check the selected-head scope and choose **Overwrite Default**.
+
+The family button addresses the whole named attribute family across its encoder pages. Each selected head stores its own programmed values. For example, two heads programmed at different angles retain different default Positions. Other attributes and heads keep their existing defaults. Recording from a Group captures its selected members at that time. A fixture added to the Group later uses its own defaults. On multi-head fixtures, Group Color captures the same heads that the Group controls live. Resetting that fixture's Color defaults includes those heads.
+
+**Overwrite Default** stores eligible static Programmer values in that family. The button is unavailable when there are no eligible values. Playback output, Highlight and running Dynamic samples are excluded from this capture. Defaults belong to the show and survive save and reopen. Ordinary Programmer and Playback values take precedence. Output masters and Blackout still apply.
+
+**Recording defaults preserves the complete Programmer and its selection.** To store Position and Color from one look, set both first, then press **REC**, click **Position** and choose **Overwrite Default**. Press **REC** again, click **Color** and choose **Overwrite Default**. All of the programmed values remain available after both stores. Use **CLR** deliberately when you are ready to clear them. The first Clear removes selection and the second removes Programmer values.
+
+To restore the profile defaults, select the heads, press **REC**, click the relevant encoder family, and choose **Reset to Built-in Default**. Reset removes their show-owned defaults for that family and also preserves the Programmer. It works with an empty Programmer. **Cancel** changes no stored defaults and preserves the Programmer and selection. Undo reverses a completed default store or reset.
+
+After recording or resetting, active Programmer values can still hold the look. Clear them and turn off the Playbacks affecting those attributes to inspect the resulting defaults. An intentionally nonzero default Intensity can light a fixture in this idle state.
+
 ## Clear and undo
 
 The first `[CLR]` clears selection while leaving programmed values; the blinking Clear state shows that values remain. Press `[CLR]` again to clear the programmer. Undo and redo cover programming mutations such as recording or renaming, not live fader travel or playback execution.

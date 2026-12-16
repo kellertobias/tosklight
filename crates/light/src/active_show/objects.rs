@@ -317,6 +317,17 @@ fn normalize_body(
             request,
         )
         .map(ActiveShowObjectBody::Dynamic),
+        ActiveShowObjectBody::FixtureDefaults(request) => {
+            if mutation.object_id != "main" {
+                return Err(invalid("fixture_defaults uses the main singleton"));
+            }
+            request.typed().validate().map_err(invalid)?;
+            normalize_passthrough(
+                existing.and_then(ActiveShowObjectBody::fixture_defaults),
+                request,
+            )
+            .map(ActiveShowObjectBody::FixtureDefaults)
+        }
         ActiveShowObjectBody::Group(request) => normalize_group(
             existing.and_then(ActiveShowObjectBody::group),
             mutation,

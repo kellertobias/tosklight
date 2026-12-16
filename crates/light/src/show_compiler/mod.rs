@@ -1,4 +1,4 @@
-mod cue_presets;
+pub(crate) mod cue_presets;
 mod deleted_playback_targets;
 mod dynamic_presets;
 pub(crate) mod migrations;
@@ -40,6 +40,7 @@ pub(crate) struct ShowCompileDirty {
     pub(crate) routes: bool,
     pub(crate) control_mappings: bool,
     pub(crate) groups: bool,
+    pub(crate) fixture_defaults: bool,
 }
 
 /// Compiles one already-migrated portable candidate into the immutable runtime snapshot.
@@ -63,6 +64,7 @@ pub(crate) fn compile_show_candidate(
         required_programming_contract,
         native_color_sources: native_sources::compile(candidate, None)?,
         fixtures: fixtures.into(),
+        fixture_defaults: compile_fixture_defaults(candidate)?.into(),
         cue_lists: cue_lists.into(),
         dynamics: dynamics.into(),
         dynamic_stage_positions: dynamic_stage_positions.into(),
@@ -139,6 +141,9 @@ fn compile_show_candidate_incremental(
         snapshot.dynamics = dynamics.into();
         snapshot.required_programming_contract = required;
     }
+    if dirty.fixture_defaults {
+        snapshot.fixture_defaults = compile_fixture_defaults(candidate)?.into();
+    }
     if dirty.fixtures {
         snapshot.fixtures = patch::compile_patch(candidate)?.into();
     }
@@ -171,4 +176,29 @@ fn compile_show_candidate_incremental(
     }
 
     Ok(snapshot)
+}
+
+fn compile_fixture_defaults(
+    candidate: PortableShowCandidate<'_>,
+) -> Result<light_engine::FixtureDefaults, ActionError> {
+    if candidate
+        .objects_of_kind("fixture_defaults")
+        .any(|object| object.key().id() != "main")
+    {
+        return Err(invalid_candidate(
+            "head defaults must use the main show-owned object",
+        ));
+    }
+    let mut defaults =
+        objects::decode::<light_engine::FixtureDefaults>(candidate, "fixture_defaults")?;
+    if defaults.len() > 1 {
+        return Err(invalid_candidate(
+            "head defaults must use one show-owned object",
+        ));
+    }
+    let defaults = defaults.pop().unwrap_or_default();
+    defaults
+        .validate()
+        .map_err(|error| invalid_candidate(error.to_string()))?;
+    Ok(defaults)
 }

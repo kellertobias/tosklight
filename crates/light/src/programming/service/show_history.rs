@@ -27,6 +27,17 @@ impl ProgrammingService {
         Ok(())
     }
 
+    /// Records a recording transaction without modifying Programmer values or selection.
+    pub fn remember_recorded_show_mutation(
+        &self,
+        context: &ActionContext,
+        target: ProgrammingShowUndoTarget,
+    ) -> Result<(), ActionError> {
+        let session_id = history_identity(context)?;
+        self.remember_show_mutation(session_id, context.desk_id, target);
+        Ok(())
+    }
+
     pub(super) fn remember_show_mutation(
         &self,
         session_id: SessionId,

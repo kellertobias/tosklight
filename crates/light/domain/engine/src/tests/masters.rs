@@ -60,6 +60,7 @@ fn grand_master_and_blackout_affect_intensity() {
     engine
         .replace_snapshot(EngineSnapshot {
             required_programming_contract: 0,
+            fixture_defaults: Default::default(),
             native_color_sources: Default::default(),
             fixtures: vec![fixture].into(),
             cue_lists: vec![].into(),

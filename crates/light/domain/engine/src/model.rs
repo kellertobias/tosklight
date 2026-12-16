@@ -24,6 +24,8 @@ pub struct EngineSnapshot {
     #[serde(default)]
     pub required_programming_contract: u16,
     pub fixtures: Arc<Vec<PatchedFixture>>,
+    #[serde(default)]
+    pub fixture_defaults: Arc<crate::FixtureDefaults>,
     pub cue_lists: Arc<Vec<CueList>>,
     #[serde(default)]
     pub dynamics: Arc<Vec<DynamicDefinition>>,
@@ -76,6 +78,13 @@ impl EngineSnapshot {
             )
             .chain([self.required_programming_contract])
             .chain(
+                self.fixture_defaults
+                    .values
+                    .values()
+                    .flat_map(|values| values.values())
+                    .map(AttributeValue::required_programming_contract),
+            )
+            .chain(
                 dynamics
                     .iter()
                     .map(DynamicDefinition::required_programming_contract),
@@ -88,6 +97,11 @@ impl EngineSnapshot {
     }
 
     pub(crate) fn validate_changed(&self, previous: Option<&Self>) -> Result<(), EngineError> {
+        if previous
+            .is_none_or(|previous| !Arc::ptr_eq(&self.fixture_defaults, &previous.fixture_defaults))
+        {
+            self.fixture_defaults.validate()?;
+        }
         if previous.is_none_or(|previous| !Arc::ptr_eq(&self.fixtures, &previous.fixtures)) {
             validate_patch(&self.fixtures)?;
         }

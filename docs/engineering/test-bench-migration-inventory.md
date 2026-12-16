@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **466 root cases across 148 files**.
+Default catalog: **468 root cases across 149 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -470,6 +470,8 @@ Default catalog: **466 root cases across 148 files**.
 | control-surface-layout.spec.ts | @ui software Programmer and Playback keep the same control height | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
 | control-surface-layout.spec.ts | @ui empty Shapers message is centered and muted | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-value-sources.spec.ts | @ui Fixture Sheet touch inspection reports the retained Programmer source | repository contract | @ui | fixture-value-sources | standard failure evidence | parallel | pending-semantic-migration |
+| head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
+| head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |
 | media-playlist-schedule.spec.ts | @ui › Pixel playlist edits survive reload and preserve ordered assets and fixed layers | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
 | media-playlist-schedule.spec.ts | @ui › Pixel weekly scheduling saves overnight windows and receives DMX ownership over live telemetry | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
 | media-playlist-schedule.spec.ts | @ui › Pixel presentations publish drawn slides and reopen them for editing | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |

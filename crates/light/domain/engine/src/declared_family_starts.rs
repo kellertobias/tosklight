@@ -64,6 +64,10 @@ impl DeclaredFamilyStarts {
         target: FixtureId,
         owner: ProgrammingOwner,
     ) -> Option<AttributeValue> {
+        self.projections.owner(target)?;
+        if let Some(value) = self.snapshot.fixture_defaults.value(target, &owner.key()) {
+            return Some(value.clone());
+        }
         if let Some(known) = self.cache.lock().get(&(target, owner)) {
             return known.clone();
         }
@@ -130,6 +134,10 @@ impl crate::Engine {
         let current = self.generation.load_full();
         if !std::ptr::eq(snapshot, current.snapshot()) {
             return None;
+        }
+        current.profile_owner(target)?;
+        if let Some(value) = snapshot.fixture_defaults.value(target, &owner.key()) {
+            return Some(value.clone());
         }
         match owner {
             ProgrammingOwner::Position => {
@@ -234,6 +242,14 @@ fn declared_optics(
 
 /// Position keeps its declared pose; Color, Zoom and Focus start from their declared default.
 impl light_playback::FamilyStartSource for DeclaredFamilyStarts {
+    fn authored_scalar_default(&self, fixture: FixtureId, attribute: &AttributeKey) -> Option<f32> {
+        self.projections.owner(fixture)?;
+        self.snapshot
+            .fixture_defaults
+            .value(fixture, attribute)?
+            .normalized()
+    }
+
     fn sample_native_transition(
         &self,
         from: &AttributeValue,
@@ -281,6 +297,10 @@ impl light_playback::FamilyStartSource for DeclaredFamilyStarts {
     }
 
     fn family_start(&self, fixture: FixtureId, attribute: &AttributeKey) -> Option<AttributeValue> {
+        self.projections.owner(fixture)?;
+        if let Some(value) = self.snapshot.fixture_defaults.value(fixture, attribute) {
+            return Some(value.clone());
+        }
         match attribute.0.as_ref() {
             "position" => self.positions.family_start(fixture, attribute),
             "color" => self.start(fixture, ProgrammingOwner::Color),

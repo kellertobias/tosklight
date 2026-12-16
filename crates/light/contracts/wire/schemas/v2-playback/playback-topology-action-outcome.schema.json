@@ -207,6 +207,7 @@
     "ShowObjectKind": {
       "type": "string",
       "enum": [
+        "fixture_defaults",
         "attribute_configuration",
         "cue_list",
         "dynamic",

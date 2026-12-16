@@ -16,7 +16,9 @@ pub struct ReplacementDestinationPlan {
 }
 
 impl ReplacementDestinationPlan {
-    pub(crate) fn semantic_group_color_destinations(
+    /// Freeze a semantic Group Color's actual optical destinations without changing Group
+    /// membership. Default-value capture uses the same ownership as ordinary Group output.
+    pub fn semantic_group_color_destinations(
         &self,
         target: FixtureId,
         attribute: &AttributeKey,

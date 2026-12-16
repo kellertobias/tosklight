@@ -425,7 +425,10 @@ impl RuntimeGeneration {
         fixture_id: FixtureId,
         attribute: &AttributeKey,
     ) -> Option<&AttributeValue> {
-        self.default_values.get(&(fixture_id, attribute.clone()))
+        self.snapshot
+            .fixture_defaults
+            .value(fixture_id, attribute)
+            .or_else(|| self.default_values.get(&(fixture_id, attribute.clone())))
     }
 
     pub(crate) fn declared_positions(&self) -> &crate::position_adoption::DeclaredPositions {

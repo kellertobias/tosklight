@@ -1,3 +1,4 @@
+import type { FixtureDefaultsActions } from "../fixtureDefaults/contracts";
 import { createContext, type PropsWithChildren, useContext } from "react";
 import type { GeneratedFixturePresetResult } from "../../api/types";
 import type { PresetFamily } from "../../presetFamilies";
@@ -7,7 +8,7 @@ import type { PresetFamily } from "../../presetFamilies";
  * server context: keypad undo, fixture control actions, preset generation, selection
  * alignment, and preload storage.
  */
-export interface ProgrammerActions {
+export interface ProgrammerActions extends Partial<FixtureDefaultsActions> {
 	undoProgrammer: () => Promise<void>;
 	toggleFixtureFreeze: () => Promise<void>;
 	clearProgrammer: (sessionId: string) => Promise<void>;

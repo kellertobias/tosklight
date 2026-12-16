@@ -546,6 +546,7 @@ impl EventResource {
 
 #[derive(Clone)]
 pub(in crate::runtime) struct ReplayResource {
+    fixture_defaults: Arc<Mutex<show_object_intents_v2::fixture_defaults::Captures>>,
     show_library_action: Arc<tokio::sync::Mutex<()>>,
     show_library: Arc<tokio::sync::Mutex<show_library_v2::ShowLibraryReplayCache>>,
     fixture_library: Arc<tokio::sync::Mutex<fixture_api_replay::FixtureLibraryReplayCache>>,
@@ -572,6 +573,7 @@ pub(in crate::runtime) struct ReplayResource {
 impl Default for ReplayResource {
     fn default() -> Self {
         Self {
+            fixture_defaults: Arc::default(),
             show_library_action: Arc::default(),
             show_library: Arc::default(),
             fixture_library: Arc::default(),
@@ -595,6 +597,18 @@ impl Default for ReplayResource {
 }
 
 impl ReplayResource {
+    pub(in crate::runtime) fn capture_fixture_defaults(
+        &self,
+        capture: show_object_intents_v2::fixture_defaults::Capture,
+    ) -> Uuid {
+        self.fixture_defaults.lock().insert(capture)
+    }
+    pub(in crate::runtime) fn fixture_defaults_capture(
+        &self,
+        id: Uuid,
+    ) -> Option<show_object_intents_v2::fixture_defaults::Capture> {
+        self.fixture_defaults.lock().get(id)
+    }
     pub(in crate::runtime) fn playback_preload_update(
         &self,
         key: (Uuid, String),
