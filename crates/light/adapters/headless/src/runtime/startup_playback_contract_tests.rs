@@ -123,7 +123,7 @@ fn venue_reader_capability_preserves_legacy_and_authored_show_startup_and_future
             .unwrap(),
         11
     );
-    conn.execute("UPDATE schema_info SET version=14", [])
+    conn.execute("UPDATE schema_info SET version=999", [])
         .unwrap();
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
         .unwrap();
@@ -135,7 +135,7 @@ fn venue_reader_capability_preserves_legacy_and_authored_show_startup_and_future
             .active_show_error
             .as_deref()
             .unwrap()
-            .contains("newer than supported schema 13")
+            .contains("show schema 999 is newer than supported schema")
     );
     drop(started);
     assert_eq!(std::fs::read(&active.path).unwrap(), before);
@@ -147,7 +147,7 @@ fn venue_reader_capability_preserves_legacy_and_authored_show_startup_and_future
             .active_show_error
             .as_deref()
             .unwrap()
-            .contains("newer than supported schema 13")
+            .contains("show schema 999 is newer than supported schema")
     );
     drop(started);
     assert_eq!(std::fs::read(&active.path).unwrap(), before);
