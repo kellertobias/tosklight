@@ -1053,8 +1053,7 @@ async fn osc_group_playback_selection_uses_the_same_typed_event_boundary() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

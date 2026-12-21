@@ -1,5 +1,9 @@
+import { CommandPress } from "@tosklight/ui/command";
+import { COMMAND_HOLD_MS, RECORD_HOLD_MS } from "@tosklight/ui/programmer-keypad";
 import { useModalKeyboardOwnership } from "@tosklight/ui/modals";
 import { type Dispatch, useEffect, useLayoutEffect, useRef } from "react";
+import { deskOwnsKeyboard } from "../../../controlSurface/keyboardOwnership";
+import { PageKeyChord } from "../../../controlSurface/pageKeyChord";
 import type { CommandTargetMode } from "../../../controlSurface/commandTarget";
 import { useSetInteraction } from "../../../features/controlSurfaceInteraction/SetInteractionProvider";
 import { usePlaybackRuntimeActions } from "../../../features/playbackRuntime/PlaybackRuntimeView";
@@ -11,7 +15,6 @@ import {
 	editTargetedCommandWithSoftwareKey,
 	softwareKeyFromKeyboard,
 } from "../softwareKeypad";
-import { openUpdateSettings } from "../updateWorkflow";
 import { KeyboardHeldActions } from "./keyboardFlashActions";
 import { usePlaybackShortcutAuthority } from "./playbackShortcutAuthority";
 import {
@@ -21,7 +24,6 @@ import {
 	releasePlaybackSlot,
 	stepPlaybackPage,
 } from "./playbackShortcutKeys";
-import { RECORD_HOLD_MS } from "./useRecordGesture";
 
 interface ShortcutCallbacks {
 	completed: boolean;
@@ -34,7 +36,8 @@ interface ShortcutCallbacks {
 	escape: () => void;
 	pressSet: () => void;
 	toggleRecord: () => void;
-	advancePreload: () => void;
+	inspectRecord: (shifted: boolean) => void;
+	advancePreload: (shifted: boolean) => void;
 	inspectPreload: () => void;
 	clear: () => void;
 	toggleFixtureFreeze: () => void;
@@ -42,78 +45,20 @@ interface ShortcutCallbacks {
 	undo: () => void;
 	pressKey?: (
 		key: Parameters<typeof editTargetedCommandWithSoftwareKey>[1],
+		shifted: boolean,
 	) => void;
-}
-
-interface UpdateGesture {
-	hold: { current: number | null };
-	active: { current: boolean };
-	held: { current: boolean };
-	mode: { current: "record" | "update" | null };
-}
-
-interface PreloadGesture {
-	hold: { current: number | null };
-	active: { current: boolean };
-	held: { current: boolean };
 }
 
 interface ShortcutContext extends ShortcutCallbacks, PlaybackShortcutContext {
 	modalOwnsKeyboard: () => boolean;
 	state: AppState;
 	dispatch: Dispatch<Action>;
-	update: UpdateGesture;
-	preload: PreloadGesture;
+	record: CommandPress;
+	preload: CommandPress;
 	setInteraction: ReturnType<typeof useSetInteraction>;
 	pageChord: PageKeyChord;
 	keyboardShiftDown: { current: boolean };
 	regularNumberShortcuts: boolean;
-}
-
-const PRELOAD_HOLD_MS = 650;
-
-export class PageKeyChord {
-	private held = new Set<"PageUp" | "PageDown">();
-	private timer: number | null = null;
-	private chord = false;
-
-	down(code: "PageUp" | "PageDown", single: () => void) {
-		this.held.add(code);
-		if (this.held.size === 2) {
-			if (this.timer != null) window.clearTimeout(this.timer);
-			this.timer = null;
-			this.chord = true;
-			window.dispatchEvent(new Event("light:playback-page-menu"));
-			return;
-		}
-		this.timer = window.setTimeout(() => {
-			this.timer = null;
-			if (!this.chord) {
-				this.held.delete(code);
-				single();
-			}
-		}, 140);
-	}
-
-	up(code: "PageUp" | "PageDown") {
-		this.held.delete(code);
-		if (this.held.size === 0) this.chord = false;
-	}
-
-	reset() {
-		if (this.timer != null) window.clearTimeout(this.timer);
-		this.timer = null;
-		this.held.clear();
-		this.chord = false;
-	}
-}
-
-function isExternalEditor(target: EventTarget | null) {
-	if (!(target instanceof HTMLElement)) return false;
-	return Boolean(
-		target.closest("input,textarea,select,[contenteditable=true]") &&
-			!target.closest(".command-input"),
-	);
 }
 
 function handleFunctionKey(context: ShortcutContext, event: KeyboardEvent) {
@@ -126,8 +71,8 @@ function handleFunctionKey(context: ShortcutContext, event: KeyboardEvent) {
 			const identity = context.authority.playbackIdentity(number);
 			if (
 				identity &&
-				(context.setInteraction?.state?.phase === "set_armed" ||
-					context.setInteraction?.state?.phase === "group_source_pending")
+				context.setInteraction?.state &&
+				context.setInteraction.state.phase !== "idle"
 			)
 				void context.setInteraction.choosePlayback(identity, "keyboard");
 			else pressPlaybackSlot(context, event, number);
@@ -159,37 +104,6 @@ function handlePageKey(context: ShortcutContext, event: KeyboardEvent) {
 	return true;
 }
 
-function beginRecordGesture(
-	context: ShortcutContext,
-	event: KeyboardEvent,
-	shifted: boolean,
-) {
-	if (event.repeat || context.update.active.current) return;
-	context.update.active.current = true;
-	context.update.held.current = false;
-	context.update.mode.current = shifted ? "update" : "record";
-	context.update.hold.current = window.setTimeout(() => {
-		context.update.held.current = true;
-		if (context.update.mode.current === "update") openUpdateSettings();
-		else
-			context.dispatch({
-				type: "SET_MODAL",
-				modal: "storeSettingsOpen",
-				value: true,
-			});
-	}, RECORD_HOLD_MS);
-}
-
-function beginPreloadGesture(context: ShortcutContext, event: KeyboardEvent) {
-	if (event.repeat || context.preload.active.current) return;
-	context.preload.active.current = true;
-	context.preload.held.current = false;
-	context.preload.hold.current = window.setTimeout(() => {
-		context.preload.held.current = true;
-		context.inspectPreload();
-	}, PRELOAD_HOLD_MS);
-}
-
 function applySoftwareEdit(
 	context: ShortcutContext,
 	key: Parameters<typeof editTargetedCommandWithSoftwareKey>[1],
@@ -219,6 +133,7 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 	}
 	if (
 		event.shiftKey &&
+		context.regularNumberShortcuts &&
 		/^Digit[1-4]$/.test(event.code) &&
 		/^\s*(?:FREEZE|UNFREEZE)\b/i.test(context.commandLine)
 	) {
@@ -234,10 +149,17 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 		event.preventDefault();
 		return;
 	}
-	const shifted = context.state.shiftArmed || event.shiftKey;
-	if (key === "REC" && shifted) {
+	const shifted = context.state.shiftArmed || context.keyboardShiftDown.current || event.shiftKey;
+	if (key === "REC" || key === "PRE") {
 		event.preventDefault();
-		beginRecordGesture(context, event, true);
+		if (event.repeat) return;
+		const record = key === "REC";
+		const press = record ? context.record : context.preload;
+		press.down(shifted, record ? RECORD_HOLD_MS : COMMAND_HOLD_MS, (shift) => {
+			if (context.modalOwnsKeyboard()) return cancelPendingGestures(context);
+			if (record) context.inspectRecord(shift);
+			else context.inspectPreload();
+		});
 		return;
 	}
 	if (key === "CLR" && shifted && !context.pressKey) {
@@ -247,7 +169,7 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 	}
 	if (shifted) {
 		event.preventDefault();
-		if (context.pressKey) context.pressKey(key);
+		if (context.pressKey) context.pressKey(key, shifted);
 		else applySoftwareEdit(context, key);
 		return;
 	}
@@ -257,18 +179,8 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 		return;
 	}
 	event.preventDefault();
-	if (
-		key === "SET" &&
-		(context.completed || context.commandLinePristine) &&
-		context.state.builtIn === "patch"
-	) {
+	if (key === "SET" && (context.completed || context.commandLinePristine)) {
 		context.pressSet();
-	} else if (key === "REC") {
-		beginRecordGesture(context, event, event.shiftKey);
-	} else if (key === "PRE") {
-		beginPreloadGesture(context, event);
-	} else if (key === "CLR" && event.shiftKey) {
-		context.toggleFixtureFreeze();
 	} else if (key === "CLR") {
 		context.clear();
 	} else if (key === "UND") {
@@ -281,12 +193,7 @@ function handleSoftwareKey(context: ShortcutContext, event: KeyboardEvent) {
 }
 
 function handleKeyDown(context: ShortcutContext, event: KeyboardEvent) {
-	if (
-		context.modalOwnsKeyboard() ||
-		event.defaultPrevented ||
-		isExternalEditor(event.target)
-	)
-		return;
+	if (!deskOwnsKeyboard(event, context.modalOwnsKeyboard)) return;
 	if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "z") {
 		event.preventDefault();
 		context.undo();
@@ -296,28 +203,6 @@ function handleKeyDown(context: ShortcutContext, event: KeyboardEvent) {
 	if (handleFunctionKey(context, event)) return;
 	if (handlePageKey(context, event)) return;
 	handleSoftwareKey(context, event);
-}
-
-function finishUpdateGesture(context: ShortcutContext) {
-	if (context.update.hold.current)
-		window.clearTimeout(context.update.hold.current);
-	context.update.hold.current = null;
-	context.update.active.current = false;
-	if (!context.update.held.current) {
-		if (context.update.mode.current === "update") context.armUpdateOrMenu();
-		else context.toggleRecord();
-	}
-	context.update.held.current = false;
-	context.update.mode.current = null;
-}
-
-function finishPreloadGesture(context: ShortcutContext) {
-	if (context.preload.hold.current)
-		window.clearTimeout(context.preload.hold.current);
-	context.preload.hold.current = null;
-	context.preload.active.current = false;
-	if (!context.preload.held.current) context.advancePreload();
-	context.preload.held.current = false;
 }
 
 function handleKeyUp(context: ShortcutContext, event: KeyboardEvent) {
@@ -332,35 +217,37 @@ function handleKeyUp(context: ShortcutContext, event: KeyboardEvent) {
 		context.dispatch({ type: "SET_SHIFT_ARMED", value: false });
 		return;
 	}
+	if (context.modalOwnsKeyboard()) {
+		cancelPendingGestures(context);
+		releasePlaybackSlot(context, event);
+		return;
+	}
 	if (event.code === "PageUp" || event.code === "PageDown") {
 		context.pageChord.up(event.code);
 		return;
 	}
-	if (event.code === "End" && context.update.active.current) {
-		finishUpdateGesture(context);
+	if (event.code === "End") {
+		context.record.complete((shifted) =>
+			shifted ? context.armUpdateOrMenu() : context.toggleRecord(),
+		);
 		return;
 	}
-	if (event.code === "Backquote" && context.preload.active.current) {
-		finishPreloadGesture(context);
+	if (event.code === "Backquote") {
+		context.preload.complete(context.advancePreload);
 		return;
 	}
 	releasePlaybackSlot(context, event);
 }
 
-function releaseHeldControls(context: ShortcutContext) {
-	if (context.update.hold.current)
-		window.clearTimeout(context.update.hold.current);
-	context.update.hold.current = null;
-	context.update.active.current = false;
-	context.update.mode.current = null;
-	if (context.preload.hold.current)
-		window.clearTimeout(context.preload.hold.current);
-	context.preload.hold.current = null;
-	context.preload.active.current = false;
-	context.preload.held.current = false;
-	context.heldActions.releaseAll();
-	context.pageActions.invalidate();
+function cancelPendingGestures(context: ShortcutContext) {
+	context.record.cancel();
+	context.preload.cancel();
 	context.pageChord.reset();
+}
+
+function releaseHeldControls(context: ShortcutContext) {
+	cancelPendingGestures(context);
+	context.heldActions.releaseAll();
 	if (context.keyboardShiftDown.current) {
 		context.keyboardShiftDown.current = false;
 		context.dispatch({ type: "SET_SHIFT_ARMED", value: false });
@@ -368,27 +255,18 @@ function releaseHeldControls(context: ShortcutContext) {
 }
 
 export function useCommandLineShortcuts(
-	hardware: boolean,
+	suspended: boolean,
 	callbacks: ShortcutCallbacks,
 ) {
 	const { state, dispatch } = useApp();
 	const modalOwnsKeyboard = useModalKeyboardOwnership();
-	const active = !hardware;
+	const active = !suspended;
 	const authority = usePlaybackShortcutAuthority(active);
 	const runtimeActions = usePlaybackRuntimeActions();
 	const topologyActions = usePlaybackTopologyActions();
 	const setInteraction = useSetInteraction();
-	const update: UpdateGesture = {
-		hold: useRef<number | null>(null),
-		active: useRef(false),
-		held: useRef(false),
-		mode: useRef(null),
-	};
-	const preload: PreloadGesture = {
-		hold: useRef<number | null>(null),
-		active: useRef(false),
-		held: useRef(false),
-	};
+	const record = useRef(new CommandPress()).current;
+	const preload = useRef(new CommandPress()).current;
 	const heldActions = useRef(new KeyboardHeldActions()).current;
 	const pageActions = useRef(new KeyboardPageActions()).current;
 	const pageChord = useRef(new PageKeyChord()).current;
@@ -400,7 +278,7 @@ export function useCommandLineShortcuts(
 		dispatch,
 		authority,
 		runtimeActions,
-		update,
+		record,
 		preload,
 		heldActions,
 		pageActions,
@@ -421,10 +299,14 @@ export function useCommandLineShortcuts(
 			topologyActions?.createPage ?? null,
 			runtimeActions?.setActivePage ?? null,
 		);
-		return () => pageActions.invalidate();
+		return () => {
+			pageActions.invalidate();
+			pageChord.reset();
+		};
 	}, [
 		active,
 		authority.ready,
+		pageChord,
 		pageActions,
 		runtimeActions?.setActivePage,
 		topologyActions?.createPage,
@@ -439,13 +321,7 @@ export function useCommandLineShortcuts(
 			if (shortcut.authority.ready)
 				stepPlaybackPage(shortcut, event.detail > 0 ? 1 : -1);
 		}) as EventListener;
-		const blur = () => {
-			heldActions.releaseAll();
-			if (keyboardShiftDown.current) {
-				keyboardShiftDown.current = false;
-				current().dispatch({ type: "SET_SHIFT_ARMED", value: false });
-			}
-		};
+		const blur = () => releaseHeldControls(current());
 		window.addEventListener("keydown", keydown);
 		window.addEventListener("keyup", keyup);
 		window.addEventListener("light:playback-page-step", pageStep);

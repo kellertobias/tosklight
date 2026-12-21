@@ -252,6 +252,24 @@ fn resolves_double_gestures_to_one_final_visible_intent() {
 }
 
 #[test]
+fn shifted_freeze_preserves_families_and_ignores_duplicate_digits() {
+    for kind in [CommandGestureKind::Regular, CommandGestureKind::Double] {
+        assert_eq!(
+            gesture("FREEZE COLOR", CommandKey::Digit(2), kind, true),
+            CommandGestureIntent::Key(CommandKeyIntent::NoOp)
+        );
+        assert!(matches!(
+            gesture("FREEZE COLOR BEAM", CommandKey::Clear, kind, true),
+            CommandGestureIntent::Edit(edit) if edit.text == "UNFREEZE COLOR BEAM"
+        ));
+        assert!(matches!(
+            gesture("UNFREEZE COLOR", CommandKey::Digit(3), kind, true),
+            CommandGestureIntent::Edit(edit) if edit.text == "UNFREEZE COLOR POSITION"
+        ));
+    }
+}
+
+#[test]
 fn represents_immediate_and_hold_actions_without_adapter_strings() {
     let cases = [
         (
@@ -342,5 +360,18 @@ fn repeated_playback_key_keeps_the_unified_root_and_explicit_page_address() {
         let separator = press(&page.text, CommandTarget::Fixture, false, ".");
         let position = press(&separator.text, CommandTarget::Fixture, false, "6");
         assert_eq!(position.text, format!("{prefix} 4.6"));
+    }
+}
+
+#[test]
+fn command_replacement_accepts_unicode_whitespace_from_editors() {
+    for space in [' ', '\u{00a0}', '\u{2009}', '\u{3000}'] {
+        let line = format!("F1{space}AT");
+        let edit = press(&line, CommandTarget::Fixture, false, "AT");
+        assert!(edit.execute);
+        assert_eq!(
+            edit.text.split_whitespace().collect::<Vec<_>>(),
+            ["F1", "AT", "100"]
+        );
     }
 }

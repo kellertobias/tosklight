@@ -73,6 +73,15 @@ describe("software keypad", () => {
 		expect(key("NumpadSubtract", false, "-")).toBe("-");
 	});
 
+	it("maps every shifted German digit position like its keypad equivalent when enabled", () => {
+		for (const [digit, key] of [...'=!"§$%&/()'].entries()) {
+			const row = { code: `Digit${digit}`, key, shiftKey: true };
+			const pad = { code: `Numpad${digit}`, key: String(digit), shiftKey: true };
+			expect(softwareKeyFromKeyboard(row, true)).toEqual(softwareKeyFromKeyboard(pad, true));
+			expect(softwareKeyFromKeyboard(row, false)).toBeNull();
+		}
+	});
+
 	it("allows regular digits to be disabled while keeping numpad digits", () => {
 		expect(
 			softwareKeyFromKeyboard(

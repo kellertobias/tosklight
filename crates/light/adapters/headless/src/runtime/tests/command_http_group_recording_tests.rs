@@ -604,8 +604,7 @@ async fn command_keyboard_osc_and_websocket_group_recording_converge_on_typed_ca
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -751,7 +750,7 @@ async fn selection_prefixed_group_record_preserves_order_and_rejects_atomically(
         capability: light_core::SurfaceCapability::Programming, path: "main".into(),
         target: source, command_source: source, session_id: scenario.session.id,
         last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     });
     scenario.state.programming.set_command_line(scenario.session.id, "F3 + F1 RECORD GROUP 24".into());
     assert!(handle_programmer_osc(&scenario.state, "/light/main/programmer/enter", &[OscArgument::Bool(true)], Some("127.0.0.1:9018")));

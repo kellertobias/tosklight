@@ -39,7 +39,7 @@ export const DESK_SET_SURFACE_ID = "desk-control-surface";
 export interface SetInteractionController {
 	ready: boolean;
 	state: SetInteractionState | null;
-	arm(source: ControlSurfaceSource): Promise<boolean>;
+	arm(source: ControlSurfaceSource, command?: "SET" | "ASSIGN"): Promise<boolean>;
 	chooseGroup(
 		group: GroupInteractionIdentity,
 		source: ControlSurfaceSource,
@@ -147,8 +147,21 @@ function useCommandGroupRouting({
 	apply: ApplySetEvent;
 }) {
 	useEffect(() => {
-		if (!scope || state?.phase !== "set_armed") return;
+		if (!scope || !state || scope !== state.scope) return;
 		const commandText = text?.trim() ?? "";
+		// A remote key can already have written the shared command. Adopt its
+		// interaction locally without echoing another write to the desk.
+		const root = commandText.toUpperCase();
+		if (root === "ASSIGN" || root === "SET") {
+			if (state.phase !== "set_armed" || state.command !== root)
+				apply({ type: "arm_set", scope, source: "server", command: root });
+			return;
+		}
+		if (state.phase !== "set_armed") return;
+		if (state.command === "SET") {
+			if (commandText) apply({ type: "cancel", scope });
+			return;
+		}
 		const match = commandText.match(/^ASSIGN\s+GROUP\s+(\S+)$/i);
 		if (match && groupsReady) {
 			const group = groups.find((candidate) => candidate.id === match[1]);
@@ -172,7 +185,7 @@ function useCommandGroupRouting({
 		}
 		if (commandText && !/^ASSIGN(?:\s+GROUP(?:\s+\S*)?)?$/i.test(commandText))
 			apply({ type: "cancel", scope });
-	}, [apply, chooseGroup, groups, groupsReady, scope, state?.phase, text]);
+	}, [apply, chooseGroup, groups, groupsReady, scope, state, text]);
 }
 
 function useChoosePlayback({
@@ -344,7 +357,7 @@ export function SetInteractionProvider({
 		async (next: SetInteractionState) => {
 			if (!command) return false;
 			if (next.phase === "set_armed") {
-				await command.replace("ASSIGN");
+				await command.replace(next.command);
 				return true;
 			}
 			if (next.phase === "group_source_pending") {
@@ -362,14 +375,12 @@ export function SetInteractionProvider({
 	);
 
 	const arm = useCallback(
-		async (source: ControlSurfaceSource) => {
-			if (!scope || !command) return false;
+		async (source: ControlSurfaceSource, root: "SET" | "ASSIGN" = "ASSIGN") => {
 			const current = stateRef.current;
-			if (!current) return false;
+			if (!scope || !command || !current) return false;
+
 			const transition = transitionSetInteraction(current, {
-				type: "arm_set",
-				source,
-				scope,
+				type: "arm_set", command: root, source, scope,
 			});
 			if (transition.status !== "transitioned") return false;
 			stateRef.current = transition.state;
@@ -384,6 +395,8 @@ export function SetInteractionProvider({
 			if (!scope) return null;
 			const intent = apply({ type: "choose_group", group, source, scope });
 			if (stateRef.current) await writeVisibleState(stateRef.current);
+			if (intent?.type === "open_group_settings")
+				routeControlSurfaceIntentWithFeedback(intent);
 			return intent;
 		},
 		[apply, scope, writeVisibleState],

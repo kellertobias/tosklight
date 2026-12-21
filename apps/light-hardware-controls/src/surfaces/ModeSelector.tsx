@@ -52,10 +52,10 @@ export function LinkStatus({
 	lastInput,
 	linkError,
 }: LinkStatusProps) {
-	const desk = connected
-		? `● Desk connected · page ${page}`
-		: linkError
-			? `✕ ${linkError}`
+	const desk = linkError
+		? `✕ ${linkError}`
+		: connected
+			? `● Desk connected · page ${page}`
 			: "○ Connecting to desk…";
 	const input =
 		activeMode === "native"
@@ -79,16 +79,18 @@ export function LinkStatus({
 			{activeMode !== "osc" && (
 				<span className={`device-state-${device.state}`}>
 					{describeDevice(device)}
-					{device.state === "error" ? <CopyErrorButton text={describeDevice(device)} /> : null}
+					{device.state === "error" ? (
+						<CopyErrorButton text={describeDevice(device)} />
+					) : null}
 				</span>
 			)}
 			<span
 				className={
-					connected ? "connected" : linkError ? "device-state-error" : ""
+					linkError ? "device-state-error" : connected ? "connected" : ""
 				}
 			>
 				{desk}
-				{!connected && linkError ? <CopyErrorButton text={linkError} /> : null}
+				{linkError ? <CopyErrorButton text={linkError} /> : null}
 			</span>
 			<small>{input}</small>
 		</div>

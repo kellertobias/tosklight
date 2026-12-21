@@ -727,54 +727,5 @@ fn api_error(error: ActionError) -> ApiError {
     }
 }
 
-pub(super) fn advance_command_mode(state: &AppState, session: &Session) -> bool {
-    let current = state
-        .programming
-        .get(session.id)
-        .map(|programmer| programmer.command_line)
-        .unwrap_or_default();
-    let current = current.trim();
-    let next = if current
-        .split_whitespace()
-        .next()
-        .is_some_and(|token| token.eq_ignore_ascii_case("FREEZE"))
-    {
-        format!("UNFREEZE{}", &current["FREEZE".len()..])
-    } else {
-        "FREEZE".to_owned()
-    };
-    state.programming.set_command_line(session.id, next)
-}
-
-pub(super) fn append_command_family(state: &AppState, session: &Session, digit: u8) -> bool {
-    let family = match digit {
-        1 => "INTENSITY",
-        2 => "COLOR",
-        3 => "POSITION",
-        4 => "BEAM",
-        _ => return false,
-    };
-    let current = state
-        .programming
-        .get(session.id)
-        .map(|programmer| programmer.command_line)
-        .unwrap_or_default();
-    let current = current.trim();
-    if !current.split_whitespace().next().is_some_and(|token| {
-        token.eq_ignore_ascii_case("FREEZE") || token.eq_ignore_ascii_case("UNFREEZE")
-    }) {
-        return false;
-    }
-    if current
-        .split_whitespace()
-        .any(|token| token.eq_ignore_ascii_case(family))
-    {
-        return true;
-    }
-    state
-        .programming
-        .set_command_line(session.id, format!("{current} {family}"))
-}
-
 #[cfg(test)]
 mod native_capture_tests;

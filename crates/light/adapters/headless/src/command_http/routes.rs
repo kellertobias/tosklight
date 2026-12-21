@@ -117,33 +117,54 @@ async fn apply_command_key(
     let session = authenticate_desk_mutation(&state, &headers, &desk)?;
     show.verify(&state)?;
     let context = http_context(&session, Some(&input.request_id));
-    let command = ProgrammingCommand::ApplyKey {
-        key: command_key(input.key),
-        phase: command_key_phase(input.phase),
-        gesture: input.gesture.map(command_gesture),
-        execute_policy: ExecutionPolicy::AtomicProgrammer,
-    };
+    let command = key_command(&input);
     let resources =
         super::preload_resources::for_command_async(&state, &session, &context, &command)
             .await
             .map_err(super::adapter::action_error)?;
     let _activation = state.active_show.acquire().await;
     show.verify(&state)?;
+    run_key(&state, &session, context, &input, "http", resources).map(with_etag)
+}
+
+pub(in crate::runtime) fn key_command(input: &CommandKeyRequest) -> ProgrammingCommand {
+    ProgrammingCommand::ApplyKey {
+        key: command_key(input.key),
+        phase: command_key_phase(input.phase),
+        gesture: input.gesture.map(command_gesture),
+        execute_policy: ExecutionPolicy::AtomicProgrammer,
+    }
+}
+
+pub(in crate::runtime) fn run_key(
+    state: &AppState,
+    session: &Session,
+    context: ActionContext,
+    input: &CommandKeyRequest,
+    source: &'static str,
+    resources: Option<crate::runtime::preload::PreloadResources>,
+) -> Result<light_wire::v2::command_line::CommandOperationResponse, ApiError> {
+    validate_request_id(&input.request_id)?;
     let result = super::adapter::run_service_with_preload_resources(
-        &state, &session, context, command, "http", resources,
+        state,
+        session,
+        context,
+        key_command(input),
+        source,
+        resources,
     )
     .map_err(super::adapter::action_error)?;
     if let Some(warning) = publish_service_result(
-        &state,
-        &session,
+        state,
+        session,
         &result,
-        "http_key",
+        if source == "http" { "http_key" } else { source },
         Some(&input.request_id),
         None,
     ) {
         return Err(ApiError::internal(warning));
     }
-    respond(input.request_id, result)
+    operation_response(input.request_id.clone(), result)
 }
 
 async fn execute_command_line(

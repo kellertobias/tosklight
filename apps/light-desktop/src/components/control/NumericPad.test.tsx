@@ -766,6 +766,25 @@ describe("NumericPad double presses", () => {
 		expect(commandActions.replace).toHaveBeenLastCalledWith("PBK");
 	});
 
+	it.each([
+		["1", ".", ".", "F1 AT 0"],
+		["1", "AT", "AT", "F1 AT 100"],
+	])("executes %s %s %s once without a prior selection", (digit, first, second, command) => {
+		const { container } = render(<NumericPad inputMode="touch" />);
+		for (const key of [digit, first, second])
+			fireEvent.click(container.querySelector(`[data-keypad-key="${key}"]`)!);
+		expect(commandActions.execute).toHaveBeenCalledExactlyOnceWith(command);
+	});
+
+	it.each([false, true])("recognizes shifted Group twice with Shift re-applied=%s", (reapply) => {
+		const { container, rerender } = render(<NumericPad inputMode="touch" />);
+		for (const key of ["SHIFT", "GRP", ...(reapply ? ["SHIFT", "SHIFT"] : []), "GRP"]) {
+			fireEvent.click(container.querySelector(`[data-keypad-key="${key}"]`)!);
+			rerender(<NumericPad inputMode="touch" />);
+		}
+		expect(commandActions.replace).toHaveBeenLastCalledWith("DMX");
+	});
+
 	it("executes the selected Dot and At value shortcuts", () => {
 		server.selectedFixtures = ["fixture-1"];
 		const { container } = render(<NumericPad />);

@@ -8,6 +8,8 @@ pub(in crate::runtime) struct IntegrationResource {
     osc_cue_record_suppression: Arc<Mutex<osc_cue_record_suppression::OscCueRecordSuppression>>,
     osc_playback_holds: Arc<Mutex<osc_playback::holds::OscPlaybackHolds>>,
     osc_playback_epoch: Arc<std::sync::atomic::AtomicU64>,
+    desk_keys: HeldDeskKeys,
+    previous_programmer_fade: Arc<std::sync::atomic::AtomicU64>,
     osc_feedback: Option<Arc<std::net::UdpSocket>>,
     osc_feedback_pending: Arc<std::sync::atomic::AtomicBool>,
     #[cfg(test)]
@@ -17,6 +19,10 @@ pub(in crate::runtime) struct IntegrationResource {
 }
 
 impl IntegrationResource {
+    pub(in crate::runtime) fn desk_keys(&self) -> &HeldDeskKeys {
+        &self.desk_keys
+    }
+
     pub(in crate::runtime) fn highlight_action_now(&self) -> Instant {
         // Production remains the system monotonic clock. The controlled test clock is
         // installed on this resource before the AppState is cloned by any adapter.
@@ -48,6 +54,8 @@ impl IntegrationResource {
             osc_cue_record_suppression: Arc::default(),
             osc_playback_holds: Arc::default(),
             osc_playback_epoch: Arc::default(),
+            desk_keys: HeldDeskKeys::default(),
+            previous_programmer_fade: Arc::default(),
             osc_feedback,
             osc_feedback_pending: Arc::default(),
             #[cfg(test)]
@@ -99,25 +107,6 @@ impl IntegrationResource {
     pub(in crate::runtime) fn set_osc_last_seen(&self, client_id: &str, last_seen: Instant) {
         if let Some(subscriber) = self.osc_subscribers.lock().get_mut(client_id) {
             subscriber.last_seen = last_seen;
-        }
-    }
-
-    #[cfg(test)]
-    pub(in crate::runtime) fn set_osc_record_started(&self, client_id: &str, started: Instant) {
-        if let Some(subscriber) = self.osc_subscribers.lock().get_mut(client_id) {
-            subscriber.update_record_started = Some(started);
-        }
-    }
-
-    #[cfg(test)]
-    pub(in crate::runtime) fn set_osc_unshifted_record_started(
-        &self,
-        client_id: &str,
-        started: Instant,
-    ) {
-        if let Some(subscriber) = self.osc_subscribers.lock().get_mut(client_id) {
-            subscriber.update_record_started = Some(started);
-            subscriber.update_first_release = Some(started);
         }
     }
 
@@ -251,6 +240,28 @@ impl IntegrationResource {
             .all(|(id, subscriber)| id == client_id || subscriber.session_id != session_id)
     }
 
+    pub(in crate::runtime) fn toggle_programmer_fade(&self, current: u64) -> u64 {
+        use std::sync::atomic::Ordering;
+        if current > 0 {
+            self.previous_programmer_fade
+                .store(current, Ordering::Relaxed);
+            0
+        } else {
+            match self.previous_programmer_fade.load(Ordering::Relaxed) {
+                0 => 3000,
+                millis => millis,
+            }
+        }
+    }
+
+    pub(in crate::runtime) fn cancel_key_gestures(&self) {
+        for target in self.osc_subscribers.lock().values_mut() {
+            target.shifted = false;
+            target.shift_held = false;
+            target.record_shifted = None;
+        }
+    }
+
     pub(in crate::runtime) fn set_shift(&self, source: SocketAddr, pressed: bool) {
         let mut subscribers = self.osc_subscribers.lock();
         let Some(target) = subscribers
@@ -305,17 +316,25 @@ impl IntegrationResource {
         }
     }
 
-    pub(in crate::runtime) fn record_gesture(
-        &self,
-        source: SocketAddr,
-        pressed: bool,
-    ) -> osc_highlight::OscRecordGesture {
-        self.osc_subscribers
-            .lock()
+    pub(in crate::runtime) fn record_tap(&self, source: SocketAddr, pressed: bool) -> Option<bool> {
+        let mut subscribers = self.osc_subscribers.lock();
+        let target = subscribers
             .values_mut()
-            .find(|candidate| candidate.command_source == source)
-            .map(|target| osc_highlight::record_gesture(target, pressed))
-            .unwrap_or(osc_highlight::OscRecordGesture::None)
+            .find(|candidate| candidate.command_source == source)?;
+        if !pressed {
+            return target.record_shifted.take();
+        }
+        if target.shifted && !target.shift_held {
+            target.shifted = false;
+            target.record_shifted = None;
+            return Some(true);
+        }
+        target.record_shifted.get_or_insert(target.shift_held);
+        None
+    }
+
+    pub(in crate::runtime) fn cancel_record_tap(&self, source: SocketAddr) {
+        let _ = self.record_tap(source, false);
     }
 
     pub(in crate::runtime) fn active_osc_subscribers(

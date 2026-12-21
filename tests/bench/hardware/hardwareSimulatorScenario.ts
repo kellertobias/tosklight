@@ -158,14 +158,13 @@ export class BrowserHardwareSimulator {
 			await this.pointerDown(shift, 1);
 			await this.pointerDown(record, 2);
 			await expect(record.getByText("LONG", { exact: true })).toBeVisible({
-				timeout: 1_000,
+				timeout: 3_500,
 			});
 			await this.pointerUp(record, 2);
 			await this.pointerUp(shift, 1);
+			await expect.poll(() => hardware.values("programmer/record/hold")).toEqual([true]);
 			await expect.poll(() => hardware.programmerButtonWrites()).toEqual([
 				["programmer/shift", true],
-				["programmer/record", true],
-				["programmer/record", false],
 				["programmer/shift", false],
 			]);
 		});

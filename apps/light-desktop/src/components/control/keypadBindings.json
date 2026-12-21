@@ -1,0 +1,364 @@
+{
+  "double": {
+    "CUE": {
+      "replace": [
+        "CUE"
+      ],
+      "text": "CUELIST",
+      "type": "command"
+    },
+    "GRP": {
+      "replace": [
+        "GROUP",
+        "FIXTURE"
+      ],
+      "text": "DEGROUP",
+      "type": "command"
+    },
+    "OFF": {
+      "action": "running-output",
+      "type": "action"
+    },
+    "PLAYBACK": {
+      "replace": [
+        "PBK"
+      ],
+      "text": "PBK",
+      "type": "command"
+    }
+  },
+  "hold": {
+    "GRP": {
+      "action": "inspect-groups",
+      "type": "action"
+    },
+    "PRE": {
+      "action": "inspect-preload",
+      "type": "action"
+    },
+    "REC": {
+      "action": "record-options",
+      "type": "action"
+    }
+  },
+  "root": {
+    "+": "+",
+    "-": "-",
+    ".": ".",
+    "AT": "AT",
+    "CPY": "COPY",
+    "CUE": "CUE",
+    "DEL": "DELETE",
+    "LINK": "LINK",
+    "MOV": "MOVE",
+    "OFF": "OFF",
+    "PLAYBACK": "PBK",
+    "SELECT": "SELECT",
+    "SET": "SET",
+    "TIME": "TIME"
+  },
+  "shift_double": {
+    "0": {
+      "replace": [
+        "ALL"
+      ],
+      "text": "ALL PRESET",
+      "type": "command"
+    },
+    "1": {
+      "replace": [
+        "INTENSITY"
+      ],
+      "text": "INTENSITY PRESET",
+      "type": "command"
+    },
+    "2": {
+      "replace": [
+        "COLOR"
+      ],
+      "text": "COLOR PRESET",
+      "type": "command"
+    },
+    "3": {
+      "replace": [
+        "POSITION"
+      ],
+      "text": "POSITION PRESET",
+      "type": "command"
+    },
+    "4": {
+      "replace": [
+        "BEAM"
+      ],
+      "text": "BEAM PRESET",
+      "type": "command"
+    },
+    "5": {
+      "replace": [
+        "DYNAMICS"
+      ],
+      "text": "DYNAMICS PRESET",
+      "type": "command"
+    },
+    "6": {
+      "replace": [
+        "SHAPERS"
+      ],
+      "text": "SHAPERS PRESET",
+      "type": "command"
+    },
+    "7": {
+      "replace": [
+        "FOCUS"
+      ],
+      "text": "FOCUS PRESET",
+      "type": "command"
+    },
+    "8": {
+      "replace": [
+        "CONTROL"
+      ],
+      "text": "CONTROL PRESET",
+      "type": "command"
+    },
+    "9": {
+      "replace": [
+        "MEDIA"
+      ],
+      "text": "MEDIA PRESET",
+      "type": "command"
+    },
+    "ALIGN": {
+      "action": "align-off",
+      "type": "action"
+    },
+    "AT": {
+      "replace": [],
+      "text": "FixAT",
+      "type": "command"
+    },
+    "CLR": {
+      "replace": [
+        "FREEZE"
+      ],
+      "text": "UNFREEZE",
+      "type": "command"
+    },
+    "CUE": {
+      "replace": [],
+      "text": "TIMECODE",
+      "type": "command"
+    },
+    "DEL": {
+      "action": "running-output",
+      "type": "action"
+    },
+    "DIV": {
+      "replace": [
+        "GO TO"
+      ],
+      "text": "LOAD",
+      "type": "command"
+    },
+    "ENT": {
+      "action": "lock",
+      "type": "action"
+    },
+    "ESC": {
+      "action": "undo",
+      "type": "action"
+    },
+    "GRP": {
+      "replace": [
+        "FIXTURE"
+      ],
+      "text": "DMX",
+      "type": "command"
+    },
+    "MOV": {
+      "replace": [],
+      "text": "COPY",
+      "type": "command"
+    },
+    "OFF": {
+      "replace": [],
+      "text": "RELEASE",
+      "type": "command"
+    },
+    "PLAYBACK": {
+      "replace": [],
+      "text": "MACRO",
+      "type": "command"
+    },
+    "PRE": {
+      "action": "clear-preload",
+      "type": "action"
+    },
+    "REC": {
+      "replace": [],
+      "text": "UPDATE",
+      "type": "command"
+    },
+    "SET": {
+      "replace": [],
+      "text": "ASSIGN",
+      "type": "command"
+    },
+    "TIME": {
+      "replace": [],
+      "text": "SPD GRP",
+      "type": "command"
+    }
+  },
+  "shift_hold": {
+    "GRP": {
+      "action": "inspect-fixtures",
+      "type": "action"
+    },
+    "PRE": {
+      "action": "inspect-preload",
+      "type": "action"
+    },
+    "REC": {
+      "action": "update-options",
+      "type": "action"
+    }
+  },
+  "shift_regular": {
+    "0": {
+      "replace": [],
+      "text": "ALL",
+      "type": "command"
+    },
+    "1": {
+      "replace": [],
+      "text": "INTENSITY",
+      "type": "command"
+    },
+    "2": {
+      "replace": [],
+      "text": "COLOR",
+      "type": "command"
+    },
+    "3": {
+      "replace": [],
+      "text": "POSITION",
+      "type": "command"
+    },
+    "4": {
+      "replace": [],
+      "text": "BEAM",
+      "type": "command"
+    },
+    "5": {
+      "replace": [],
+      "text": "DYNAMICS",
+      "type": "command"
+    },
+    "6": {
+      "replace": [],
+      "text": "SHAPERS",
+      "type": "command"
+    },
+    "7": {
+      "replace": [],
+      "text": "FOCUS",
+      "type": "command"
+    },
+    "8": {
+      "replace": [],
+      "text": "CONTROL",
+      "type": "command"
+    },
+    "9": {
+      "replace": [],
+      "text": "MEDIA",
+      "type": "command"
+    },
+    "ALIGN": {
+      "action": "align-off",
+      "type": "action"
+    },
+    "AT": {
+      "replace": [],
+      "text": "FixAT",
+      "type": "command"
+    },
+    "CLR": {
+      "replace": [
+        "*"
+      ],
+      "text": "FREEZE",
+      "type": "command"
+    },
+    "CUE": {
+      "replace": [],
+      "text": "TIMECODE",
+      "type": "command"
+    },
+    "DEL": {
+      "action": "running-output",
+      "type": "action"
+    },
+    "DIV": {
+      "replace": [],
+      "text": "GO TO",
+      "type": "command"
+    },
+    "ENT": {
+      "action": "lock",
+      "type": "action"
+    },
+    "ESC": {
+      "action": "undo",
+      "type": "action"
+    },
+    "GRP": {
+      "replace": [],
+      "text": "FIXTURE",
+      "type": "command"
+    },
+    "MOV": {
+      "replace": [],
+      "text": "COPY",
+      "type": "command"
+    },
+    "OFF": {
+      "replace": [],
+      "text": "RELEASE",
+      "type": "command"
+    },
+    "PLAYBACK": {
+      "replace": [],
+      "text": "MACRO",
+      "type": "command"
+    },
+    "PRE": {
+      "action": "clear-preload",
+      "type": "action"
+    },
+    "REC": {
+      "replace": [],
+      "text": "UPDATE",
+      "type": "command"
+    },
+    "SET": {
+      "replace": [],
+      "text": "ASSIGN",
+      "type": "command"
+    },
+    "TIME": {
+      "replace": [],
+      "text": "SPD GRP",
+      "type": "command"
+    }
+  },
+  "tokens": {
+    "CPY": "COPY",
+    "DEL": "DELETE",
+    "GRP": "GROUP",
+    "MOV": "MOVE",
+    "PLAYBACK": "PBK",
+    "TRU": "THRU"
+  }
+}

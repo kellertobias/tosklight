@@ -749,9 +749,22 @@ pub(in crate::runtime) fn run_service_with_preload_resources(
 ) -> Result<ProgrammingResult, ActionError> {
     let ports =
         ServerProgrammingPorts::new(state, session, source, true).with_preload_resources(resources);
-    state
+    let input = match &command {
+        ProgrammingCommand::ApplyKey {
+            key,
+            phase,
+            gesture,
+            ..
+        } => Some((*key, *phase, *gesture)),
+        _ => None,
+    };
+    let result = state
         .programming
-        .handle(ActionEnvelope { context, command }, &ports)
+        .handle(ActionEnvelope { context, command }, &ports)?;
+    if let Some((key, phase, gesture)) = input {
+        super::desk_keys::dispatch(&ports, &result, key, phase, gesture)?;
+    }
+    Ok(result)
 }
 
 pub(super) fn run_snapshot(
@@ -773,7 +786,9 @@ pub(crate) fn route_osc_command_key_outcome(
     action: &str,
     request_id: Option<&str>,
 ) -> Option<bool> {
-    route_osc_command_gesture_outcome(state, session, path, action, request_id, None)
+    let key = osc_command_key(action)?;
+    let gesture = super::desk_keys::tap_gesture(state, session, key, false);
+    route_osc_command_gesture_outcome(state, session, path, action, request_id, Some(gesture))
 }
 
 pub(crate) fn route_osc_command_gesture_outcome(
@@ -855,6 +870,7 @@ pub(crate) fn osc_command_key(action: &str) -> Option<CommandKey> {
         "off" => CommandKey::Off,
         "record" => CommandKey::Record,
         "undo" => CommandKey::Undo,
+        "escape" => CommandKey::Escape,
         "clear" => CommandKey::Clear,
         "del" | "delete" => CommandKey::Delete,
         "mov" | "move" => CommandKey::Move,

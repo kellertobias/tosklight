@@ -58,6 +58,12 @@ pub(super) async fn update_configuration(
     }
     persist_server_configuration(&state)?;
     refresh_speed_group_engine(&state);
+    if configuration.programmer_fade_millis != previous.programmer_fade_millis
+        || configuration.sequence_master_fade_millis != previous.sequence_master_fade_millis
+        || configuration.release_fade_millis != previous.release_fade_millis
+    {
+        state.integrations.request_osc_feedback();
+    }
     let matter = refresh_matter_bridge(&state);
     let wire_configuration = wire_configuration_value(&configuration)?;
     emit(

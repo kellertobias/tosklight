@@ -210,8 +210,7 @@ mod tests {
                 last_seen: Instant::now(),
                 shifted: false,
                 shift_held: false,
-                update_record_started: None,
-                update_first_release: None,
+                record_shifted: None,
                 last_highlight_action: None,
             },
         );
@@ -280,7 +279,7 @@ mod tests {
 
         output.set_dmx_override(1, 7, Some(201));
         assert_eq!(output.dmx_override(1, 7), Some(201));
-        output.set_manual_speed_group(0, 128.5, 0, true).unwrap();
+        output.set_speed_group_rate(0, 128.5, 0).unwrap();
         assert_eq!(output.speed_group_manual_bpm(0), 128.5);
     }
 

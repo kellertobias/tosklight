@@ -51,9 +51,7 @@ function props(overrides: Partial<CommandLineProps> = {}): CommandLineProps {
 		onAcknowledgeCommandError: vi.fn(),
 		onPersistentErrorOpenChange: vi.fn(),
 		onAcknowledgePersistentError: vi.fn(),
-		onRecordStart: vi.fn(),
-		onRecordEnd: vi.fn(),
-		onRecordCancel: vi.fn(),
+		onRecordHold: vi.fn(),
 		onRecordComplete: vi.fn(),
 		onAdvancePreload: vi.fn(),
 		onInspectPreload: vi.fn(),
@@ -329,6 +327,62 @@ describe("CommandLine", () => {
 			"title",
 			"Pending Preload: PROG 4 · GO MINUS 2",
 		);
+	});
+
+	it.each(["blur", "disconnect", "pointercancel", "unmount"])(
+		"cancels REC and PRELOAD on %s and ignores late releases",
+		(reason) => {
+			vi.useFakeTimers();
+			const view = props({ preloadActive: true });
+			const mounted = render(<CommandLine {...view} />);
+			const record = screen.getByRole("button", { name: "REC" });
+			const preload = screen.getByRole("button", { name: "PRELOAD" });
+			fireEvent.pointerDown(record);
+			fireEvent.pointerDown(preload);
+			if (reason === "blur") fireEvent.blur(window);
+			if (reason === "disconnect") {
+				mounted.rerender(<CommandLine {...view} status={{ ...view.status, connection: "offline" }} />);
+				mounted.rerender(<CommandLine {...view} />);
+			}
+			if (reason === "pointercancel") {
+				fireEvent.pointerCancel(record);
+				fireEvent.pointerCancel(preload);
+			}
+			if (reason === "unmount") mounted.unmount();
+			act(() => vi.advanceTimersByTime(2700));
+			expect(view.onRecordHold).not.toHaveBeenCalled();
+			expect(view.onInspectPreload).not.toHaveBeenCalled();
+			if (reason === "unmount") return;
+			for (const button of [record, preload]) {
+				fireEvent.pointerUp(button);
+				fireEvent.click(button);
+			}
+			expect(view.onRecordComplete).not.toHaveBeenCalled();
+			expect(view.onAdvancePreload).not.toHaveBeenCalled();
+			for (const button of [record, preload]) {
+				fireEvent.pointerDown(button, { shiftKey: true });
+				fireEvent.pointerUp(button);
+				fireEvent.pointerLeave(button);
+				fireEvent.click(button);
+			}
+			expect(view.onRecordComplete).toHaveBeenCalledExactlyOnceWith(true);
+			expect(view.onAdvancePreload).toHaveBeenCalledExactlyOnceWith(true);
+		},
+	);
+
+	it("accepts a fresh press after a hold opens a dialog that consumes pointer-up", () => {
+		vi.useFakeTimers();
+		const view = props({ preloadActive: true });
+		render(<CommandLine {...view} />);
+		const preload = screen.getByRole("button", { name: "PRELOAD" });
+		fireEvent.pointerDown(preload);
+		act(() => vi.advanceTimersByTime(700));
+		expect(view.onInspectPreload).toHaveBeenCalledOnce();
+		expect(view.onAdvancePreload).not.toHaveBeenCalled();
+		fireEvent.pointerDown(preload);
+		fireEvent.pointerUp(preload);
+		fireEvent.click(preload);
+		expect(view.onAdvancePreload).toHaveBeenCalledOnce();
 	});
 
 	it("holds Preload to inspect pending work without advancing it", () => {

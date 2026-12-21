@@ -31,8 +31,7 @@ fn setup() -> (AppState, PathBuf, Session, Session) {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -135,10 +134,7 @@ fn actual_shift_record_settings_publishes_reset_without_gui_echo() {
         .revision;
     let sequence = state.events.latest_sequence();
     send(&state, "record", true);
-    state.integrations.set_osc_record_started(
-        "record-interaction",
-        Instant::now() - Duration::from_millis(3000),
-    );
+    send(&state, "record/hold", true);
     send(&state, "record", false);
     assert_eq!(state.programming.get(session.id).unwrap().command_line, "");
     assert_eq!(state.programming.get(peer.id).unwrap().command_line, "");
@@ -169,5 +165,137 @@ fn locked_actual_shift_record_does_not_mutate_or_publish_command() {
         before
     );
     assert_eq!(state.events.latest_sequence(), sequence);
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
+fn explicit_osc_hold_is_scoped_replay_safe_and_never_falls_through_to_a_tap() {
+    let (state, data_dir, session, _) = setup();
+    let before = state.programming.command_line_state(session.id).unwrap();
+    let transmit = |path: &str, action: &str, pressed: bool, id: &str| {
+        handle_control_event(
+            &state,
+            ControlEvent::Osc {
+                address: format!("/light/{path}/programmer/{action}"),
+                arguments: vec![OscArgument::Bool(pressed), OscArgument::String(id.into())],
+                source: Some("127.0.0.1:9027".into()),
+            },
+        );
+    };
+    transmit("wrong-desk", "preload/hold", true, "wrong-path");
+    transmit("desk", "preload/unknown", true, "malformed");
+    transmit("desk", "preload/hold", false, "release-only");
+    for (key, expected) in [
+        ("preload/hold", "preload-inspect"),
+        ("record/hold", "record-settings"),
+        ("group/hold", "desk-groups"),
+        ("group/hold", "desk-fixtures"),
+    ] {
+        if expected == "desk-fixtures" {
+            send(&state, "shift", true);
+        }
+        transmit("desk", key, true, expected);
+        transmit("desk", key, true, expected);
+        transmit("desk", key, false, expected);
+        assert_eq!(
+            state
+                .events
+                .audit_events()
+                .iter()
+                .filter(|event| event.kind == "desk_action" && event.payload["action"] == expected)
+                .count(),
+            1,
+            "{expected}"
+        );
+    }
+    assert!(!state.programming.capture_mode(session.id).unwrap().blind);
+    assert_eq!(
+        state.programming.command_line_state(session.id).unwrap(),
+        before
+    );
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
+fn osc_set_uses_one_operator_screen_then_returns_to_the_headless_prefix() {
+    let (state, data_dir, session, peer) = setup();
+    let another_desk = Session {
+        id: SessionId::new(),
+        desk: ControlDesk {
+            id: Uuid::new_v4(),
+            ..session.desk.clone()
+        },
+        ..peer.clone()
+    };
+    state.sessions.insert_session(another_desk.clone());
+    let _unrelated = state.sessions.register_operator_socket(another_desk.id);
+    let primary = state.sessions.register_operator_socket(peer.id);
+    let attached = state.sessions.register_operator_socket(session.id);
+    let pristine = state.programming.command_line_state(session.id).unwrap();
+    send(&state, "set", true);
+    drop(attached);
+    send(&state, "set", true);
+    assert_eq!(
+        state.programming.command_line_state(session.id).unwrap(),
+        pristine
+    );
+    drop(primary);
+    send(&state, "set", true);
+    assert_eq!(
+        state
+            .programming
+            .get(session.id)
+            .unwrap()
+            .command_line
+            .trim(),
+        "SET"
+    );
+    let targets = state
+        .events
+        .audit_events()
+        .iter()
+        .filter(|e| e.kind == "desk_action" && e.payload["action"] == "set")
+        .map(|e| {
+            assert!(
+                e.payload["desk_id"].is_null(),
+                "never broadcast to peer screens"
+            );
+            e.payload["session_id"].clone()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        targets,
+        vec![serde_json::json!(session.id), serde_json::json!(peer.id)]
+    );
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
+fn osc_shift_delete_and_escape_dispatch_once_without_editing_the_command() {
+    let (state, data_dir, session, _) = setup();
+    let _screen = state.sessions.register_operator_socket(session.id);
+    state
+        .programming
+        .set_command_line(session.id, "FIXTURE 1".into());
+    let before = state.programming.command_line_state(session.id).unwrap();
+    send(&state, "shift", true);
+    send(&state, "delete", true);
+    send(&state, "shift", false);
+    send(&state, "escape", true);
+    for action in ["running-output", "escape"] {
+        assert_eq!(
+            state
+                .events
+                .audit_events()
+                .iter()
+                .filter(|e| e.kind == "desk_action" && e.payload["action"] == action)
+                .count(),
+            1
+        );
+    }
+    assert_eq!(
+        state.programming.command_line_state(session.id).unwrap(),
+        before
+    );
     let _ = std::fs::remove_dir_all(data_dir);
 }

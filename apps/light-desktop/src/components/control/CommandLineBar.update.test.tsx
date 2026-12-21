@@ -256,6 +256,7 @@ vi.mock(
 );
 
 beforeEach(() => {
+	server.status = "connected";
 	server.bootstrap.hardware_connected = false;
 	playbackContext.desk = { selected_surface_id: "main", command_page: 2 };
 	vi.useFakeTimers();
@@ -577,6 +578,18 @@ describe("scoped command-line integration", () => {
 			pristine: false,
 		});
 		expect(input).toHaveValue("FIXTURE");
+	});
+
+	it("observes remote Record and Preload inspection without echoing a key", async () => {
+		const authority = createCommandLineTestAuthority({ deskId: DESK_ID, text: "RECORD " });
+		render(authority.wrap(<CommandLineBar />));
+		await act(authority.settle);
+		expect(state.storeArmed).toBe(true);
+		act(() => oscEscape(DESK_ID, "preload-inspect"));
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "SET_MODAL", modal: "preloadStoreOpen", value: true,
+		});
+		expect(authority.writes).toHaveLength(0);
 	});
 
 	it("renders an authoritative OSC command event without a legacy write", async () => {
@@ -961,11 +974,11 @@ describe("Shift+Record Update gestures", () => {
 		assertNoHighlightPanel();
 	});
 
-	it("routes the physical Home-key SET shortcut through the selected Patch control surface", () => {
-		state.builtIn = "patch";
+	it.each(["patch", "presets", "cuelists"])("routes Home through the selected %s SET target", (target) => {
+		state.builtIn = target;
 		const set = vi.fn();
 		const release = registerControlSurfaceTarget({
-			id: "patch",
+			id: target,
 			priority: 100,
 			accepts: ({ type }) => type === "set",
 			handle: set,
@@ -981,6 +994,34 @@ describe("Shift+Record Update gestures", () => {
 		});
 		expect(server.setCommandLine).not.toHaveBeenCalled();
 		release();
+	});
+
+	it.each(["Digit2", "Numpad2"])("opens the same Color family from shifted %s", async (code) => {
+		const authority = createCommandLineTestAuthority();
+		render(authority.wrap(<CommandLineBar />));
+		await act(authority.settle);
+		fireEvent.keyDown(window, { key: code === "Digit2" ? '"' : "2", code, shiftKey: true });
+		await act(authority.settle);
+		expect(authority.store.getSnapshot().commandLine?.text).toBe("COLOR");
+	});
+
+	it("drops pending Record and Preload gestures on a lost connection", () => {
+		const view = render(<CommandLineBar />);
+		fireEvent.keyDown(window, { code: "End", key: "End" });
+		fireEvent.keyDown(window, { code: "Backquote", key: "^" });
+		server.status = "offline";
+		view.rerender(<CommandLineBar />);
+		server.status = "connected";
+		view.rerender(<CommandLineBar />);
+		act(() => vi.advanceTimersByTime(2700));
+		fireEvent.keyUp(window, { code: "End", key: "End" });
+		fireEvent.keyUp(window, { code: "Backquote", key: "^" });
+		expect(dispatch).not.toHaveBeenCalledWith(
+			expect.objectContaining({ type: "SET_MODAL", value: true }),
+		);
+		expect(preloadLifecycle.actions.enter).not.toHaveBeenCalled();
+		expect(preloadLifecycle.actions.go).not.toHaveBeenCalled();
+		expect(state.storeArmed).toBe(false);
 	});
 
 	it("disables the complete software keyboard shortcut layer", () => {

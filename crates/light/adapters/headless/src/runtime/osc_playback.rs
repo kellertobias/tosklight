@@ -24,7 +24,14 @@ pub(super) fn expanded_osc_binding(
         .playback_pages
         .iter()
         .find(|page| page.number == page_number)?;
-    if page.assignments.contains_key(&claimed_slot) {
+    if page.assignments.contains_key(&claimed_slot)
+        || page.assignments.values().all(|definition| {
+            matches!(
+                definition.footprint,
+                light_playback::PlaybackFootprint::Normal
+            )
+        })
+    {
         return None;
     }
     let registry = state.installation.playback_surfaces(desk.id).ok()?;
@@ -432,15 +439,14 @@ pub(super) fn handle_playback_osc_admitted(
     ) else {
         return false;
     };
-    let mut input = osc_pool_input(&parts, action_index, pressed, value);
-    let button = input.button;
+    let input = osc_pool_input(&parts, action_index, pressed, value);
     let Some(desk) = action_desk.as_ref() else {
         return false;
     };
     // Never hold show admission while waiting for the receipt lease. Dispatch takes
     // receipt → shared admission and retains it across interception and the live action.
     drop(activation);
-    let Some(mut capture) = holds::CapturedInput::begin(
+    let Some(capture) = holds::CapturedInput::begin(
         state,
         &mut playback_address,
         &input,
@@ -450,29 +456,110 @@ pub(super) fn handle_playback_osc_admitted(
     ) else {
         return false;
     };
+    dispatch_surface_playback(SurfacePlayback {
+        state,
+        session: session.as_ref(),
+        desk,
+        input,
+        control: parts[action_index],
+        playback_address,
+        capture,
+        may_program,
+        lease: Some(lease),
+        admission,
+        source_socket,
+        address,
+    })
+}
+
+pub(super) fn dispatch_native_playback(
+    state: &AppState,
+    session: Option<&Session>,
+    desk: &ControlDesk,
+    mut playback_address: PlaybackAddress,
+    input: PoolPlaybackInput,
+    source: light_playback::PlaybackControlSource,
+) -> bool {
+    let admission = OscInputAdmission::capture(state, None);
+    let Some(capture) =
+        holds::CapturedInput::for_surface(state, &mut playback_address, desk, source, None)
+    else {
+        return false;
+    };
+    if capture.receipt.is_none() && input.pressed == Some(false) {
+        // Only a captured Flash/Swap has an action on release.
+        return true;
+    }
+    dispatch_surface_playback(SurfacePlayback {
+        state,
+        session,
+        desk,
+        control: if input.button.is_some() {
+            "button"
+        } else {
+            "fader"
+        },
+        input,
+        playback_address,
+        capture,
+        may_program: true,
+        lease: None,
+        admission: &admission,
+        source_socket: None,
+        address: "native playback",
+    })
+}
+
+struct SurfacePlayback<'a> {
+    state: &'a AppState,
+    session: Option<&'a Session>,
+    desk: &'a ControlDesk,
+    control: &'a str,
+    input: PoolPlaybackInput,
+    playback_address: PlaybackAddress,
+    capture: holds::CapturedInput<'a>,
+    may_program: bool,
+    lease: Option<&'a OscPlaybackLease>,
+    admission: &'a OscInputAdmission,
+    source_socket: Option<SocketAddr>,
+    address: &'a str,
+}
+
+fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
+    let SurfacePlayback {
+        state,
+        session,
+        desk,
+        control,
+        mut input,
+        mut playback_address,
+        mut capture,
+        may_program,
+        lease,
+        admission,
+        source_socket,
+        address,
+    } = surface;
+    let pressed = input.pressed.unwrap_or(true);
+    let button = input.button;
     let receipt = capture.receipt;
     if pressed && receipt.is_some() {
         let _activation = state.active_show.acquire_shared_blocking();
-        return admission.accepts(state, address) && lease.accepts(state, action_desk.as_ref());
+        return admission.accepts(state, address)
+            && lease.is_none_or(|lease| lease.accepts(state, Some(desk)));
     }
     let record_target = may_program
-        && is_physical_record_target(
-            state,
-            &playback_address,
-            parts[action_index],
-            button,
-            action_desk.as_ref(),
-        );
-    let mut action = if parts[action_index] == "fader" {
+        && is_physical_record_target(state, &playback_address, control, button, Some(desk));
+    let mut action = if control == "fader" {
         "master"
     } else {
-        parts[action_index]
+        control
     };
     if receipt.is_none()
         && !apply_expanded_osc_binding(
             state,
             &mut playback_address,
-            action_desk.as_ref(),
+            Some(desk),
             &mut input,
             &mut action,
         )
@@ -493,8 +580,11 @@ pub(super) fn handle_playback_osc_admitted(
     if !pressed && held_action.is_some() && receipt.is_none() {
         return false;
     }
-    let suppression_input =
-        osc_suppression_input(session.as_ref(), source_socket, address, action, pressed);
+    let suppression_input = if lease.is_some() {
+        osc_suppression_input(session, source_socket, address, action, pressed)
+    } else {
+        None
+    };
     if suppression_input.is_some_and(|input| {
         state
             .integrations
@@ -504,8 +594,8 @@ pub(super) fn handle_playback_osc_admitted(
     }
     let (result, off_target) = match dispatch_osc_input(OscDispatch {
         state,
-        session: session.as_ref(),
-        desk: action_desk.as_ref(),
+        session: session,
+        desk: Some(desk),
         address: playback_address.clone(),
         action,
         input: &mut input,
@@ -514,7 +604,7 @@ pub(super) fn handle_playback_osc_admitted(
         record_target,
         may_program,
         captured_release: receipt.is_some(),
-        lease: Some(lease),
+        lease,
         admission,
     }) {
         OscDispatchResult::Consumed => return true,
@@ -541,10 +631,10 @@ pub(super) fn handle_playback_osc_admitted(
             capture.held.forget(&capture.key);
         }
     }
-    if let (Some(address), Some(session)) = (off_target_address.as_ref(), session.as_ref()) {
+    if let (Some(address), Some(session)) = (off_target_address.as_ref(), session) {
         command_http::complete_off_target(state, session, address);
     }
-    publish_osc_result(state, &result, action, session.as_ref());
+    publish_surface_result(state, &result, action, session, lease.is_none());
     true
 }
 
@@ -579,10 +669,12 @@ fn apply_expanded_osc_binding(
             desk,
             address.position(),
         ) {
-            *playback_address = PlaybackAddress::Playback(
+            let Ok(anchor) =
                 light_playback::PlaybackAddress::new(address.page(), binding.anchor_slot)
-                    .expect("validated layout address"),
-            );
+            else {
+                return false;
+            };
+            *playback_address = PlaybackAddress::Playback(anchor);
             match (binding.position, *action) {
                 (ExpandedOscPosition::TallerUpper, "button") if input.button == Some(1) => {
                     input.button = Some(4)
@@ -1000,25 +1092,31 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
             }
         }
     }
-    let Ok(result) = playback_service::osc_action(
+    let Ok(result) = playback_service::surface_action(
         state,
         session,
         action_desk,
         playback_address,
         action,
-        &input,
+        input,
         control_source,
+        if lease.is_some() {
+            light_application::ActionSource::Osc
+        } else {
+            light_application::ActionSource::Extension
+        },
     ) else {
         return OscDispatchResult::Rejected;
     };
     OscDispatchResult::Applied(result, off_target)
 }
 
-fn publish_osc_result(
+fn publish_surface_result(
     state: &AppState,
     result: &light_application::PlaybackResult,
     action: &str,
     session: Option<&Session>,
+    native: bool,
 ) {
     let changed = matches!(
         result.execution,
@@ -1028,7 +1126,7 @@ fn publish_osc_result(
         emit(
             state,
             "playback_changed",
-            serde_json::json!({"playback_address":number,"action":action,"source":"osc","session_id":session.map(|session|session.id)}),
+            serde_json::json!({"playback_address":number,"action":action,"source":if native {"extension"}else{"osc"},"session_id":session.map(|session|session.id)}),
         );
     }
 }

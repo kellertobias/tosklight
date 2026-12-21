@@ -348,6 +348,34 @@ describe("server event routing", () => {
 		}
 	});
 
+	it("routes remote SET once, even when a screen shares the desk session", () => {
+		const handle = vi.fn();
+		const release = registerControlSurfaceTarget({
+			id: "selected-editor",
+			priority: 100,
+			accepts: ({ type }) => type === "set",
+			handle,
+		});
+		const original = window.location.href;
+		try {
+			const send = (target: string) => routeOperatorEvent(
+				event("desk_action", { action: "set", session_id: target }),
+				session,
+				{} as ServerState,
+			);
+			send("unrelated");
+			window.history.replaceState({}, "", "/?screen=second");
+			send(session.session_id);
+			expect(handle).not.toHaveBeenCalled();
+			window.history.replaceState({}, "", original);
+			send(session.session_id);
+			expect(handle).toHaveBeenCalledExactlyOnceWith({ type: "set", source: "osc" });
+		} finally {
+			window.history.replaceState({}, "", original);
+			release();
+		}
+	});
+
 	it("routes desk actions only to their matching desk", () => {
 		const received: unknown[] = [];
 		const release = registerControlSurfaceTarget({
@@ -562,7 +590,8 @@ describe("server event routing", () => {
 		window.addEventListener("light:playback-page-step", stepListener);
 		window.addEventListener("light:playback-page-menu", menuListener);
 		try {
-			for (const action of ["page-up", "page-down"])
+			for (const action of ["page-up", "page-down"]) {
+				vi.advanceTimersByTime(350);
 				routeOperatorEvent(
 					event("desk_action", {
 						action,
@@ -572,6 +601,7 @@ describe("server event routing", () => {
 					session,
 					{} as ServerState,
 				);
+			}
 			vi.advanceTimersByTime(200);
 			expect(menus).toBe(1);
 			expect(steps).toEqual([]);
@@ -723,6 +753,15 @@ describe("broad state hydration boundaries", () => {
 		expect(harness.api.fixtures.fixtureLibrary).not.toHaveBeenCalled();
 		expect(harness.api.showObjects.objects).not.toHaveBeenCalled();
 		expect(harness.loadShowObjects).not.toHaveBeenCalled();
+	});
+
+	it("coalesces fader notifications without installing an obsolete read", async () => {
+		const harness = createHarness();
+		for (let revision = 1; revision <= 20; revision++)
+			harness.route(event("server_configuration_changed", {}, revision));
+		await vi.waitFor(() => expect(harness.state.setConfiguration).toHaveBeenCalledOnce());
+		expect(harness.api.desk.configuration).toHaveBeenCalledTimes(2);
+		expect(harness.api.runtime.bootstrap).not.toHaveBeenCalled();
 	});
 
 	it("installs Hardware connection state without refreshing Bootstrap", () => {

@@ -73,6 +73,14 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, session: Session)
         Ok(wire::EventClientMessage::Subscribe { filter, .. })
             if filter.topics.contains(&wire::EventTopic::ShowSync)
     );
+    let operator = matches!(
+        &request,
+        Ok(wire::EventClientMessage::Subscribe { filter, .. })
+            if filter.capabilities.contains(&wire::EventCapability::System)
+                && filter.capabilities.contains(&wire::EventCapability::Desk)
+                && filter.objects.is_empty()
+                && (filter.classes.is_empty() || filter.classes.contains(&wire::EventClass::Projection))
+    );
     let mut stream = match EventStream::subscribe(&state.events, &session, request) {
         Ok(stream) => stream,
         Err(error) => {
@@ -80,6 +88,7 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, session: Session)
             return;
         }
     };
+    let _operator = operator.then(|| state.sessions.register_operator_socket(session.id));
     if !send_wire(&mut socket, stream.ready()).await {
         return;
     }

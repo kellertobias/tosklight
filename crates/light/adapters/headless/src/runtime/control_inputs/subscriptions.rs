@@ -45,6 +45,9 @@ fn subscription_target(
 fn unsubscribe_osc_client(state: &AppState, client_id: &str) {
     let removed = state.integrations.unregister_osc_subscriber(client_id);
     if let Some(subscriber) = removed {
+        state.integrations.desk_keys().cancel(state, |owner| {
+            *owner == KeyOwner::Osc(subscriber.command_source)
+        });
         cancel_held_surface(state, client_id, subscriber.session_id);
         state
             .integrations
@@ -88,8 +91,7 @@ fn subscribe_osc_client(
         last_seen: Instant::now(),
         shifted: false,
         shift_held: false,
-        update_record_started: None,
-        update_first_release: None,
+        record_shifted: None,
         last_highlight_action: None,
     };
     let live_session = state.sessions.session(session_id).is_some_and(|session| {
@@ -207,6 +209,9 @@ fn replace_osc_subscriber(state: &AppState, client_id: String, subscriber: OscSu
     for (retired_client, replaced) in replaced {
         // Stable live renewals never replace. A replaced/expired identity cannot retain
         // held controls or its suppression lease. Permanent activations remain intentional.
+        state.integrations.desk_keys().cancel(state, |owner| {
+            *owner == KeyOwner::Osc(replaced.command_source)
+        });
         cancel_held_surface(state, &retired_client, replaced.session_id);
         state
             .integrations

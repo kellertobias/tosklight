@@ -77,7 +77,13 @@ pub(super) fn write_desk_lock(
     state
         .installation
         .set_setting(DESK_LOCK_KEY, &value)
-        .map_err(ApiError::store)
+        .map_err(ApiError::store)?;
+    if configuration.locked {
+        state.integrations.cancel_key_gestures();
+        state.extensions.cancel_key_gestures();
+        state.integrations.desk_keys().cancel(state, |_| true);
+    }
+    Ok(())
 }
 
 pub(super) fn desk_lock_response(configuration: DeskLockConfiguration) -> DeskLockResponse {

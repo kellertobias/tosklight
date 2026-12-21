@@ -1,6 +1,21 @@
 use super::*;
 use light_wire::v2::runtime::RuntimeSessionRole;
 
+// One registration per live operator event socket, in connection order.
+// Dropping a socket also retires its claim after cancellation or a failed write.
+type OperatorSockets = Arc<RwLock<Vec<(Uuid, SessionId)>>>;
+
+struct OperatorSubscription {
+    sockets: OperatorSockets,
+    id: Uuid,
+}
+
+impl Drop for OperatorSubscription {
+    fn drop(&mut self) {
+        self.sockets.write().retain(|(id, _)| *id != self.id);
+    }
+}
+
 #[derive(Clone)]
 pub(in crate::runtime) struct SessionResource {
     sessions: Arc<RwLock<HashMap<SessionId, Session>>>,
@@ -10,6 +25,7 @@ pub(in crate::runtime) struct SessionResource {
     /// operator session stays exactly as it was.
     roles: Arc<RwLock<HashMap<SessionId, RuntimeSessionRole>>>,
     visualizer_connections: Arc<RwLock<HashMap<SessionId, usize>>>,
+    operator_sockets: OperatorSockets,
     /// TL-594: per-session displayed-source leases; released when the session is removed.
     displayed_sources: Arc<crate::runtime::output_readouts::DisplayedSources>,
 }
@@ -28,6 +44,7 @@ impl SessionResource {
             file_input_contexts: Arc::default(),
             roles: Arc::default(),
             visualizer_connections: Arc::default(),
+            operator_sockets: Arc::default(),
             displayed_sources: Arc::default(),
         }
     }
@@ -106,6 +123,41 @@ impl SessionResource {
         // available to every desk surface attached to this server rather than one command-line
         // context.
         !self.visualizer_connections.read().is_empty()
+    }
+
+    pub(in crate::runtime) fn register_operator_socket(
+        &self,
+        session: SessionId,
+    ) -> impl Drop + use<> {
+        let subscription = OperatorSubscription {
+            sockets: self.operator_sockets.clone(),
+            id: Uuid::new_v4(),
+        };
+        subscription
+            .sockets
+            .write()
+            .push((subscription.id, session));
+        subscription
+    }
+
+    /// Prefer the requesting screen. A wing without its own GUI uses the first
+    /// active operator screen on this desk, never a peer desk or read-only viewer.
+    pub(in crate::runtime) fn operator_surface(&self, source: &Session) -> Option<SessionId> {
+        let sockets = self.operator_sockets.read();
+        let roles = self.roles.read();
+        let sessions = self.sessions.read();
+        sockets
+            .iter()
+            .map(|(_, id)| *id)
+            .filter(|id| {
+                !roles.get(id).is_some_and(|role| role.is_read_only())
+                    && sessions.get(id).is_some_and(|session| {
+                        session.connected
+                            && session.capability.may_program()
+                            && session.desk.id == source.desk.id
+                    })
+            })
+            .min_by_key(|id| *id != source.id)
     }
 
     pub(in crate::runtime) fn insert_session(&self, session: Session) -> Option<Session> {

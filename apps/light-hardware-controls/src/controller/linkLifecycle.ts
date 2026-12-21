@@ -16,6 +16,7 @@ export interface LinkTransports {
 
 /** What one connect attempt may change; every write is ignored once it is superseded. */
 export interface LinkAttempt {
+	onFrame: (frame: import("./nativeFeedback").NativeFrame) => void;
 	isCurrent: () => boolean;
 	setLinkError: (message: string) => void;
 	setDevice: (status: DeviceStatus) => void;
@@ -35,7 +36,7 @@ export async function openLink(
 ): Promise<void> {
 	attempt.stopPolling();
 	await nativeBridge.close();
-	await simulatorBridge.close();
+	await simulatorBridge.close().catch(() => undefined);
 	await bridge.disconnect?.().catch(() => undefined);
 	if (!attempt.isCurrent()) return;
 	if (target.mode === "osc") {
@@ -56,7 +57,7 @@ export async function openLink(
 	}
 	if (target.mode === "native-simulator") {
 		try {
-			await simulatorBridge.open(target);
+			await simulatorBridge.open(target, attempt.onFrame);
 			if (!attempt.isCurrent()) {
 				await simulatorBridge.close();
 				return;

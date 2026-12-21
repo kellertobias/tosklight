@@ -22,8 +22,7 @@ fn focused_macro_editor_routes_attached_keypad_input_without_mutating_command_li
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -96,8 +95,7 @@ fn osc_shifted_group_dmx_command_executes_the_same_physical_address_selection() 
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -159,8 +157,7 @@ fn osc_exposes_time_minus_and_latched_shift_shortcuts() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -349,10 +346,12 @@ fn osc_exposes_time_minus_and_latched_shift_shortcuts() {
 		&pressed,
 		Some("127.0.0.1:9010"),
 	);
-	state.integrations.set_osc_unshifted_record_started(
-		"test",
-		Instant::now() - Duration::from_millis(3000),
-	);
+    handle_programmer_osc(
+        &state,
+        "/light/main/programmer/record/hold",
+        &pressed,
+        Some("127.0.0.1:9010"),
+    );
 	handle_programmer_osc(
 		&state,
 		"/light/main/programmer/record",
@@ -498,7 +497,7 @@ fn osc_align_executes_once_without_a_browser_and_projects_the_same_desk_to_two_s
         capability: light_core::SurfaceCapability::Programming,
         path: "main".into(), target: source, command_source: source,
         session_id: session.id, last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     });
     let send = |action: &str, down: bool, id: &str| handle_control_event(&state, ControlEvent::Osc {
         address: format!("/light/main/programmer/{action}"),
@@ -548,8 +547,7 @@ fn held_shift_all_previous_and_next_are_unassigned_without_leaking_highlight_act
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -624,8 +622,7 @@ fn an_osc_source_cannot_send_on_a_path_it_did_not_subscribe_to() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -678,8 +675,7 @@ fn held_shift_record_short_double_and_long_gestures_are_mutually_distinct() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -706,10 +702,7 @@ fn held_shift_record_short_double_and_long_gestures_are_mutually_distinct() {
     send("record", &released);
 
     send("record", &pressed);
-    state.integrations.set_osc_record_started(
-        "update-test",
-		Instant::now() - Duration::from_millis(3000),
-    );
+    send("record/hold", &pressed);
     send("record", &released);
     assert_eq!(state.programming.get(session.id).unwrap().command_line, "");
 
@@ -724,7 +717,8 @@ fn held_shift_record_short_double_and_long_gestures_are_mutually_distinct() {
         vec![
             "update_armed".to_string(),
             "update_targets_requested".to_string(),
-            "update_settings_requested".to_string()
+            "update_settings_requested".to_string(),
+            "update_armed".to_string()
         ]
     );
     let _ = std::fs::remove_dir_all(data_dir);
@@ -844,7 +838,7 @@ fn hardware_status_feedback_tracks_authoritative_values_modes_and_assignment() {
         path: "hardware-status".into(), target: "127.0.0.1:19139".parse().unwrap(),
         command_source: "127.0.0.1:19139".parse().unwrap(), session_id: session.id,
         last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     };
     let assert_status = |clear: &str, align: bool, preload: bool| {
         send_programmer_osc_feedback(&state, &subscriber, &session.desk, 1, &[], &HashMap::new());

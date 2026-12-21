@@ -689,3 +689,47 @@ async fn stale_osc_dispatch_cannot_consume_armed_record_or_assign() {
     assert!(!flash(&state, 1));
     std::fs::remove_dir_all(path).unwrap();
 }
+
+#[tokio::test]
+async fn native_release_keeps_original_page_and_does_not_consume_an_osc_hold() {
+    let (state, path, desk) = setup();
+    let native = |pressed| {
+        dispatch_native_playback(
+            &state,
+            None,
+            &desk,
+            PlaybackAddress::CurrentPage { position: 1 },
+            PoolPlaybackInput {
+                button: Some(1),
+                pressed: Some(pressed),
+                ..Default::default()
+            },
+            light_playback::PlaybackControlSource {
+                surface_id: "extension:simulator".into(),
+                control_id: 1,
+            },
+        )
+    };
+    assert!(native(true));
+    assert!(flash(&state, 1));
+    state
+        .installation
+        .set_playback_surface_page(desk.id, "main", 2)
+        .unwrap();
+    let osc = |pressed| {
+        handle_playback_osc(
+            &state,
+            "/light/main/playback/1/button/1",
+            &[OscArgument::Bool(pressed)],
+            Some("127.0.0.1:19100"),
+        )
+    };
+    assert!(osc(true));
+    assert!(flash(&state, 2));
+    assert!(native(false));
+    assert!(!flash(&state, 1));
+    assert!(flash(&state, 2));
+    assert!(osc(false));
+    assert!(!flash(&state, 2));
+    std::fs::remove_dir_all(path).unwrap();
+}

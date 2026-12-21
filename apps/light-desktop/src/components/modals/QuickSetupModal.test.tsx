@@ -1161,6 +1161,7 @@ it("keyboard-activates actual Load Latest without executing a retained desk comm
 			escape: vi.fn(),
 			pressSet: vi.fn(),
 			toggleRecord: vi.fn(),
+			inspectRecord: vi.fn(),
 			advancePreload: vi.fn(),
 			inspectPreload: vi.fn(),
 			clear: vi.fn(),

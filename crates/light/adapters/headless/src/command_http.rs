@@ -8,6 +8,9 @@ pub(in crate::runtime) mod preload_resources;
 
 #[path = "command_http/adapter.rs"]
 mod adapter;
+#[path = "command_http/desk_keys.rs"]
+mod desk_keys;
+pub(super) use desk_keys::tap_gesture;
 #[path = "command_http/color_attributes.rs"]
 mod color_attributes;
 #[path = "command_http/cue_deletion_command.rs"]
@@ -89,7 +92,6 @@ mod lifecycle_wire;
 pub(crate) mod playback_address_command;
 #[path = "command_http/playback_off_command.rs"]
 mod playback_off_command;
-pub(crate) use playback_off_command::open_running_output_on_repeated_off;
 #[path = "command_http/playback_selection_command.rs"]
 mod playback_selection_command;
 #[path = "command_http/playback_selection_programming_ports.rs"]
@@ -159,7 +161,7 @@ mod wire;
 
 pub(super) use adapter::{
     ordered_ui_command_policy, prevalidate_external_command, prevalidate_typed_command,
-    publish_osc_rejection, route_osc_command_gesture_outcome, route_osc_command_key_outcome,
+    route_osc_command_gesture_outcome, route_osc_command_key_outcome,
     run_service_with_preload_resources, run_service_with_source,
 };
 pub(super) use color_attributes::{
@@ -190,7 +192,7 @@ pub(crate) use programmer_priority_wire::outcome as programmer_priority_outcome;
 pub(crate) use programming_ports::ServerProgrammingPorts;
 pub(crate) use programming_ports::execute_manual_command_without_line_cleanup;
 pub(crate) use routes::validate_command;
-pub(super) use routes::{authenticate_desk_mutation, router};
+pub(super) use routes::{authenticate_desk_mutation, key_command, router, run_key};
 pub(crate) use selection_routes::validate_request as validate_selection_request;
 pub(crate) use selection_wire::{selection_command, selection_response};
 pub(super) use speed_group_action::execute_compatibility as execute_compatibility_speed_group;
@@ -200,7 +202,6 @@ pub(super) use wire::wire_choice;
 
 #[cfg(test)]
 use adapter::compatibility_only_family;
-#[cfg(test)]
 pub(super) use adapter::osc_command_key;
 
 #[cfg(test)]

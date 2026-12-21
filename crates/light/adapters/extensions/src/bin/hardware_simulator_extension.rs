@@ -11,9 +11,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use light_extensions_contract::{
     CanonicalControlIntent, Configure, ControlInput, ControlInputEvent, DRAFT_PROTOCOL_V1,
-    ExtensionCapability, ExtensionHello, FeedbackDelta, FeedbackSnapshot, Frame, FrameDecoder,
-    HealthReport, HealthStatus, HighlightControlAction, Message, ModifierKey, NavigationAction,
-    PlaybackControl, ProgrammerKey, SpeedGroupControl, encode_frame, validate_control_input,
+    ExtensionCapability, ExtensionHello, FadeTarget, FeedbackDelta, FeedbackSnapshot, Frame,
+    FrameDecoder, HealthReport, HealthStatus, HighlightControlAction, Message, ModifierKey,
+    NavigationAction, PlaybackControl, ProgrammerKey, SpeedGroupControl, encode_frame,
+    validate_control_input,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -298,6 +299,9 @@ fn add_programmer_keys(sheet: &mut ControlSheet) {
         ("mov", ProgrammerKey::Move),
         ("set", ProgrammerKey::Set),
         ("time", ProgrammerKey::Time),
+        ("delay", ProgrammerKey::Delay),
+        ("link", ProgrammerKey::Link),
+        ("select", ProgrammerKey::Select),
         ("thru", ProgrammerKey::Thru),
         ("div", ProgrammerKey::Divide),
         ("backspace", ProgrammerKey::Backspace),
@@ -306,11 +310,37 @@ fn add_programmer_keys(sheet: &mut ControlSheet) {
         ("page-up", ProgrammerKey::PageUp),
         ("page-down", ProgrammerKey::PageDown),
         ("align", ProgrammerKey::Align),
+        ("fade", ProgrammerKey::Fade),
     ] {
         sheet.add(
             format!("programmer-{name}"),
             ControlKind::Button,
             CanonicalControlIntent::ProgrammerKey { key },
+        );
+    }
+    sheet.add(
+        "programmer-diff".into(),
+        ControlKind::Button,
+        CanonicalControlIntent::Navigation {
+            action: NavigationAction::Diff,
+        },
+    );
+    for (name, key) in [
+        ("preload", ProgrammerKey::Preload),
+        ("record", ProgrammerKey::Record),
+        ("group", ProgrammerKey::Group),
+    ] {
+        sheet.add(
+            format!("programmer-{name}-cancel"),
+            ControlKind::Button,
+            CanonicalControlIntent::CancelKey { key },
+        );
+    }
+    for target in [FadeTarget::Programmer, FadeTarget::Cue, FadeTarget::Release] {
+        sheet.add(
+            format!("programmer-{}", target.path()),
+            ControlKind::AbsoluteEncoder,
+            CanonicalControlIntent::FadeTime { target },
         );
     }
     sheet.add(
@@ -334,12 +364,18 @@ fn add_encoders_and_navigation(sheet: &mut ControlSheet) {
             intent.clone(),
         );
         sheet.add(
+            format!("encoder-{index}-secondary"),
+            ControlKind::RelativeEncoder,
+            CanonicalControlIntent::SecondaryEncoder { index },
+        );
+        sheet.add(
             format!("encoder-{index}-press"),
             ControlKind::Button,
             intent,
         );
     }
     for (name, action) in [
+        ("press", NavigationAction::Press),
         ("up", NavigationAction::Up),
         ("down", NavigationAction::Down),
         ("left", NavigationAction::Left),
@@ -367,7 +403,7 @@ fn add_encoders_and_navigation(sheet: &mut ControlSheet) {
 
 /// Lays out the playback wing: ninety-six slots on the current page, each with
 /// three buttons and a motorised master fader, plus the five speed groups with
-/// their tap button and level encoder.
+/// their tap button and absolute BPM encoder.
 fn add_playback_and_speed_groups(sheet: &mut ControlSheet) {
     for slot in 1..=96 {
         for (number, control) in [
@@ -405,7 +441,7 @@ fn add_playback_and_speed_groups(sheet: &mut ControlSheet) {
             ControlKind::AbsoluteEncoder,
             CanonicalControlIntent::SpeedGroup {
                 group,
-                control: SpeedGroupControl::Level,
+                control: SpeedGroupControl::Bpm,
             },
         );
     }
@@ -467,9 +503,12 @@ fn run() -> Result<(), String> {
         .set_nonblocking(true)
         .map_err(|error| format!("cannot configure simulator relay: {error}"))?;
 
-    let initial_snapshot = configure.feedback.clone().expect("validated above");
+    let initial_snapshot = configure
+        .feedback
+        .clone()
+        .ok_or("missing simulator feedback")?;
     let (relay_inputs_tx, relay_inputs_rx) = mpsc::sync_channel(256);
-    let relay = Relay::start(listener, relay_inputs_tx, &initial_snapshot);
+    let relay = Relay::start(listener, relay_inputs_tx, &initial_snapshot)?;
     eprintln!("hardware simulator relay listening on {}", relay.address());
 
     send(
@@ -483,15 +522,17 @@ fn run() -> Result<(), String> {
     )?;
 
     let (host_tx, host_rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        loop {
-            let result = input.next_message();
-            let stopped = result.is_err();
-            if host_tx.send(result).is_err() || stopped {
-                break;
+    std::thread::Builder::new()
+        .spawn(move || {
+            loop {
+                let result = input.next_message();
+                let stopped = result.is_err();
+                if host_tx.send(result).is_err() || stopped {
+                    break;
+                }
             }
-        }
-    });
+        })
+        .map_err(io_error)?;
 
     let mut frame_sequence = 2_u64;
     let mut input_id = 1_u64;
@@ -617,10 +658,8 @@ impl Relay {
         listener: TcpListener,
         input_tx: mpsc::SyncSender<RelayControlInput>,
         initial_snapshot: &FeedbackSnapshot,
-    ) -> Self {
-        let address = listener
-            .local_addr()
-            .expect("bound listener always has a local address");
+    ) -> Result<Self, String> {
+        let address = listener.local_addr().map_err(io_error)?;
         let clients = Arc::new(Mutex::new(Vec::new()));
         let latest_snapshot = Arc::new(Mutex::new(relay_message(
             "feedback_snapshot",
@@ -630,21 +669,23 @@ impl Relay {
         let accept_clients = Arc::clone(&clients);
         let accept_snapshot = Arc::clone(&latest_snapshot);
         let accept_stop = Arc::clone(&stop);
-        std::thread::spawn(move || {
-            accept_loop(
-                listener,
-                input_tx,
-                accept_clients,
-                accept_snapshot,
-                accept_stop,
-            );
-        });
-        Self {
+        std::thread::Builder::new()
+            .spawn(move || {
+                accept_loop(
+                    listener,
+                    input_tx,
+                    accept_clients,
+                    accept_snapshot,
+                    accept_stop,
+                );
+            })
+            .map_err(io_error)?;
+        Ok(Self {
             address,
             clients,
             latest_snapshot,
             stop,
-        }
+        })
     }
 
     fn address(&self) -> SocketAddr {
@@ -653,7 +694,10 @@ impl Relay {
 
     fn broadcast_snapshot(&self, snapshot: &FeedbackSnapshot) {
         let message = relay_message("feedback_snapshot", snapshot);
-        *self.latest_snapshot.lock().expect("snapshot mutex") = message.clone();
+        *self
+            .latest_snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = message.clone();
         broadcast(&self.clients, &message);
     }
 
@@ -685,11 +729,17 @@ fn accept_loop(
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((mut stream, _)) => {
-                if let Err(error) = stream.set_nonblocking(false) {
+                if let Err(error) = stream
+                    .set_nonblocking(false)
+                    .and_then(|_| stream.set_write_timeout(Some(Duration::from_millis(250))))
+                {
                     eprintln!("hardware simulator relay client setup failed: {error}");
                     continue;
                 }
-                let snapshot = latest_snapshot.lock().expect("snapshot mutex").clone();
+                let snapshot = latest_snapshot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
                 if write_lines(&mut stream, &[r#"{"type":"ready"}"#.to_string(), snapshot]).is_err()
                 {
                     continue;
@@ -697,9 +747,17 @@ fn accept_loop(
                 let Ok(reader) = stream.try_clone() else {
                     continue;
                 };
-                clients.lock().expect("relay clients mutex").push(stream);
                 let client_tx = input_tx.clone();
-                std::thread::spawn(move || read_relay_client(reader, client_tx));
+                if let Err(error) =
+                    std::thread::Builder::new().spawn(move || read_relay_client(reader, client_tx))
+                {
+                    eprintln!("hardware simulator relay reader failed: {error}");
+                    continue;
+                }
+                clients
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(stream);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(10));
@@ -712,7 +770,38 @@ fn accept_loop(
     }
 }
 
-fn read_relay_client(mut stream: TcpStream, input_tx: mpsc::SyncSender<RelayControlInput>) {
+fn read_relay_client(stream: TcpStream, input_tx: mpsc::SyncSender<RelayControlInput>) {
+    let mut held = BTreeSet::new();
+    read_client_inputs(&stream, &input_tx, &mut held);
+    // A disconnected wing cannot send releases. Cancel deferred gestures
+    // before releasing them so disconnect never becomes a tap.
+    let send = |control_id, pressed| {
+        input_tx.send(RelayControlInput {
+            control: ControlInput::Button {
+                control_id,
+                pressed,
+            },
+            occurred_at_micros: None,
+        })
+    };
+    for control_id in held {
+        if matches!(
+            control_id.as_str(),
+            "programmer-preload" | "programmer-record" | "programmer-group"
+        ) {
+            for pressed in [true, false] {
+                let _ = send(format!("{control_id}-cancel"), pressed);
+            }
+        }
+        let _ = send(control_id, false);
+    }
+}
+
+fn read_client_inputs(
+    mut stream: &TcpStream,
+    input_tx: &mpsc::SyncSender<RelayControlInput>,
+    held: &mut BTreeSet<String>,
+) {
     let mut pending = Vec::new();
     let mut chunk = [0_u8; 4096];
     loop {
@@ -748,7 +837,21 @@ fn read_relay_client(mut stream: TcpStream, input_tx: mpsc::SyncSender<RelayCont
             }
             match serde_json::from_slice::<RelayInput>(&line) {
                 Ok(input) => {
-                    if input_tx.send(input.into_parts()).is_err() {
+                    let input = input.into_parts();
+                    if let ControlInput::Button {
+                        control_id,
+                        pressed,
+                    } = &input.control
+                    {
+                        if *pressed {
+                            if !held.insert(control_id.clone()) {
+                                continue;
+                            }
+                        } else if !held.remove(control_id) {
+                            continue;
+                        }
+                    }
+                    if input_tx.send(input).is_err() {
                         return;
                     }
                 }
@@ -774,11 +877,11 @@ fn relay_message<T: serde::Serialize>(kind: &str, body: &T) -> String {
 fn broadcast(clients: &Mutex<Vec<TcpStream>>, message: &str) {
     clients
         .lock()
-        .expect("relay clients mutex")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .retain_mut(|stream| write_lines(stream, &[message.to_owned()]).is_ok());
 }
 
-fn write_lines(stream: &mut TcpStream, lines: &[String]) -> std::io::Result<()> {
+fn write_lines(stream: &mut impl Write, lines: &[String]) -> std::io::Result<()> {
     for line in lines {
         stream.write_all(line.as_bytes())?;
         stream.write_all(b"\n")?;

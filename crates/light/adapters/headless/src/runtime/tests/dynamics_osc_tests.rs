@@ -14,7 +14,7 @@ fn fix_at_osc_empty_and_identical_actions_preserve_state_without_rejection_feedb
         capability: light_core::SurfaceCapability::Programming,
         path: "desk".into(), target: "127.0.0.1:19132".parse().unwrap(), command_source: source,
         session_id: session.id, last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     });
     let arguments = [OscArgument::String("intensity".into()), OscArgument::Float(0.4)];
     let address = "/light/desk/programmer/fix-at";
@@ -68,8 +68,7 @@ fn dynamics_osc_actions_and_feedback_share_exact_runtime_identity() {
         last_seen: Instant::now(),
         shifted: false,
         shift_held: false,
-        update_record_started: None,
-        update_first_release: None,
+        record_shifted: None,
         last_highlight_action: None,
     };
     state

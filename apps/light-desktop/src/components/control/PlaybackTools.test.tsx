@@ -17,6 +17,10 @@ const render = (ui: Parameters<typeof rtlRender>[0]) =>
 	rtlRender(ui, { wrapper: ModalProvider });
 
 const dispatch = vi.fn();
+const armAssignment = vi.fn().mockResolvedValue(true);
+vi.mock("../../features/controlSurfaceInteraction/SetInteractionProvider", () => ({
+	useSetInteraction: () => ({ arm: armAssignment }),
+}));
 const state = {
 	playbackPage: 0,
 	playbackPageNames: ["Main", "Effects"],
@@ -310,6 +314,23 @@ describe("PlaybackTools", () => {
 			"speed-group-value",
 			"speed-group-unit",
 		]);
+	});
+
+	it("uses the Programmer Shift layer for MOV and SET until Shift is released", () => {
+		const { rerender } = render(<PlaybackTools />);
+		const tap = (name: string) => {
+			fireEvent.click(screen.getByRole("button", { name }));
+			rerender(<PlaybackTools />);
+		};
+		tap("SHIFT");
+		tap("MOV");
+		expect(commandActions.replace).toHaveBeenCalledWith("COPY");
+		tap("SET");
+		expect(armAssignment).toHaveBeenCalledExactlyOnceWith("touch");
+		expect(state.playbackSetArmed).toBe(false);
+		tap("SHIFT");
+		tap("MOV");
+		expect(commandActions.replace).toHaveBeenLastCalledWith("COPY MOVE");
 	});
 
 	it("routes playback command keys through the shared command line behavior", () => {

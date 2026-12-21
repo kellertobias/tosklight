@@ -35,7 +35,7 @@ async fn set_cuelist_editor_http_and_osc_keypad_open_unassigned_uuid_without_pro
         capability: light_core::SurfaceCapability::Programming,
         path: "editor".into(), target: source, command_source: source,
         session_id: scenario.session.id, last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     });
     for key in ["cue", "cue", "digit-1", "digit-5", "enter"] {
         handle_programmer_osc(&scenario.state, &format!("/light/editor/programmer/{key}"), &[OscArgument::Bool(true)], Some("127.0.0.1:9135"));
@@ -103,7 +103,7 @@ async fn pure_osc_set_cue_cue_opens_editor_without_assignment_or_programmer_chan
         capability: light_core::SurfaceCapability::Programming,
         path: "desk".into(), target: source, command_source: source,
         session_id: scenario.session.id, last_seen: Instant::now(), shifted: false, shift_held: false,
-        update_record_started: None, update_first_release: None, last_highlight_action: None,
+        record_shifted: None, last_highlight_action: None,
     });
     for (key, expected) in [("set", "SET"), ("cue", "SET CUE"), ("cue", "SET CUELIST"),
         ("digit-1", "SET CUELIST 1"), ("digit-0", "SET CUELIST 10"), ("digit-4", "SET CUELIST 104"), ("enter", "")] {

@@ -225,7 +225,7 @@ export function HardwareControlSummary({
 		topology.pages.find((item) => item.body.number === page) ?? null;
 	const pageReady =
 		topology.ready &&
-		activePage !== null &&
+		page !== null &&
 		runtimeActions !== null &&
 		topologyActions !== null;
 	const hardwarePages = useRef(new KeyboardPageActions()).current;

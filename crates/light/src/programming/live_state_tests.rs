@@ -19,6 +19,7 @@ use uuid::Uuid;
 mod capture_mode;
 #[path = "live_state_tests/group_recording.rs"]
 mod group_recording;
+mod key_edges;
 #[path = "live_state_tests/lifecycle.rs"]
 mod lifecycle;
 #[path = "live_state_tests/lifecycle_preload_activity.rs"]

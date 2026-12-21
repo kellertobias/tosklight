@@ -65,12 +65,11 @@ export function App({ bridge, nativeBridge, simulatorBridge }: AppProps = {}) {
 				setTopRowVisible={controller.setTopRowVisible}
 			/>
 			{tab === "console" ? (
-				<section className="console-layout">
+				<section key={controller.activeMode} className="console-layout">
 					<NavigationRail
 						page={feedback.page}
 						alignActive={feedback.alignActive}
 						send={send}
-						nativePageControls={controller.activeMode === "native-simulator"}
 					/>
 					<PlaybackSurface
 						page={feedback.page}
@@ -78,9 +77,9 @@ export function App({ bridge, nativeBridge, simulatorBridge }: AppProps = {}) {
 						levels={feedback.levels}
 						lamps={feedback.lamps}
 						send={send}
-						nativeSimulator={controller.activeMode === "native-simulator"}
 					/>
 					<ProgrammerSurface
+						fades={feedback.fades}
 						updateArmed={feedback.updateArmed}
 						lamps={feedback.lamps}
 						highlight={feedback.highlight}
@@ -90,6 +89,7 @@ export function App({ bridge, nativeBridge, simulatorBridge }: AppProps = {}) {
 				</section>
 			) : tab === "grid" ? (
 				<GridSurface
+					key={controller.activeMode}
 					page={feedback.page}
 					levels={feedback.levels}
 					lamps={feedback.lamps}

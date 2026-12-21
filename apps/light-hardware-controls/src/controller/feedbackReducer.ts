@@ -1,10 +1,12 @@
 import { feedbackPlaybackOffset } from "@tosklight/ui/control-surface-contracts";
 import type { Blink, FeedbackMessage, FeedbackState, Lamp } from "./types";
+import { reduceNative, type NativeFrame } from "./nativeFeedback";
 import { initialFeedbackState } from "./types";
 
 export type FeedbackAction =
 	| { type: "connection-requested" }
 	| { type: "connection-established" }
+	| { type: "native-feedback"; frame: NativeFrame }
 	| { type: "feedback-received"; feedback: FeedbackMessage };
 
 function unwrapArgument(value: unknown): unknown {
@@ -35,6 +37,19 @@ export function reduceFeedback(
 	const arguments_ = feedback.arguments.map(unwrapArgument);
 	let next = state.connected ? state : { ...state, connected: true };
 
+	const fade = feedback.address.match(
+		/\/feedback\/programmer\/((?:prog|cue|release)-fade)$/u,
+	);
+	if (fade) {
+		const value = Number(arguments_[0]);
+		if (
+			Number.isFinite(value) &&
+			value >= 0 &&
+			value <= 1 &&
+			next.fades[fade[1]] !== value
+		)
+			next = { ...next, fades: { ...next.fades, [fade[1]]: value } };
+	}
 	if (feedback.address.endsWith("/feedback/page")) {
 		const page = Number(arguments_[0]);
 		if (page !== next.page) next = { ...next, page };
@@ -55,7 +70,19 @@ export function reduceFeedback(
 	}
 
 	const speedOffset = parts.indexOf("speed-group");
-	if (speedOffset >= 0) {
+	if (speedOffset >= 0 && parts[speedOffset + 2] === "manual-bpm") {
+		const group = Number(parts[speedOffset + 1]);
+		const bpm = Number(arguments_[0]);
+		if (
+			Number.isFinite(bpm) &&
+			(!next.manualRateReceived?.[group] || next.speedBpms[group] !== bpm)
+		)
+			next = {
+				...next,
+				speedBpms: { ...next.speedBpms, [group]: bpm },
+				manualRateReceived: { ...next.manualRateReceived, [group]: true },
+			};
+	} else if (speedOffset >= 0) {
 		next = reduceSpeedGroup(next, Number(parts[speedOffset + 1]), arguments_);
 	}
 
@@ -112,8 +139,13 @@ function reduceSpeedGroup(
 		bpm,
 	};
 	const currentLamp = state.lamps[`speed/${number}`];
+	// Older desks expose just the beat lamp. Once a RATE projection is
+	// available, packet order must never make that slider follow the master.
+	const rate = state.manualRateReceived?.[number]
+		? state.speedBpms[number]
+		: bpm;
 	if (
-		state.speedBpms[number] === bpm &&
+		state.speedBpms[number] === rate &&
 		currentLamp?.color === lamp.color &&
 		currentLamp.state === lamp.state &&
 		currentLamp.bpm === lamp.bpm
@@ -122,7 +154,7 @@ function reduceSpeedGroup(
 	}
 	return {
 		...state,
-		speedBpms: { ...state.speedBpms, [number]: bpm },
+		speedBpms: { ...state.speedBpms, [number]: rate },
 		lamps: withLamp(state.lamps, `speed/${number}`, lamp),
 	};
 }
@@ -153,7 +185,7 @@ function reducePlayback(
 			levels: { ...state.levels, [address]: level },
 		};
 	}
-	if (parts[offset + 3] === "button") {
+	if (parts[offset + 3] === "button" && parts.length === offset + 5) {
 		const key = `${address}/${parts[offset + 4]}`;
 		const lamp: Lamp = {
 			color: feedbackColor(arguments_[0], arguments_[1], arguments_[2]),
@@ -176,10 +208,12 @@ export function feedbackReducer(
 	action: FeedbackAction,
 ): FeedbackState {
 	if (action.type === "connection-requested") {
-		return state.connected ? { ...state, connected: false } : state;
+		return initialFeedbackState;
 	}
 	if (action.type === "connection-established") {
 		return state.connected ? state : { ...state, connected: true };
 	}
+	if (action.type === "native-feedback")
+		return reduceNative(state, action.frame);
 	return reduceFeedback(state, action.feedback);
 }

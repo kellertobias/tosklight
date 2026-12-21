@@ -492,29 +492,22 @@ impl OutputResource {
         result
     }
 
-    pub(in crate::runtime) fn set_manual_speed_group(
+    /// Absolute RATE from a control surface changes only the tempo, retaining
+    /// the independent master level and pause state.
+    pub(in crate::runtime) fn set_speed_group_rate(
         &self,
         index: usize,
         bpm: f64,
         now: u64,
-        disable_sound: bool,
     ) -> Result<(), ApiError> {
         let mut controllers = self.speed_groups.lock();
-        speed_groups::unlink_speed_group(&mut controllers, index, now);
+        if index >= controllers.len() {
+            return Err(ApiError::bad_request("Speed Group must be A-E"));
+        }
         controllers[index]
             .set_manual_bpm(bpm)
             .map_err(|error| ApiError::bad_request(error.to_string()))?;
-        controllers[index]
-            .set_speed_master_scale(1.0)
-            .map_err(|error| ApiError::bad_request(error.to_string()))?;
-        controllers[index].set_paused_at(false, now);
-        if disable_sound {
-            let mut sound = controllers[index].sound_config().clone();
-            sound.enabled = false;
-            controllers[index]
-                .set_sound_config(sound)
-                .map_err(|error| ApiError::bad_request(error.to_string()))?;
-        }
+        speed_groups::unlink_speed_group(&mut controllers, index, now);
         self.sound_capture_active.lock()[index] = false;
         Ok(())
     }

@@ -272,6 +272,15 @@ describe("HardwareControlSummary playback pages", () => {
 		});
 	});
 
+	it("opens the page menu on a new desk before the first page exists", () => {
+		pageObjects = [];
+		render(<HardwareControlSummary />);
+		act(() => { window.dispatchEvent(new Event("light:playback-page-menu")); });
+		expect(screen.getByRole("dialog", { name: "Playback pages" })).toBeVisible();
+		expect(screen.getByRole("button", { name: "Add new page" })).toBeEnabled();
+		expect(runtimeActions.setActivePage).not.toHaveBeenCalled();
+	});
+
 	it("offers Add new page from the hardware-connected page menu", async () => {
 		render(<HardwareControlSummary />);
 		fireEvent.click(screen.getByRole("button", { name: "Page 1" }));

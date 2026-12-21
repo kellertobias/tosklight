@@ -1,3 +1,4 @@
+import { PageKeyChord } from "../../controlSurface/pageKeyChord";
 import type {
 	OperatorNotification,
 	RuntimeCapabilityEvent,
@@ -12,40 +13,24 @@ import {
 } from "../controlSurfaceInteraction/registry";
 import type { ServerState } from "./useServerState";
 
-const hardwarePageKeys = new Set<string>();
-const hardwarePageTimers = new Map<string, number>();
+const hardwarePages = new PageKeyChord();
 
 function routeHardwarePageKey(
 	action: "page-up" | "page-down",
 	value: string | undefined,
 ) {
-	if (value === "up") {
-		hardwarePageKeys.delete(action);
-		return;
+	const code = action === "page-up" ? "PageUp" : "PageDown";
+	if (value === "cancel") return hardwarePages.reset();
+	if (value !== "up") {
+		hardwarePages.down(code, () => {
+			window.dispatchEvent(
+				new CustomEvent("light:playback-page-step", {
+					detail: action === "page-up" ? 1 : -1,
+				}),
+			);
+		});
 	}
-	hardwarePageKeys.add(action);
-	if (hardwarePageKeys.size === 2) {
-		for (const timer of hardwarePageTimers.values()) window.clearTimeout(timer);
-		hardwarePageTimers.clear();
-		window.dispatchEvent(new Event("light:playback-page-menu"));
-		return;
-	}
-	const previous = hardwarePageTimers.get(action);
-	if (previous != null) window.clearTimeout(previous);
-	hardwarePageTimers.set(
-		action,
-		window.setTimeout(() => {
-			hardwarePageTimers.delete(action);
-			if (hardwarePageKeys.size < 2) {
-				hardwarePageKeys.delete(action);
-				window.dispatchEvent(
-					new CustomEvent("light:playback-page-step", {
-						detail: action === "page-up" ? 1 : -1,
-					}),
-				);
-			}
-		}, 140),
-	);
+	if (value !== "down") hardwarePages.up(code);
 }
 
 function routeOrdinaryEscape() {
@@ -62,7 +47,7 @@ function routeOrdinaryEscape() {
 	// handler selects the top layer; the command beneath it must stay untouched.
 	if (
 		document.querySelector(
-			'[aria-modal="true"][role="dialog"], [aria-modal="true"][role="alertdialog"]',
+			'[data-modal-top="true"], [aria-modal="true"][role="dialog"], [aria-modal="true"][role="alertdialog"]',
 		)
 	) {
 		document.dispatchEvent(
@@ -142,6 +127,7 @@ function routeDeskAction(
 			routeOrdinaryEscape();
 			return;
 		} else if (
+			payload.action === "preload-inspect" ||
 			payload.action === "playback" ||
 			payload.action === "off" ||
 			payload.action === "diff"
@@ -170,9 +156,13 @@ function routeDeskAction(
 				}),
 			);
 			return;
-		} else if (payload.action === "set")
+		} else if (payload.action === "set") {
+			// Screen windows mirror the main session. Only the main window owns
+			// the desk keypad and its fallback SET command.
+			if (new URLSearchParams(window.location.search).get("screen")) return;
 			routeControlSurfaceIntentWithFeedback({ type: "set", source: "osc" });
-		else {
+			return;
+		} else {
 			const command = deskCommand(payload.action);
 			if (command) {
 				routeControlSurfaceIntentWithFeedback({
@@ -420,6 +410,8 @@ export function routeOperatorEvent(
 	session: SessionResponse,
 	state: ServerState,
 ) {
+	if (event.type === "hardware_connection_changed" && !event.change.connected)
+		hardwarePages.reset();
 	if (event.type !== "operator_notification") return;
 	const notification = event.notification;
 	switch (notification.type) {

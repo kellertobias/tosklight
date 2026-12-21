@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import type { NativeFrame } from "../controller/nativeFeedback";
+import { invoke, Channel } from "@tauri-apps/api/core";
 import type { ControlArgument, ControllerSettings } from "../controller/types";
 
 export type NativeSimulatorControl =
@@ -9,27 +10,47 @@ export type NativeSimulatorControl =
 export interface NativeSimulatorBridge {
 	open(
 		target: Pick<ControllerSettings, "host" | "simulatorPort">,
+		feedback: (frame: NativeFrame) => void,
 	): Promise<void>;
 	send(path: string, arguments_: ControlArgument[]): Promise<void>;
 	close(): Promise<void>;
 }
 
 export const tauriNativeSimulatorBridge: NativeSimulatorBridge = {
-	async open({ host, simulatorPort }) {
+	async open({ host, simulatorPort }, feedback) {
+		const channel = new Channel<NativeFrame>();
+		channel.onmessage = feedback;
 		await invoke("connect_native_simulator", {
 			host,
 			port: Number(simulatorPort),
+			channel,
 		});
 	},
 	async send(path, arguments_) {
 		await invoke("send_native_simulator_control", {
-			control: simulatorControl(path, arguments_),
+			controls: simulatorControls(path, arguments_),
 		});
 	},
 	async close() {
 		await invoke("disconnect_native_simulator");
 	},
 };
+
+// Encoder clicks and navigation arrive from the UI as complete gestures.
+export function simulatorControls(
+	path: string,
+	args: ControlArgument[],
+): NativeSimulatorControl[] {
+	const control = simulatorControl(path, args);
+	if (
+		control.kind === "button" &&
+		(control.control_id.startsWith("navigation-") ||
+			control.control_id.startsWith("encoder-"))
+	) {
+		return [control, { ...control, pressed: false }];
+	}
+	return [control];
+}
 
 const token = (value: ControlArgument | undefined) =>
 	String(value ?? "").toLowerCase();
@@ -52,13 +73,13 @@ export function simulatorControl(
 		if (["up", "right"].includes(action))
 			return {
 				kind: "relative",
-				control_id: `encoder-${encoder[1]}-turn`,
+				control_id: `encoder-${encoder[1]}-${action === "right" ? "secondary" : "turn"}`,
 				delta: 1,
 			};
 		if (["down", "left"].includes(action))
 			return {
 				kind: "relative",
-				control_id: `encoder-${encoder[1]}-turn`,
+				control_id: `encoder-${encoder[1]}-${action === "left" ? "secondary" : "turn"}`,
 				delta: -1,
 			};
 		throw new Error(`unsupported encoder action: ${action}`);
@@ -84,7 +105,7 @@ export function simulatorControl(
 			);
 		return {
 			kind: "absolute",
-			control_id: controlId(normalized, arguments_),
+			control_id: controlId(normalized),
 			value,
 		};
 	}
@@ -96,7 +117,7 @@ export function simulatorControl(
 			);
 		return {
 			kind: "absolute",
-			control_id: controlId(normalized, arguments_),
+			control_id: controlId(normalized),
 			value: (bpm - 1) / 998,
 		};
 	}
@@ -109,17 +130,17 @@ export function simulatorControl(
 		);
 	return {
 		kind: "button",
-		control_id: controlId(normalized, arguments_),
+		control_id: controlId(normalized),
 		pressed,
 	};
 }
 
-function controlId(path: string, arguments_: ControlArgument[]): string {
+function controlId(path: string): string {
 	const playback = /^playback\/(\d+)\/(\d+)\/(button\/[123]|fader)$/u.exec(
 		path,
 	);
 	if (playback)
-		return `playback-${playback[2]}-${playback[3].replaceAll("/", "-")}`;
+		return `page-playback-${playback[2]}-${playback[3].replaceAll("/", "-")}`;
 	if (path.includes("page-playback") || path.includes("virtual-playback"))
 		throw new Error("retired Playback addressing");
 	return path.replaceAll("/", "-").replaceAll("_", "-");

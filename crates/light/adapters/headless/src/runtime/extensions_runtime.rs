@@ -29,7 +29,7 @@ use parking_lot::{Mutex, RwLock};
 use super::{
     ApiError, AppState, ControlDesk, OSC_DESK_PATH, Session, application_millis, authenticate,
     command_http, copy_speed_group_runtime_to_configuration, emit, output_runtime_service,
-    persist_server_configuration, playback_service, refresh_speed_group_engine,
+    persist_server_configuration, refresh_speed_group_engine,
 };
 use crate::tolerant_json::TolerantJson;
 
@@ -37,6 +37,10 @@ use crate::tolerant_json::TolerantJson;
 /// because it is the desk's own vocabulary rather than an implementation detail.
 #[path = "extensions_runtime/control_names.rs"]
 mod control_names;
+mod programmer;
+mod surface;
+use programmer::{PendingKeys, apply_programmer_key, apply_programmer_modifier};
+use surface::{apply_speed_group, execute_playback};
 
 use control_names::{action_value, control_label, programmer_key_name};
 
@@ -54,103 +58,12 @@ impl ExtensionApplicationPorts for HeadlessExtensionPorts {
         bindings: &BTreeMap<String, CanonicalControlIntent>,
     ) -> FeedbackSnapshot {
         let state = self.state.read();
-        let output = state
-            .as_ref()
-            .map(|state| state.output.control_projection());
-        let desk = state
-            .as_ref()
-            .and_then(|state| extension_desk(state, context));
-        let session = state.as_ref().and_then(|state| {
-            desk.as_ref()
-                .and_then(|desk| state.sessions.operator_session_on_desk(desk.id))
-        });
-        let highlight = state.as_ref().and_then(|state| {
-            session.as_ref().and_then(|session| {
-                super::execute_highlight(
-                    state,
-                    session,
-                    light_application::HighlightCommand::status(),
-                    light_application::ActionSource::Extension,
-                    false,
-                )
-                .ok()
-            })
-        });
-        FeedbackSnapshot {
-            context: feedback_context(state.as_ref(), context),
-            revision: self.feedback_revision.load(Ordering::Acquire),
-            controls: bindings
-                .iter()
-                .map(|(id, intent)| {
-                    let mut feedback = FeedbackControlState {
-                        available: state.is_some(),
-                        enabled: state.is_some(),
-                        text: Some(control_label(intent)),
-                        ..FeedbackControlState::default()
-                    };
-                    match intent {
-                        CanonicalControlIntent::GrandMaster => {
-                            feedback.value = output.as_ref().map(|value| value.grand_master);
-                        }
-                        CanonicalControlIntent::Blackout => {
-                            feedback.selected = output.as_ref().is_some_and(|value| value.blackout);
-                            feedback.lamp = if feedback.selected {
-                                LampState::On
-                            } else {
-                                LampState::Off
-                            };
-                        }
-                        CanonicalControlIntent::Highlight { action } => {
-                            apply_highlight_feedback(&mut feedback, highlight.as_ref(), *action);
-                        }
-                        CanonicalControlIntent::PlaybackCurrent { slot, .. } => {
-                            apply_playback_feedback(
-                                &mut feedback,
-                                state.as_ref(),
-                                desk.as_ref(),
-                                None,
-                                *slot,
-                            );
-                        }
-                        CanonicalControlIntent::PlaybackExplicit { page, slot, .. } => {
-                            apply_playback_feedback(
-                                &mut feedback,
-                                state.as_ref(),
-                                desk.as_ref(),
-                                Some(*page),
-                                *slot,
-                            );
-                        }
-                        CanonicalControlIntent::SpeedGroup { group, .. } => {
-                            let snapshot = state.as_ref().and_then(|state| {
-                                "ABCDE".find(group.to_ascii_uppercase()).map(|index| {
-                                    state
-                                        .output
-                                        .speed_group_snapshot(index, application_millis(state))
-                                })
-                            });
-                            feedback.available = snapshot.is_some();
-                            feedback.enabled = snapshot.is_some();
-                            if let Some(snapshot) = snapshot {
-                                feedback.value = Some(snapshot.speed_master_scale as f32);
-                                feedback.selected = snapshot.phase_advancing;
-                                feedback.text = Some(format!(
-                                    "Speed Group {} · {:.1} BPM",
-                                    group.to_ascii_uppercase(),
-                                    snapshot.effective_bpm
-                                ));
-                            }
-                        }
-                        CanonicalControlIntent::Encoder { .. } => {
-                            feedback.ring_style =
-                                Some(light_extensions_contract::EncoderRingStyle::Dot);
-                        }
-                        _ => {}
-                    }
-                    (id.clone(), FeedbackValue::Control(feedback))
-                })
-                .collect(),
-        }
+        surface::snapshot(
+            state.as_ref(),
+            context,
+            bindings,
+            self.feedback_revision.load(Ordering::Acquire),
+        )
     }
 
     fn apply_control(
@@ -163,15 +76,25 @@ impl ExtensionApplicationPorts for HeadlessExtensionPorts {
             .read()
             .clone()
             .ok_or_else(|| PortError::new("extension application authority is not ready"))?;
-        apply_bound_control(&state, context, &input)?;
+        // A valid key can be unavailable in the current show. Report that
+        // rejection to the device without treating it as a protocol failure.
+        let rejection = apply_bound_control(&state, context, &input).err();
         let base_revision = self.feedback_revision.fetch_add(1, Ordering::AcqRel);
-        let feedback = self.feedback_snapshot(
+        let mut feedback = self.feedback_snapshot(
             context,
             &BTreeMap::from([(
                 control_id(&input.input.control).to_owned(),
                 input.intent.clone(),
             )]),
         );
+        if let Some(error) = rejection {
+            for value in feedback.controls.values_mut() {
+                if let FeedbackValue::Control(control) = value {
+                    control.error = true;
+                    control.text = Some(error.detail.clone());
+                }
+            }
+        }
         Ok(Some(FeedbackDelta {
             context: feedback.context,
             base_revision,
@@ -268,47 +191,6 @@ fn extension_desk(state: &AppState, _context: &HostControlContext) -> Option<Con
     state.installation.desk().ok()
 }
 
-fn apply_playback_feedback(
-    feedback: &mut FeedbackControlState,
-    state: Option<&AppState>,
-    desk: Option<&ControlDesk>,
-    explicit_page: Option<u16>,
-    slot: u16,
-) {
-    let Some((state, desk)) = state.zip(desk) else {
-        feedback.available = false;
-        feedback.enabled = false;
-        return;
-    };
-    let snapshot = state.output.snapshot();
-    let page = explicit_page
-        .and_then(|page| u8::try_from(page).ok())
-        .or_else(|| state.installation.command_page(desk.id).ok())
-        .unwrap_or(1);
-    let address = light_playback::PlaybackAddress::new(page, slot).ok();
-    let assigned = snapshot
-        .playback_pages
-        .iter()
-        .find(|candidate| candidate.number == page)
-        .is_some_and(|page| page.assignments.contains_key(&slot));
-    let active = address.and_then(|address| {
-        state
-            .output
-            .active_playbacks()
-            .into_iter()
-            .find(|active| active.playback_address == Some(address))
-    });
-    feedback.available = assigned;
-    feedback.enabled = assigned;
-    feedback.selected = active.is_some();
-    feedback.lamp = if feedback.selected {
-        LampState::On
-    } else {
-        LampState::Off
-    };
-    feedback.value = active.as_ref().map(|active| active.master);
-}
-
 pub(super) fn apply_highlight_feedback(
     feedback: &mut FeedbackControlState,
     highlight: Option<&light_programmer::HighlightState>,
@@ -349,7 +231,7 @@ pub(super) struct ExtensionResource {
     manager: Arc<Mutex<ExtensionManager<HeadlessExtensionPorts>>>,
     ports: Arc<HeadlessExtensionPorts>,
     replay: Arc<Mutex<BTreeMap<(uuid::Uuid, String), ExtensionRuntimeSnapshot>>>,
-    shift_held: Arc<Mutex<BTreeMap<(String, String), bool>>>,
+    pending: Arc<Mutex<PendingKeys>>,
 }
 
 impl ExtensionResource {
@@ -362,12 +244,15 @@ impl ExtensionResource {
             manager: Arc::new(Mutex::new(manager)),
             ports,
             replay: Arc::new(Mutex::new(BTreeMap::new())),
-            shift_held: Arc::new(Mutex::new(BTreeMap::new())),
+            pending: Arc::default(),
         }
     }
 
     pub(super) fn attach_state(&self, mut state: AppState) {
         state.extensions = Self::detached();
+        // Keep only transient gesture state shared. The manager owns the ports and
+        // must never be retained by its own copy of the application state.
+        state.extensions.pending = self.pending.clone();
         *self.ports.state.write() = Some(state.clone());
 
         let resource = self.clone();
@@ -378,38 +263,39 @@ impl ExtensionResource {
         );
         let lifecycle = state.lifecycle.clone();
         let task_lifecycle = lifecycle.clone();
-        lifecycle
-            .schedule(async move {
-                let mut connectivity_poll =
-                    tokio::time::interval(std::time::Duration::from_millis(100));
-                connectivity_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    tokio::select! {
-                        _ = task_lifecycle.cancelled() => break,
-                        _ = connectivity_poll.tick() => {
-                            let next_native_connected = resource.control_surface_connected();
-                            if next_native_connected != native_connected {
-                                native_connected = next_native_connected;
-                                emit(
-                                    &state,
-                                    "hardware_connection_changed",
-                                    serde_json::json!({
-                                        "connected": state.hardware_connected_with(&resource),
-                                    }),
-                                );
-                            }
-                        }
-                        delivery = events.next() => {
-                            if delivery.is_none() {
-                                break;
-                            }
-                            resource.refresh_feedback_snapshots();
+        if let Err(error) = lifecycle.schedule(async move {
+            let mut connectivity_poll =
+                tokio::time::interval(std::time::Duration::from_millis(100));
+            connectivity_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = task_lifecycle.cancelled() => break,
+                    _ = connectivity_poll.tick() => {
+                        let next_native_connected = resource.control_surface_connected();
+                        programmer::poll_holds(&resource, &state);
+                        if next_native_connected != native_connected {
+                            native_connected = next_native_connected;
+                            emit(
+                                &state,
+                                "hardware_connection_changed",
+                                serde_json::json!({
+                                    "connected": state.hardware_connected_with(&resource),
+                                }),
+                            );
                         }
                     }
+                    delivery = events.next() => {
+                        if delivery.is_none() {
+                            break;
+                        }
+                        resource.refresh_feedback_snapshots();
+                    }
                 }
-                Ok(())
-            })
-            .expect("extension feedback task must fit the startup supervisor queue");
+            }
+            Ok(())
+        }) {
+            tracing::error!(%error, "extension feedback unavailable; pending key gestures will finish on release");
+        }
     }
 
     fn detached() -> Self {
@@ -422,28 +308,12 @@ impl ExtensionResource {
             ))),
             ports,
             replay: Arc::new(Mutex::new(BTreeMap::new())),
-            shift_held: Arc::new(Mutex::new(BTreeMap::new())),
+            pending: Arc::default(),
         }
     }
 
-    fn set_shift_held(&self, host: &HostControlContext, held: bool) {
-        let key = (
-            host.extension_id.clone(),
-            host.extension_instance_id.clone(),
-        );
-        let mut controls = self.shift_held.lock();
-        if held {
-            controls.insert(key, true);
-        } else {
-            controls.remove(&key);
-        }
-    }
-
-    fn shift_held(&self, host: &HostControlContext) -> bool {
-        self.shift_held.lock().contains_key(&(
-            host.extension_id.clone(),
-            host.extension_instance_id.clone(),
-        ))
+    pub(super) fn cancel_key_gestures(&self) {
+        self.pending.lock().clear();
     }
 
     pub(super) fn rescan(&self) -> ExtensionRuntimeSnapshot {
@@ -544,7 +414,6 @@ pub(super) fn apply_bound_control(
             state,
             session.as_ref(),
             &desk,
-            context,
             light_application::PlaybackAddress::CurrentPage { position: *slot },
             *control,
             input,
@@ -561,7 +430,6 @@ pub(super) fn apply_bound_control(
             state,
             session.as_ref(),
             &desk,
-            context,
             light_application::PlaybackAddress::Playback(
                 light_playback::PlaybackAddress::new(
                     u8::try_from(*page)
@@ -609,36 +477,48 @@ pub(super) fn apply_bound_control(
             Ok(())
         }
         (CanonicalControlIntent::ProgrammerKey { key }, ControlInput::Button { pressed, .. }) => {
-            apply_programmer_key(&state, session.as_ref(), &desk, host, *key, *pressed)
+            apply_programmer_key(state, session.as_ref(), host, *key, *pressed)
+        }
+        (CanonicalControlIntent::CancelKey { key }, ControlInput::Button { pressed: true, .. }) => {
+            programmer::cancel_key(state, host, *key);
+            Ok(())
         }
         (
             CanonicalControlIntent::Modifier {
                 modifier: ModifierKey::Shift,
             },
             ControlInput::Button { pressed, .. },
-        ) => apply_programmer_modifier(&state, session.as_ref(), host, *pressed),
+        ) => apply_programmer_modifier(state, session.as_ref(), host, *pressed),
         (CanonicalControlIntent::Highlight { action }, ControlInput::Button { pressed, .. }) => {
-            if !pressed {
-                return Ok(());
-            }
-            let session = require_session(session.as_ref(), "Highlight")?;
-            super::execute_highlight(
-                &state,
-                session,
-                light_application::HighlightCommand::action(match action {
-                    HighlightControlAction::Toggle => light_programmer::HighlightAction::Toggle,
-                    HighlightControlAction::Previous => light_programmer::HighlightAction::Previous,
-                    HighlightControlAction::Next => light_programmer::HighlightAction::Next,
-                    HighlightControlAction::All => light_programmer::HighlightAction::All,
-                }),
-                light_application::ActionSource::Extension,
-                false,
-            )
-            .map_err(|error| PortError::new(error.message))?;
-            Ok(())
+            let key = match action {
+                HighlightControlAction::Toggle => ProgrammerKey::Highlight,
+                HighlightControlAction::Previous => ProgrammerKey::Previous,
+                HighlightControlAction::Next => ProgrammerKey::Next,
+                HighlightControlAction::All => ProgrammerKey::All,
+            };
+            apply_programmer_key(state, session.as_ref(), host, key, *pressed)
+        }
+        (
+            CanonicalControlIntent::Navigation {
+                action: action @ (NavigationAction::PageUp | NavigationAction::PageDown),
+            },
+            ControlInput::Button { pressed, .. },
+        ) => {
+            let key = if *action == NavigationAction::PageUp {
+                ProgrammerKey::PageUp
+            } else {
+                ProgrammerKey::PageDown
+            };
+            apply_programmer_key(state, session.as_ref(), host, key, *pressed)
         }
         (CanonicalControlIntent::SpeedGroup { group, control }, input) => {
-            apply_speed_group(&state, *group, *control, input)
+            apply_speed_group(state, session.as_ref(), *group, *control, input)
+        }
+        (CanonicalControlIntent::FadeTime { target }, ControlInput::Absolute { value, .. })
+            if (0.0..=1.0).contains(value) =>
+        {
+            super::osc_feedback::apply_fade(state, target.path(), *value);
+            Ok(())
         }
         (intent, input) => {
             let Some(notification) = desk_action_notification(intent, input) else {
@@ -671,360 +551,6 @@ fn require_session<'a>(
     session.ok_or_else(|| PortError::new(format!("{control} requires a connected desk session")))
 }
 
-fn apply_programmer_key(
-    state: &AppState,
-    session: Option<&Session>,
-    desk: &ControlDesk,
-    host: &HostControlContext,
-    key: ProgrammerKey,
-    pressed: bool,
-) -> Result<(), PortError> {
-    let session = require_session(session, "Programmer control")?;
-    let shifted = state.extensions.shift_held(host);
-    if pressed
-        && super::file_manager::route_control_input(
-            state,
-            session,
-            programmer_key_name(key),
-            "extension",
-        )
-    {
-        return Ok(());
-    }
-    if key == ProgrammerKey::Set
-        && pressed
-        && state.programming.get(session.id).is_some_and(|programmer| {
-            matches!(programmer.command_line.trim(), "" | "FIXTURE" | "GROUP")
-        })
-    {
-        emit(
-            state,
-            "desk_action",
-            serde_json::json!({
-                "path": OSC_DESK_PATH,
-                "desk_id": desk.id,
-                "session_id": session.id,
-                "action": "set",
-                "source": "extension",
-                "extension_id": host.extension_id,
-                "extension_instance_id": host.extension_instance_id,
-            }),
-        );
-        return Ok(());
-    }
-    let key = application_programmer_key(key);
-    let gesture = pressed.then(|| {
-        let current = state
-            .programming
-            .get(session.id)
-            .map(|programmer| programmer.command_line)
-            .unwrap_or_default();
-        let repeated = if shifted {
-            match key {
-                light_programmer::command_line::CommandKey::Group => {
-                    current.trim_end().ends_with("FIXTURE")
-                }
-                light_programmer::command_line::CommandKey::Divide => {
-                    current.trim_end().ends_with("GO TO")
-                }
-                light_programmer::command_line::CommandKey::Clear => {
-                    current.trim_end().ends_with("FREEZE")
-                }
-                light_programmer::command_line::CommandKey::Digit(digit) => [
-                    "ALL",
-                    "INTENSITY",
-                    "COLOR",
-                    "POSITION",
-                    "BEAM",
-                    "DYNAMICS",
-                    "SHAPERS",
-                    "FOCUS",
-                    "CONTROL",
-                    "MEDIA",
-                ]
-                .get(usize::from(digit))
-                .is_some_and(|family| current.trim_end().ends_with(family)),
-                _ => false,
-            }
-        } else {
-            key == light_programmer::command_line::CommandKey::Off
-                && current.trim_end().ends_with("OFF")
-        };
-        light_programmer::command_line::CommandGesture {
-            kind: if repeated {
-                light_programmer::command_line::CommandGestureKind::Double
-            } else {
-                light_programmer::command_line::CommandGestureKind::Regular
-            },
-            shifted,
-        }
-    });
-    if let Some(gesture) = gesture {
-        let current = state
-            .programming
-            .command_line_state(session.id)
-            .ok_or_else(|| PortError::new("Programmer command line is unavailable"))?;
-        if let light_programmer::command_line::CommandGestureIntent::Immediate(action) =
-            light_programmer::command_line::command_gesture_intent(&current, key, gesture)
-        {
-            let action = match action {
-                light_programmer::command_line::CommandImmediateAction::RunningOutput => {
-                    "running-output"
-                }
-                light_programmer::command_line::CommandImmediateAction::Lock => "shift-enter",
-                light_programmer::command_line::CommandImmediateAction::Undo => "shift-escape",
-                light_programmer::command_line::CommandImmediateAction::ClearPreload => {
-                    "shift-preload"
-                }
-                light_programmer::command_line::CommandImmediateAction::AlignOff => "shift-align",
-                _ => return Ok(()),
-            };
-            emit(
-                state,
-                "desk_action",
-                serde_json::json!({
-                    "path": OSC_DESK_PATH,
-                    "desk_id": desk.id,
-                    "session_id": session.id,
-                    "action": action,
-                    "source": "extension",
-                    "extension_id": host.extension_id,
-                    "extension_instance_id": host.extension_instance_id,
-                }),
-            );
-            return Ok(());
-        }
-    }
-    apply_application_programmer_key(state, session, key, pressed, gesture)
-}
-
-fn apply_application_programmer_key(
-    state: &AppState,
-    session: &Session,
-    key: light_programmer::command_line::CommandKey,
-    pressed: bool,
-    gesture: Option<light_programmer::command_line::CommandGesture>,
-) -> Result<(), PortError> {
-    let context = light_application::ActionContext::operator(
-        session.desk.id,
-        session.id.0,
-        light_application::ActionSource::Extension,
-    );
-    let command = light_application::ProgrammingCommand::ApplyKey {
-        key,
-        phase: if pressed {
-            light_programmer::command_line::CommandKeyPhase::Press
-        } else {
-            light_programmer::command_line::CommandKeyPhase::Release
-        },
-        gesture,
-        execute_policy: light_application::ExecutionPolicy::Compatibility,
-    };
-    let resources =
-        command_http::preload_resources::for_command(state, session, &context, &command)
-            .map_err(|error| PortError::new(error.message))?;
-    let _activation = super::programming_interaction::try_programming_activation(state)
-        .map_err(PortError::new)?;
-    let result = command_http::run_service_with_preload_resources(
-        state,
-        session,
-        context,
-        command,
-        "extension",
-        resources,
-    )
-    .map_err(|error| PortError::new(error.message))?;
-    if let Some(warning) =
-        command_http::publish_service_result(state, session, &result, "extension", None, None)
-    {
-        return Err(PortError::new(warning));
-    }
-    Ok(())
-}
-
-fn apply_programmer_modifier(
-    state: &AppState,
-    session: Option<&Session>,
-    host: &HostControlContext,
-    pressed: bool,
-) -> Result<(), PortError> {
-    let session = require_session(session, "Programmer modifier")?;
-    apply_application_programmer_key(
-        state,
-        session,
-        light_programmer::command_line::CommandKey::Shift,
-        pressed,
-        None,
-    )?;
-    state.extensions.set_shift_held(host, pressed);
-    Ok(())
-}
-
-fn apply_speed_group(
-    state: &AppState,
-    group: char,
-    control: SpeedGroupControl,
-    input: &ControlInput,
-) -> Result<(), PortError> {
-    let index = "ABCDE"
-        .find(group.to_ascii_uppercase())
-        .ok_or_else(|| PortError::new("Speed Group must be A-E"))?;
-    let now = application_millis(state);
-    let affected = match (control, input) {
-        (SpeedGroupControl::Tap, ControlInput::Button { pressed: true, .. }) => {
-            state.output.apply_speed_group_action(index, now, "learn")
-        }
-        (SpeedGroupControl::Double, ControlInput::Button { pressed: true, .. }) => {
-            state.output.apply_speed_group_action(index, now, "double")
-        }
-        (SpeedGroupControl::Half, ControlInput::Button { pressed: true, .. }) => {
-            state.output.apply_speed_group_action(index, now, "half")
-        }
-        (SpeedGroupControl::Level, ControlInput::Absolute { value, .. }) => {
-            state.output.set_speed_group_level(index, now, *value)
-        }
-        (
-            SpeedGroupControl::Tap | SpeedGroupControl::Double | SpeedGroupControl::Half,
-            ControlInput::Button { pressed: false, .. },
-        ) => return Ok(()),
-        _ => {
-            return Err(PortError::new(
-                "control value does not match Speed Group binding",
-            ));
-        }
-    }
-    .map_err(|error| PortError::new(error.message))?;
-    copy_speed_group_runtime_to_configuration(state, &affected);
-    persist_server_configuration(state).map_err(|error| PortError::new(error.message))?;
-    let snapshots = refresh_speed_group_engine(state);
-    emit(
-        state,
-        "speed_group_action",
-        serde_json::json!({
-            "group": group.to_ascii_uppercase().to_string(),
-            "path": OSC_DESK_PATH,
-            "source": "extension",
-            "action": match control {
-                SpeedGroupControl::Tap => "learn",
-                SpeedGroupControl::Double => "double",
-                SpeedGroupControl::Half => "half",
-                SpeedGroupControl::Level => "level",
-            },
-            "snapshot": snapshots[index],
-        }),
-    );
-    Ok(())
-}
-
-fn application_programmer_key(key: ProgrammerKey) -> light_programmer::command_line::CommandKey {
-    use ProgrammerKey::*;
-    use light_programmer::command_line::CommandKey as App;
-    match key {
-        Zero => App::Digit(0),
-        One => App::Digit(1),
-        Two => App::Digit(2),
-        Three => App::Digit(3),
-        Four => App::Digit(4),
-        Five => App::Digit(5),
-        Six => App::Digit(6),
-        Seven => App::Digit(7),
-        Eight => App::Digit(8),
-        Nine => App::Digit(9),
-        Plus => App::Plus,
-        Minus => App::Minus,
-        Point => App::Dot,
-        At => App::At,
-        Enter => App::Enter,
-        Clear => App::Clear,
-        Undo => App::Undo,
-        Group => App::Group,
-        Cue => App::Cue,
-        Playback => App::Playback,
-        Off => App::Off,
-        Record => App::Record,
-        Preload => App::Preload,
-        Delete => App::Delete,
-        Copy => App::Copy,
-        Move => App::Move,
-        Set => App::Set,
-        Time => App::Time,
-        Thru => App::Thru,
-        Divide => App::Divide,
-        Backspace => App::Backspace,
-        Escape => App::Escape,
-        Highlight => App::Highlight,
-        Previous => App::Previous,
-        Next => App::Next,
-        All => App::All,
-        EncoderPlayback => App::EncoderPlayback,
-        PageUp => App::PageUp,
-        PageDown => App::PageDown,
-        Align => App::Align,
-        Fade => App::Fade,
-    }
-}
-
-fn execute_playback(
-    state: &AppState,
-    session: Option<&Session>,
-    desk: &ControlDesk,
-    context: light_application::ActionContext,
-    address: light_application::PlaybackAddress,
-    control: PlaybackControl,
-    input: &ControlInput,
-    host: &HostControlContext,
-) -> Result<(), PortError> {
-    let action = match (control, input) {
-        (PlaybackControl::Master, ControlInput::Absolute { value, .. }) => {
-            light_application::PlaybackAction::Master(light_application::PlaybackLevel::new(*value))
-        }
-        (PlaybackControl::ButtonOne, ControlInput::Button { pressed, .. }) => {
-            light_application::PlaybackAction::ConfiguredButton {
-                number: 1,
-                pressed: *pressed,
-            }
-        }
-        (PlaybackControl::ButtonTwo, ControlInput::Button { pressed, .. }) => {
-            light_application::PlaybackAction::ConfiguredButton {
-                number: 2,
-                pressed: *pressed,
-            }
-        }
-        (PlaybackControl::ButtonThree, ControlInput::Button { pressed, .. }) => {
-            light_application::PlaybackAction::ConfiguredButton {
-                number: 3,
-                pressed: *pressed,
-            }
-        }
-        _ => {
-            return Err(PortError::new(
-                "control value does not match playback binding",
-            ));
-        }
-    };
-    playback_service::execute(
-        state,
-        session,
-        Some(desk),
-        context,
-        light_application::PlaybackCommand {
-            address,
-            action,
-            control_source: light_playback::PlaybackControlSource {
-                surface_id: format!(
-                    "extension:{}:{}:{}",
-                    host.extension_instance_id.len(),
-                    host.extension_instance_id,
-                    control_id(input)
-                ),
-                control_id: 1,
-            },
-        },
-    )
-    .map_err(|error| PortError::new(error.message))?;
-    Ok(())
-}
-
 struct DeskActionProjection {
     action: Option<String>,
     control: Option<String>,
@@ -1044,6 +570,9 @@ fn desk_action_notification(
             }),
             _ => return None,
         },
+        CanonicalControlIntent::Navigation {
+            action: NavigationAction::Diff,
+        } => pressed(input).then(|| "diff".into()),
         CanonicalControlIntent::Navigation {
             action: NavigationAction::Menu,
         } => pressed(input).then(|| "menu".into()),
@@ -1068,15 +597,31 @@ fn desk_action_notification(
         CanonicalControlIntent::DeskCommand { command } => {
             pressed(input).then(|| format!("desk-{command:?}").to_ascii_lowercase())
         }
-        CanonicalControlIntent::Navigation { .. } | CanonicalControlIntent::Encoder { .. } => None,
+        CanonicalControlIntent::Navigation { .. }
+        | CanonicalControlIntent::Encoder { .. }
+        | CanonicalControlIntent::SecondaryEncoder { .. } => None,
+        CanonicalControlIntent::FadeTime { .. } | CanonicalControlIntent::CancelKey { .. } => {
+            return None;
+        }
         CanonicalControlIntent::PlaybackCurrent { .. }
         | CanonicalControlIntent::PlaybackExplicit { .. }
         | CanonicalControlIntent::GrandMaster
         | CanonicalControlIntent::Blackout => return None,
     };
     let (control, value) = match intent {
-        CanonicalControlIntent::Navigation { action } if action_value(*action).is_some() => {
+        CanonicalControlIntent::Navigation { action }
+            if pressed(input) && action_value(*action).is_some() =>
+        {
             (Some("nav".into()), action_value(*action).map(str::to_owned))
+        }
+        CanonicalControlIntent::SecondaryEncoder { index } => {
+            let ControlInput::Relative { delta, .. } = input else {
+                return None;
+            };
+            (
+                Some(format!("encode/{index}")),
+                Some(if *delta > 0 { "right" } else { "left" }.into()),
+            )
         }
         CanonicalControlIntent::Encoder { index } => {
             let value = match input {

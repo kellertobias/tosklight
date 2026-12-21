@@ -684,10 +684,7 @@ async fn dynamic_http_routes_use_runtime_instance_identity_and_project_authorita
     // A Speed Group changed from elsewhere, then paused, is reported by the next snapshot
     // even though the running instance itself uses a fixed speed.
     let now = u64::try_from(state.output.application_time().timestamp_millis()).unwrap();
-    state
-        .output
-        .set_manual_speed_group(1, 90.0, now, true)
-        .unwrap();
+    state.output.set_speed_group_rate(1, 90.0, now).unwrap();
     state.output.configure_speed_group_test_state(
         1,
         state.output.speed_group_sound_config(1),

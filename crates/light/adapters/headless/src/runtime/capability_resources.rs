@@ -664,8 +664,10 @@ impl ReplayResource {
 }
 
 mod active_show;
+mod desk_keys;
 mod events;
 mod installation;
+pub(super) use desk_keys::*;
 mod integrations;
 mod lifecycle;
 mod media_replay;

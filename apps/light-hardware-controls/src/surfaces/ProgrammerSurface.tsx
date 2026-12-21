@@ -6,6 +6,8 @@ import {
 	type ProgrammerControlAction,
 } from "@tosklight/ui/control-surface-contracts";
 import {
+	COMMAND_HOLD_MS,
+	RECORD_HOLD_MS,
 	type NumericPadSection,
 	numericPadLayout,
 	oscProgrammerActionForKey,
@@ -28,6 +30,7 @@ interface ProgrammerSurfaceProps {
 	highlight: HighlightFeedback;
 	send: SendControl;
 	nativeSimulator?: boolean;
+	fades?: Record<string, number>;
 }
 
 export function ProgrammerSurface({
@@ -36,17 +39,9 @@ export function ProgrammerSurface({
 	highlight,
 	send,
 	nativeSimulator = false,
+	fades = {},
 }: ProgrammerSurfaceProps) {
-	const actionIds = useRef(new Map<ProgrammerControlAction, string>());
-	const action = (name: ProgrammerControlAction, down: boolean) => {
-		const requestId = down
-			? actionRequestId()
-			: (actionIds.current.get(name) ?? actionRequestId());
-		if (down) actionIds.current.set(name, requestId);
-		else actionIds.current.delete(name);
-		send(controlSurfaceOscPaths.programmer(name), [down, requestId]);
-	};
-
+	const { action, gesture } = useProgrammerActions(send, nativeSimulator);
 	const renderKeypadSection = (section: NumericPadSection) =>
 		numericPadLayout
 			.filter((item) => item.section === section)
@@ -60,7 +55,7 @@ export function ProgrammerSurface({
 						keypadKey={key}
 						className={`key-${actionName} ${key === "ENT" ? "key-enter" : ""}`}
 						label={softwareKeyLabel(key)}
-						disabled={nativeSimulator && actionName === "diff"}
+						{...gesture(actionName)}
 						style={{
 							gridColumn: sectionColumn,
 							gridRow: `${displayRow} / span ${rowSpan}`,
@@ -92,6 +87,7 @@ export function ProgrammerSurface({
 							gridColumn: `${attachedProgrammerActionLayout.record.column} / span ${attachedProgrammerActionLayout.record.columnSpan}`,
 							gridRow: `${attachedProgrammerActionLayout.record.row} / span ${attachedProgrammerActionLayout.record.rowSpan}`,
 						}}
+						{...gesture("record")}
 						onDown={() => action("record", true)}
 						onUp={() => action("record", false)}
 					/>
@@ -103,6 +99,7 @@ export function ProgrammerSurface({
 							gridColumn: `${attachedProgrammerActionLayout.preload.column} / span ${attachedProgrammerActionLayout.preload.columnSpan}`,
 							gridRow: `${attachedProgrammerActionLayout.preload.row} / span ${attachedProgrammerActionLayout.preload.rowSpan}`,
 						}}
+						{...gesture("preload")}
 						onDown={() => action("preload", true)}
 						onUp={() => action("preload", false)}
 					/>
@@ -136,21 +133,21 @@ export function ProgrammerSurface({
 					path={controlSurfaceOscPaths.programmerFade("programmer")}
 					maximum={20}
 					send={send}
-					disabled={nativeSimulator}
+					feedback={fades["prog-fade"]}
 				/>
 				<TimeFader
 					label="Cue Fade"
 					path={controlSurfaceOscPaths.programmerFade("cue")}
 					maximum={60}
 					send={send}
-					disabled={nativeSimulator}
+					feedback={fades["cue-fade"]}
 				/>
 				<TimeFader
 					label="Release"
 					path={controlSurfaceOscPaths.programmerFade("release")}
 					maximum={60}
 					send={send}
-					disabled={nativeSimulator}
+					feedback={fades["release-fade"]}
 				/>
 			</div>
 		</aside>
@@ -181,4 +178,40 @@ function highlightActionEnabled(
 	if (action === "previous") return highlight.canPrevious;
 	if (action === "next") return highlight.canNext;
 	return true;
+}
+
+function useProgrammerActions(send: SendControl, nativeSimulator: boolean) {
+	const actionIds = useRef(new Map<ProgrammerControlAction, string>());
+	const action = (name: ProgrammerControlAction, down: boolean) => {
+		const requestId = down
+			? actionRequestId()
+			: (actionIds.current.get(name) ?? actionRequestId());
+		if (down) actionIds.current.set(name, requestId);
+		else actionIds.current.delete(name);
+		send(controlSurfaceOscPaths.programmer(name), [down, requestId]);
+	};
+
+	// OSC hold actions are complete gestures. Never send a speculative PRELOAD
+	// press while the operator might still be holding it for inspection.
+	function gesture(name: ProgrammerControlAction) {
+		if (!["record", "group", "preload"].includes(name)) return {};
+		const path = controlSurfaceOscPaths.programmer(name);
+		const holdMs = name === "record" ? RECORD_HOLD_MS : COMMAND_HOLD_MS;
+		if (nativeSimulator)
+			return {
+				holdMs,
+				onCancel: () => {
+					const cancel = path + "/cancel";
+					send(cancel, [true]);
+					send(cancel, [false]);
+					action(name, false);
+				},
+			};
+		return {
+			holdMs,
+			onHold: () => send(path + "/hold", [true, actionRequestId()]),
+		};
+	}
+
+	return { action, gesture };
 }

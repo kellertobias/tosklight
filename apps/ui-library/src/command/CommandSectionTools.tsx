@@ -2,8 +2,8 @@ import {
 	type ComponentProps,
 	type CSSProperties,
 	type ReactNode,
-	useRef,
 } from "react";
+import { useCommandPress } from "./useCommandPress";
 import { Button } from "../common";
 import {
 	type NumericPadLayoutItem,
@@ -137,36 +137,8 @@ function ProgrammerKeyButton({
 	onPress: () => void;
 	onHold?: () => void;
 }) {
-	const timer = useRef<number | null>(null);
-	const held = useRef(false);
-	const cancel = () => {
-		if (timer.current != null) window.clearTimeout(timer.current);
-		timer.current = null;
-	};
-	return (
-		<Button
-			{...props}
-			onPointerDown={() => {
-				held.current = false;
-				if (!onHold) return;
-				timer.current = window.setTimeout(() => {
-					timer.current = null;
-					held.current = true;
-					onHold();
-				}, 650);
-			}}
-			onPointerUp={cancel}
-			onPointerCancel={cancel}
-			onPointerLeave={cancel}
-			onClick={() => {
-				cancel();
-				if (!held.current) onPress();
-				held.current = false;
-			}}
-		>
-			{children}
-		</Button>
-	);
+	const press = useCommandPress(onPress, onHold, false, undefined, !props.disabled);
+	return <Button {...props} {...press}>{children}</Button>;
 }
 
 export interface SpeedGroupViewModel {

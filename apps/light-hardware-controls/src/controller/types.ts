@@ -20,9 +20,11 @@ export interface FeedbackMessage {
 export interface FeedbackState {
 	connected: boolean;
 	page: number;
+	fades: Record<string, number>;
 	levels: Record<string, number>;
 	lamps: Record<string, Lamp>;
 	speedBpms: Record<number, number>;
+	manualRateReceived?: Record<number, boolean>;
 	highlight: HighlightFeedback;
 	updateArmed: boolean;
 	alignActive: boolean;
@@ -68,6 +70,7 @@ export const darkLamp: Lamp = { color: "#25303a", state: "off" };
 export const initialFeedbackState: FeedbackState = {
 	connected: false,
 	page: 1,
+	fades: {},
 	levels: {},
 	lamps: {},
 	speedBpms: {},

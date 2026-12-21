@@ -6,6 +6,10 @@ fn active_osc_subscribers(state: &AppState) -> Vec<OscSubscriber> {
         .integrations
         .active_osc_subscribers(now, Duration::from_secs(20));
     for (client_id, session_id, source) in expired {
+        state
+            .integrations
+            .desk_keys()
+            .cancel(state, |owner| *owner == KeyOwner::Osc(source));
         if let Some(session) = state.sessions.session(session_id) {
             if let Err(error) = super::playback_control_disconnect::cancel_for_desk(
                 state,
@@ -39,7 +43,26 @@ pub(super) fn send_osc_feedback(state: &AppState, _full: bool) {
     let subscribers = active_osc_subscribers(state);
     // Desk illumination also applies before a show is open.
     if let Some(desk) = osc_control_desk(state) {
+        let timing = state.installation.configuration();
+        let levels = [
+            ("prog-fade", timing.programmer_fade_millis as f32 / 20_000.0),
+            (
+                "cue-fade",
+                timing.sequence_master_fade_millis as f32 / 60_000.0,
+            ),
+            ("release-fade", timing.release_fade_millis as f32 / 60_000.0),
+        ];
         for subscriber in &subscribers {
+            if subscriber.capability.may_program() {
+                for (key, level) in levels {
+                    send_osc(
+                        state,
+                        subscriber.target,
+                        format!("/light/{}/feedback/programmer/{key}", subscriber.path),
+                        vec![OscArgument::Float(level.clamp(0.0, 1.0))],
+                    );
+                }
+            }
             send_osc(
                 state,
                 subscriber.target,

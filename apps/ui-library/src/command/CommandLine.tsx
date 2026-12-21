@@ -7,6 +7,8 @@ import {
 } from "./useCommandFeedback";
 import { ModalTitleBar } from "../common/ModalTitleBar";
 import "./CommandContext.css";
+import { COMMAND_HOLD_MS, RECORD_HOLD_MS } from "../programmerKeypad";
+import { useCommandPress } from "./useCommandPress";
 import { CommandModeToggle } from "./CommandModeToggle";
 
 export type CommandLineMode = "programmer" | "playbacks";
@@ -78,9 +80,7 @@ export interface CommandLineProps {
 	onAcknowledgeCommandError: () => void;
 	onPersistentErrorOpenChange: (open: boolean) => void;
 	onAcknowledgePersistentError: () => void;
-	onRecordStart: (shifted: boolean) => void;
-	onRecordEnd: () => void;
-	onRecordCancel: () => void;
+	onRecordHold: (shifted: boolean) => void;
 	onRecordComplete: (shifted: boolean) => void;
 	onAdvancePreload: (shifted: boolean) => void | Promise<void>;
 	onInspectPreload: () => void | Promise<void>;
@@ -329,12 +329,21 @@ function PersistentErrorPopover({
 }
 
 function CommandRecordPreload(props: CommandLineProps) {
-	const preloadHold = useRef<number | null>(null);
-	const preloadHeld = useRef(false);
-	const cancelPreloadHold = () => {
-		if (preloadHold.current !== null) window.clearTimeout(preloadHold.current);
-		preloadHold.current = null;
-	};
+	const connected = props.status.connection === "connected";
+	const record = useCommandPress(
+		props.onRecordComplete,
+		props.onRecordHold,
+		props.recordShiftArmed,
+		RECORD_HOLD_MS,
+		connected,
+	);
+	const preload = useCommandPress(
+		props.onAdvancePreload,
+		props.onInspectPreload,
+		props.recordShiftArmed,
+		COMMAND_HOLD_MS,
+		connected && props.preloadReady,
+	);
 	const recordClass =
 		props.recordState === "update-armed"
 			? "update-armed"
@@ -361,14 +370,7 @@ function CommandRecordPreload(props: CommandLineProps) {
 				aria-label={
 					props.recordShiftArmed ? `${recordLabel}, Shift: UPDATE` : recordLabel
 				}
-				onPointerDown={(event) =>
-					props.onRecordStart(props.recordShiftArmed || event.shiftKey)
-				}
-				onPointerUp={props.onRecordEnd}
-				onPointerCancel={props.onRecordCancel}
-				onClick={(event) =>
-					props.onRecordComplete(props.recordShiftArmed || event.shiftKey)
-				}
+				{...record}
 			>
 				<ShiftedKeyCaption
 					primary={recordLabel}
@@ -391,21 +393,7 @@ function CommandRecordPreload(props: CommandLineProps) {
 							? "Hold to inspect and edit the pending Preload"
 							: undefined
 				}
-				onPointerDown={() => {
-					preloadHeld.current = false;
-					preloadHold.current = window.setTimeout(() => {
-						preloadHeld.current = true;
-						void props.onInspectPreload();
-					}, 650);
-				}}
-				onPointerUp={cancelPreloadHold}
-				onPointerCancel={cancelPreloadHold}
-				onContextMenu={(event) => event.preventDefault()}
-				onClick={(event) => {
-					if (!preloadHeld.current)
-						void props.onAdvancePreload(props.recordShiftArmed || event.shiftKey);
-					preloadHeld.current = false;
-				}}
+				{...preload}
 			>
 				<ShiftedKeyCaption
 					primary={props.preloadLabel}

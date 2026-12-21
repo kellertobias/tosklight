@@ -42,7 +42,6 @@ import {
 	useOSCCommandRejections,
 	useUnexpectedCommandHistory,
 } from "./commandLine/useCommandRejectionHistory";
-import { useRecordGesture } from "./commandLine/useRecordGesture";
 import { useProgrammingInteractionStore } from "../../features/programmingInteraction/ProgrammingInteractionView";
 import { useNumericPadController } from "./numericPad/useNumericPadController";
 import "./CommandLineHistory.css";
@@ -232,7 +231,8 @@ function useProgrammerHardwareKeys(
 			if (key === "cue") numericPad.press("CUE", "hardware");
 			if (key === "escape") escape();
 			if (key === "enter") numericPad.press("ENT", "hardware");
-			if (key === "preload") numericPad.press("PRE", "hardware");
+			if (key === "preload") void numericPad.advancePreload();
+			if (key === "preload-inspect") numericPad.hold("PRE");
 			if (key === "mov") numericPad.press("MOV", "hardware");
 		};
 		window.addEventListener("light:control-mode-toggle", toggle);
@@ -296,6 +296,23 @@ async function executeWithFeedback(
 	} finally {
 		if (executing.current === feedback) executing.current = undefined;
 	}
+}
+
+function useRecordArming(
+	command: ReturnType<typeof useCommandLineSurface>,
+	cueListSetArmed: boolean,
+	dispatch: AppDispatch,
+) {
+	// A remote REC already changed the shared command. Mirror that intent without
+	// sending a second write or interpreting RECORD DEFAULT as another press.
+	useEffect(() => {
+		if (!command.ready) return;
+		const armed = /^RECORD$/i.test(command.text.trim());
+		if (armed && cueListSetArmed)
+			dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
+		if (armed || command.pristine)
+			dispatch({ type: "SET_STORE_ARMED", value: armed });
+	}, [command.ready, command.text, command.pristine, dispatch]);
 }
 
 function useCommandLineBarModel() {
@@ -369,20 +386,13 @@ function useCommandLineBarModel() {
 				"unexpected",
 			);
 	};
-	const toggleRecord = () => armRecordOrChoose(state, dispatch, replaceCommand);
+	useRecordArming(command, state.cueListSetArmed, dispatch);
+	const toggleRecord = () => numericPad.toggleRecord(replaceCommand);
 	const armUpdateOrMenu = () => armUpdateOrChoose(state, dispatch, replaceCommand);
-	const record = useRecordGesture({ armUpdateOrMenu, toggleRecord });
-	const advancePreload = async (shifted = false) => {
-		if (!preload.ready || !preload.actions) return;
-		if (shifted || state.shiftArmed) {
-			await preload.actions.clearPending();
-			return;
-		}
-		if (preload.armed) await preload.actions.go();
-		else await preload.actions.enter();
-	};
-	const inspectPreload = () =>
-		dispatch({ type: "SET_MODAL", modal: "preloadStoreOpen", value: true });
+	const inspectRecord = (shifted: boolean) => void numericPad.hold("REC", shifted);
+	const record = (shifted: boolean) => shifted ? armUpdateOrMenu() : toggleRecord();
+	const advancePreload = numericPad.advancePreload;
+	const inspectPreload = () => void numericPad.hold("PRE");
 	const openSystemControls = () =>
 		openSystemControlsModal(dispatch, deskDiagnostics.length > 0);
 	const toggleControlMode = () => dispatch({ type: "TOGGLE_CONTROL_MODE" });
@@ -401,7 +411,8 @@ function useCommandLineBarModel() {
 		numericPad.escape();
 	};
 	useProgrammerHardwareKeys(numericPad, dispatch, toggleControlMode, escape);
-	useCommandLineShortcuts(hardware, {
+	const status = useCommandLineStatus(deskDiagnostics[0]?.title ?? null);
+	useCommandLineShortcuts(hardware || status.connection !== "connected", {
 		completed,
 		commandLine: command.text,
 		commandTargetMode: command.target,
@@ -412,16 +423,16 @@ function useCommandLineBarModel() {
 		escape,
 		pressSet: () => numericPad.press("SET", "keyboard"),
 		toggleRecord,
-		advancePreload: () => void advancePreload(),
+		inspectRecord,
+		advancePreload,
 		inspectPreload,
 		clear: () => numericPad.press("CLR"),
 		toggleFixtureFreeze: () => void numericPad.toggleFixtureFreeze(),
 		selectFixtureFreezeFamily: (key) =>
 			void numericPad.selectFixtureFreezeFamily(key),
 		undo: () => numericPad.press("UND"),
-		pressKey: (key) => numericPad.press(key, "keyboard"),
+		pressKey: (key, shifted) => numericPad.press(key, "keyboard", shifted),
 	});
-	const status = useCommandLineStatus(deskDiagnostics[0]?.title ?? null);
 	return {
 		state,
 		hardware,
@@ -438,6 +449,7 @@ function useCommandLineBarModel() {
 		replaceCommand,
 		execute,
 		record,
+		inspectRecord,
 		advancePreload,
 		inspectPreload,
 		openSystemControls,
@@ -517,10 +529,8 @@ export function CommandLineBar() {
 				onAcknowledgeCommandError={model.errors.acknowledgeCommand}
 				onPersistentErrorOpenChange={model.errors.setErrorOpen}
 				onAcknowledgePersistentError={model.errors.acknowledgePersistent}
-				onRecordStart={model.record.begin}
-				onRecordEnd={model.record.end}
-				onRecordCancel={model.record.cancel}
-				onRecordComplete={model.record.complete}
+				onRecordHold={model.inspectRecord}
+				onRecordComplete={model.record}
 				onAdvancePreload={model.advancePreload}
 				onInspectPreload={model.inspectPreload}
 				onEscape={model.undo}
@@ -560,22 +570,6 @@ export function SoloCommandEditor({ editor }: {
 }
 
 type AppDispatch = ReturnType<typeof useApp>["dispatch"];
-
-/** RECORD arms Record; RECORD RECORD asks how this Record stores the programmer. */
-function armRecordOrChoose(
-	state: ReturnType<typeof useApp>["state"],
-	dispatch: AppDispatch,
-	replaceCommand: (text: string) => unknown,
-) {
-	if (state.storeArmed) {
-		dispatch({ type: "SET_MODAL", modal: "recordChoiceOpen", value: true });
-		return;
-	}
-	if (state.cueListSetArmed)
-		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
-	dispatch({ type: "SET_STORE_ARMED", value: true });
-	replaceCommand("RECORD ");
-}
 
 function armUpdateOrChoose(
 	state: ReturnType<typeof useApp>["state"],

@@ -5,7 +5,7 @@ mod osc;
 
 use tauri::Manager;
 
-fn main() {
+fn main() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(osc::ClientState::default())
         .manage(native_simulator::SimulatorState::default())
@@ -24,5 +24,4 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("failed to run ToskLight Hardware Controls")
 }

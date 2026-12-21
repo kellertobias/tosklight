@@ -179,13 +179,7 @@ async fn speed_group_action(
         let bpm = request
             .bpm
             .ok_or_else(|| ApiError::bad_request("set_bpm requires bpm"))?;
-        let now = speed_groups::application_millis(&state);
-        state.output.set_manual_speed_group(index, bpm, now, true)?;
-        speed_groups::copy_speed_group_runtime_to_configuration(&state, &[index]);
-        state.installation.update_configuration(|configuration| {
-            configuration.speed_group_sources[index] = SpeedGroupSource::Manual;
-        });
-        state.output.clear_sound_capture_owner(index);
+        speed_groups::apply_surface_tempo(&state, index, Some(bpm))?;
         speed_groups::persist_server_configuration(&state)?;
         let snapshots = speed_groups::refresh_speed_group_engine(&state);
         return Ok(Json(speed_groups::speed_group_response(

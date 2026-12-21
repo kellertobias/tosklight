@@ -65,7 +65,11 @@ pub(super) fn replace_last_word(value: &str, replacement: &str) -> String {
     let start = trimmed
         .char_indices()
         .rev()
-        .find_map(|(index, character)| character.is_whitespace().then_some(index + 1))
+        .find_map(|(index, character)| {
+            character
+                .is_whitespace()
+                .then_some(index + character.len_utf8())
+        })
         .unwrap_or(0);
     format!("{}{replacement}", &trimmed[..start])
 }

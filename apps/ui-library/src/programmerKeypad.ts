@@ -1,5 +1,8 @@
 import type { ProgrammerControlAction } from "./controlSurfaceContracts";
 
+export const COMMAND_HOLD_MS = 650;
+export const RECORD_HOLD_MS = 2500;
+
 export type DigitKey =
 	| "0"
 	| "1"

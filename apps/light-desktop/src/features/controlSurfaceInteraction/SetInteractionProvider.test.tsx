@@ -99,6 +99,51 @@ describe("desk ASSIGN interaction owner", () => {
 		mocks.command.text = "";
 	});
 
+	it("routes plain SET to Group settings without choosing a master source", async () => {
+		const opened = vi.fn();
+		const release = registerControlSurfaceTarget({
+			id: "plain-set-group",
+			priority: 1,
+			accepts: ({ type }) => type === "open_group_settings",
+			handle: opened,
+		});
+		try {
+			render(<View />);
+			await act(async () => { await controller?.arm("osc", "SET"); });
+			expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("SET");
+			await act(async () => {
+				await controller?.chooseGroup({ objectId: "4", objectRevision: 12 }, "touch");
+			});
+			expect(opened).toHaveBeenCalledOnce();
+			expect(controller?.state?.phase).toBe("idle");
+			expect(mocks.assignGroupMaster).not.toHaveBeenCalled();
+			expect(mocks.reset).toHaveBeenCalledOnce();
+		} finally {
+			release();
+		}
+	});
+
+	it.each(["SET", "ASSIGN"])("adopts remote %s without echo and targets Playback settings", async (command) => {
+		const opened = vi.fn();
+		const release = registerControlSurfaceTarget({
+			id: "remote-set-playback",
+			priority: 1,
+			accepts: ({ type }) => type === "open_playback_settings",
+			handle: opened,
+		});
+		try {
+			mocks.command.text = command;
+			render(<View />);
+			expect(controller?.state).toMatchObject({ phase: "set_armed", command });
+			expect(mocks.replace).not.toHaveBeenCalled();
+			await act(async () => { await controller?.choosePlayback(playback, "touch"); });
+			expect(opened).toHaveBeenCalledOnce();
+			expect(mocks.reset).toHaveBeenCalledOnce();
+		} finally {
+			release();
+		}
+	});
+
 	it("assigns the explicit Group to one revision-guarded explicit-page Playback", async () => {
 		render(<View />);
 		await act(async () => {

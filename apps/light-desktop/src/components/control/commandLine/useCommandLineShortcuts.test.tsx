@@ -121,6 +121,7 @@ const callbacks = {
 	escape: vi.fn(),
 	pressSet: vi.fn(),
 	toggleRecord: vi.fn(),
+	inspectRecord: vi.fn(),
 	advancePreload: vi.fn(),
 	inspectPreload: vi.fn(),
 	clear: vi.fn(),
@@ -161,13 +162,6 @@ async function tick() {
 	await act(async () => {
 		for (let step = 0; step < 4; step += 1) await Promise.resolve();
 	});
-}
-
-async function settlePageChord() {
-	await act(async () => {
-		await new Promise((resolve) => window.setTimeout(resolve, 160));
-	});
-	await tick();
 }
 
 /** Settles every in-flight runtime action so a queued release can be sent. */
@@ -565,31 +559,56 @@ describe("useCommandLineShortcuts playback keys", () => {
 });
 
 describe("useCommandLineShortcuts page keys", () => {
-	it("opens the Page menu chord without stepping either direction", async () => {
+	it.each([
+		["PageUp", "PageDown", 0],
+		["PageUp", "PageDown", 350],
+		["PageDown", "PageUp", 350],
+	] as const)("opens the Page menu once for %s then %s after %d ms", async (first, second, delay) => {
+		vi.useFakeTimers();
 		const open = vi.fn();
-		window.addEventListener("light:playback-page-menu", open, { once: true });
+		window.addEventListener("light:playback-page-menu", open);
+		try {
+			mount();
+			press(first);
+			act(() => vi.advanceTimersByTime(delay));
+			await tick();
+			press(second);
+			press(second, { repeat: true });
+			release(first);
+			release(second);
+			await tick();
+			expect(open).toHaveBeenCalledOnce();
+			expect(setActivePage).not.toHaveBeenCalled();
+			expect(createPage).not.toHaveBeenCalled();
+		} finally {
+			window.removeEventListener("light:playback-page-menu", open);
+		}
+	});
+
+	it("cancels a held page key on blur and accepts the next tap", async () => {
 		mount();
-
 		press("PageUp");
-		press("PageDown");
-		await settlePageChord();
-
-		expect(open).toHaveBeenCalledOnce();
+		act(() => { window.dispatchEvent(new Event("blur")); });
+		release("PageUp");
+		await tick();
 		expect(setActivePage).not.toHaveBeenCalled();
-		expect(createPage).not.toHaveBeenCalled();
+		press("PageDown");
+		release("PageDown");
+		await tick();
+		expect(setActivePage).toHaveBeenCalledWith(1);
 	});
 
 	it("steps to an existing Page through the scoped desk action", async () => {
 		mount();
 
 		press("PageUp");
-		await settlePageChord();
 		release("PageUp");
+		await tick();
 		expect(setActivePage).toHaveBeenCalledWith(3);
 
 		press("PageDown");
-		await settlePageChord();
 		release("PageDown");
+		await tick();
 		expect(setActivePage).toHaveBeenCalledWith(1);
 	});
 
@@ -599,7 +618,8 @@ describe("useCommandLineShortcuts page keys", () => {
 		mount();
 
 		press("PageUp");
-		await settlePageChord();
+		release("PageUp");
+		await tick();
 
 		expect(createPage).toHaveBeenCalledWith(3);
 		expect(setActivePage).toHaveBeenCalledWith(3);
@@ -620,7 +640,8 @@ describe("useCommandLineShortcuts page keys", () => {
 		press("PageUp");
 		press("PageUp");
 		press("PageUp", { repeat: true });
-		await settlePageChord();
+		release("PageUp");
+		await tick();
 
 		expect(topologyActions.createPage).toHaveBeenCalledOnce();
 		resolveCreate({});
@@ -641,6 +662,7 @@ describe("useCommandLineShortcuts page keys", () => {
 		);
 		const view = mount();
 		press("PageUp");
+		release("PageUp");
 		await tick();
 
 		topologyActions.createPage = vi.fn(async () => ({}));
@@ -663,6 +685,7 @@ describe("useCommandLineShortcuts page keys", () => {
 		);
 		const view = mount();
 		press("PageUp");
+		release("PageUp");
 		await tick();
 
 		const replacementSetActivePage = vi.fn(async () => true);
@@ -690,6 +713,7 @@ describe("useCommandLineShortcuts page keys", () => {
 		);
 		const view = mount();
 		press("PageUp");
+		release("PageUp");
 		await tick();
 
 		view.unmount();
@@ -705,6 +729,7 @@ describe("useCommandLineShortcuts page keys", () => {
 		mount();
 
 		press("PageUp");
+		release("PageUp");
 		await tick();
 
 		expect(createPage).not.toHaveBeenCalled();
@@ -716,6 +741,7 @@ describe("useCommandLineShortcuts page keys", () => {
 		mount();
 
 		press("PageDown");
+		release("PageDown");
 
 		expect(setActivePage).not.toHaveBeenCalled();
 		expect(createPage).not.toHaveBeenCalled();
@@ -771,6 +797,47 @@ describe("useCommandLineShortcuts authority gating", () => {
 });
 
 describe("useCommandLineShortcuts dormancy", () => {
+	it.each(["blur", "hardware", "unmount"])("cancels Record and Preload holds on %s without tapping", (mode) => {
+		vi.useFakeTimers();
+		const view = mount();
+		press("End");
+		press("Backquote");
+		if (mode === "blur") {
+			act(() => { window.dispatchEvent(new Event("blur")); });
+		} else if (mode === "hardware") view.rerender({ hardware: true });
+		else view.unmount();
+		act(() => vi.advanceTimersByTime(2700));
+		release("End");
+		release("Backquote");
+		expect(appDispatch).not.toHaveBeenCalled();
+		expect(callbacks.inspectPreload).not.toHaveBeenCalled();
+		expect(callbacks.advancePreload).not.toHaveBeenCalled();
+		expect(callbacks.toggleRecord).not.toHaveBeenCalled();
+		expect(callbacks.inspectRecord).not.toHaveBeenCalled();
+		if (mode === "unmount") mount();
+		else view.rerender({ hardware: false });
+		press("End");
+		release("End");
+		press("Backquote");
+		release("Backquote");
+		expect(callbacks.toggleRecord).toHaveBeenCalledOnce();
+		expect(callbacks.advancePreload).toHaveBeenCalledOnce();
+	});
+
+	it("captures Shift on Preload down and inspects a hold without clearing pending output", () => {
+		vi.useFakeTimers();
+		mount();
+		press("Backquote", { shiftKey: true });
+		expect(callbacks.advancePreload).not.toHaveBeenCalled();
+		release("Backquote");
+		expect(callbacks.advancePreload).toHaveBeenCalledWith(true);
+		press("Backquote", { shiftKey: true });
+		act(() => vi.advanceTimersByTime(650));
+		release("Backquote");
+		expect(callbacks.inspectPreload).toHaveBeenCalledOnce();
+		expect(callbacks.advancePreload).toHaveBeenCalledOnce();
+	});
+
 	it("defers keyboard Preload until release and inspects it on hold", () => {
 		vi.useFakeTimers();
 		try {
@@ -892,6 +959,9 @@ it("releases Flash held before a registered dialog opens", async () => {
 	await flush();
 	expect(playbackAction).toHaveBeenCalledOnce();
 	rerender(<ModalKeyboardHarness open />);
+	release("Enter");
+	await tick();
+	expect(playbackAction).toHaveBeenCalledOnce();
 	release("F8");
 	await tick();
 	expect(playbackAction).toHaveBeenLastCalledWith(

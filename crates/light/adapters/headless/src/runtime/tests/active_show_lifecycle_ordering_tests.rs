@@ -300,9 +300,7 @@ fn osc_subscriber(state: &AppState, session: &Session, settings: Option<bool>) {
             last_seen: Instant::now(),
             shifted: settings == Some(false),
             shift_held: settings == Some(true),
-            update_record_started: (settings == Some(true))
-                .then(|| Instant::now() - Duration::from_secs(3)),
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -325,8 +323,12 @@ fn osc_update_arm_and_settings_wait_before_holding_desk_during_programmer_conten
                 started_tx.send(()).unwrap();
                 let handled = handle_programmer_osc(
                     &worker_state,
-                    "/light/main/programmer/record",
-                    &[OscArgument::Bool(!settings)],
+                    if settings {
+                        "/light/main/programmer/record/hold"
+                    } else {
+                        "/light/main/programmer/record"
+                    },
+                    &[OscArgument::Bool(true)],
                     Some("127.0.0.1:9054"),
                 );
                 done_tx.send(handled).unwrap();

@@ -287,17 +287,17 @@ describe("hardware test application input modes", () => {
 		expect(osc.bridge.connect).not.toHaveBeenCalled();
 		expect(
 			screen.getByRole("button", { name: "DIFF" }).hasAttribute("disabled"),
-		).toBe(true);
+		).toBe(false);
 		expect(
 			screen
 				.getByRole("button", { name: "Navigation click" })
 				.hasAttribute("disabled"),
-		).toBe(true);
+		).toBe(false);
 		const progFade = screen
 			.getByText("Prog Fade")
 			.closest("label")
 			?.querySelector("input");
-		expect(progFade?.hasAttribute("disabled")).toBe(true);
+		expect(progFade?.hasAttribute("disabled")).toBe(false);
 		fireEvent.click(screen.getByRole("button", { name: "Encoder 2 up" }));
 		await waitFor(() =>
 			expect(simulator.send).toHaveBeenCalledWith(
@@ -326,4 +326,133 @@ describe("hardware test application input modes", () => {
 		);
 		expect(screen.getByText(/^Native Hardware mode · /)).toBeTruthy();
 	});
+});
+
+it("discards the previous link and mirrors snapshots, deltas and relay errors", async () => {
+	const osc = stubOsc();
+	const simulator = stubSimulator();
+	let receive: Parameters<NativeSimulatorBridge["open"]>[1] | undefined;
+	const bridge: NativeSimulatorBridge = {
+		...simulator,
+		open: async (_, listener) => {
+			receive = listener;
+		},
+	};
+	render(
+		<App
+			bridge={osc.bridge}
+			nativeBridge={stubNative({ state: "unavailable" }).bridge}
+			simulatorBridge={bridge}
+		/>,
+	);
+	await waitFor(() => expect(osc.bridge.connect).toHaveBeenCalled());
+	osc.feedback({ address: "/light/desk/feedback/page", arguments: [8] });
+	osc.feedback({
+		address: "/light/desk/feedback/programmer/cue-fade",
+		arguments: [0.5],
+	});
+	expect(screen.getByText("30.0s")).toBeTruthy();
+	fireEvent.click(modeButton("Native Simulator"));
+	await waitFor(() => expect(receive).toBeDefined());
+	expect(screen.queryByText("30.0s")).toBeNull();
+	const control = {
+		kind: "control",
+		value: { enabled: true, selected: true, lamp: "on" },
+	} as const;
+	act(() =>
+		receive?.({
+			type: "feedback_snapshot",
+			body: {
+				controls: {
+					"programmer-page-up": {
+						...control,
+						value: { ...control.value, text: "3" },
+					},
+					"highlight-toggle": control,
+					"highlight-next": control,
+					"programmer-cue-fade": {
+						...control,
+						value: { ...control.value, value: 0.25 },
+					},
+					"page-playback-2-fader": {
+						...control,
+						value: { ...control.value, value: 0.6 },
+					},
+				},
+			},
+		}),
+	);
+	expect(linkStatus()).toContain("page 3");
+	expect(screen.getByText("15.0s")).toBeTruthy();
+	expect(screen.getByText("60%")).toBeTruthy();
+	expect(modeButton("NEXT").hasAttribute("disabled")).toBe(false);
+	osc.feedback({ address: "/light/desk/feedback/page", arguments: [9] });
+	expect(linkStatus()).toContain("page 3");
+	act(() =>
+		receive?.({
+			type: "feedback_delta",
+			body: { changes: [{ control_id: "highlight-next", value: null }] },
+		}),
+	);
+	expect(modeButton("NEXT").hasAttribute("disabled")).toBe(true);
+	act(() =>
+		receive?.({
+			type: "feedback_delta",
+			body: {
+				changes: [
+					{
+						control_id: "programmer-1",
+						value: {
+							...control,
+							value: {
+								...control.value,
+								error: true,
+								text: "Control unavailable",
+							},
+						},
+					},
+				],
+			},
+		}),
+	);
+	expect(linkStatus()).toContain("Control unavailable");
+	act(() => receive?.({ type: "error", detail: "unbound control" }));
+	expect(linkStatus()).toContain("unbound control");
+	fireEvent.click(modeButton("OSC"));
+	await waitFor(() => expect(osc.bridge.connect).toHaveBeenCalledTimes(2));
+	act(() => receive?.({ type: "error", detail: "late response" }));
+	expect(linkStatus()).not.toContain("late response");
+	expect(screen.queryByText("60%")).toBeNull();
+	expect(simulator.send).not.toHaveBeenCalled();
+});
+
+it("reconnects a dropped native wing without replaying gestures or old feedback", async () => {
+	saved = JSON.stringify({ mode: "native-simulator" });
+	vi.useFakeTimers();
+	const simulator = stubSimulator();
+	const listeners: Parameters<NativeSimulatorBridge["open"]>[1][] = [];
+	const bridge: NativeSimulatorBridge = {
+		...simulator,
+		open: async (_target, listener) => {
+			listeners.push(listener);
+		},
+	};
+	await act(async () => {
+		render(
+			<App
+				bridge={stubOsc().bridge}
+				nativeBridge={stubNative({ state: "unavailable" }).bridge}
+				simulatorBridge={bridge}
+			/>,
+		);
+	});
+	expect(listeners).toHaveLength(1);
+	act(() => listeners[0]({ type: "disconnected", detail: "Relay dropped" }));
+	expect(linkStatus()).toContain("Relay dropped");
+	await act(async () => vi.advanceTimersByTimeAsync(2100));
+	expect(listeners).toHaveLength(2);
+	act(() => listeners[0]({ type: "error", detail: "Stale rejection" }));
+	expect(linkStatus()).not.toContain("Stale rejection");
+	expect(linkStatus()).toContain("Desk connected");
+	expect(simulator.send).not.toHaveBeenCalled();
 });

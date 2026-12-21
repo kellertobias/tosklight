@@ -189,10 +189,8 @@ fn handle_control_event_admitted(
                 admission,
                 playback_lease.as_ref(),
             );
-            if !playback_route {
-                handle_timing_osc(state, address, arguments, source.as_deref());
-            }
             if !playback_route && osc_source_capability(state, source.as_deref()).may_program() {
+                handle_timing_osc(state, address, arguments, source.as_deref());
                 handle_highlight_osc(state, address, arguments, source.as_deref());
                 measured_action_succeeded |=
                     handle_dynamics_osc(state, address, arguments, source.as_deref());

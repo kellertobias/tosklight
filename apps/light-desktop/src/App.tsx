@@ -41,7 +41,7 @@ function SetInteractionRouteTarget() {
 					priority: 50,
 					accepts: ({ type }) => type === "set" && interaction.ready,
 					handle: (intent) => {
-						if (intent.type === "set") void interaction.arm(intent.source);
+						if (intent.type === "set") void interaction.arm(intent.source, "SET");
 					},
 				}
 			: null,

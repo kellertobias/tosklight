@@ -264,8 +264,7 @@ fn armed_hardware_playback_touch_requests_update_without_operating_playback() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

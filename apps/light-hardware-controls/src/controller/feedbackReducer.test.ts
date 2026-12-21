@@ -86,7 +86,7 @@ describe("hardware feedback reducer", () => {
 		});
 	});
 
-	it("marks feedback stale while reconnecting without discarding projections", () => {
+	it("clears stale projections while reconnecting", () => {
 		const connected = {
 			...initialFeedbackState,
 			connected: true,
@@ -96,9 +96,54 @@ describe("hardware feedback reducer", () => {
 
 		expect(
 			feedbackReducer(connected, { type: "connection-requested" }),
-		).toEqual({
-			...connected,
-			connected: false,
-		});
+		).toEqual(initialFeedbackState);
 	});
+});
+
+it("keeps the absolute RATE separate from beat lamp tempo on both transports", () => {
+	const address = "/light/main/feedback/speed-group/3";
+	const rate = reduceFeedback(initialFeedbackState, {
+		address: address + "/manual-bpm",
+		arguments: [127.5],
+	});
+	const osc = reduceFeedback(rate, {
+		address,
+		arguments: [32, 0, 0.75, 0.95, "on"],
+	});
+	const native = feedbackReducer(initialFeedbackState, {
+		type: "native-feedback",
+		frame: {
+			type: "feedback_snapshot",
+			body: {
+				controls: {
+					"speed-group-3-encoder": {
+						kind: "control",
+						value: {
+							enabled: true,
+							selected: true,
+							lamp: "on",
+							value: (127.5 - 1) / 998,
+							effective_bpm: 32,
+						},
+					},
+				},
+			},
+		},
+	});
+	for (const state of [osc, native]) {
+		expect(state.speedBpms[3]).toBe(127.5);
+		expect(state.lamps["speed/3"].bpm).toBe(32);
+	}
+});
+
+it("does not paint an OSC action name over a playback lamp", () => {
+	const address = "/light/main/feedback/playback/1/1/button/1";
+	const lit = reduceFeedback(initialFeedbackState, {
+		address,
+		arguments: [1, 0, 0, "on"],
+	});
+	expect(lit.lamps["1/1/1"].state).toBe("on");
+	expect(
+		reduceFeedback(lit, { address: address + "/action", arguments: ["flash"] }),
+	).toBe(lit);
 });

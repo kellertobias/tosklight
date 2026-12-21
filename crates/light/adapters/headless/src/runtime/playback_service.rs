@@ -51,7 +51,7 @@ use support::{
     playback_definition, resolve_group_playback,
 };
 
-pub(super) fn osc_action(
+pub(super) fn surface_action(
     state: &AppState,
     session: Option<&Session>,
     desk: Option<&ControlDesk>,
@@ -59,6 +59,7 @@ pub(super) fn osc_action(
     action_name: &str,
     input: &PoolPlaybackInput,
     control_source: light_playback::PlaybackControlSource,
+    source: ActionSource,
 ) -> Result<PlaybackResult, ApiError> {
     let command = PlaybackCommand {
         address,
@@ -70,8 +71,8 @@ pub(super) fn osc_action(
         .or_else(|| session.map(|session| session.desk.id))
         .unwrap_or_default();
     let context = session.map_or_else(
-        || ActionContext::system(desk_id, ActionSource::Osc),
-        |session| operator_context(session, desk_id, ActionSource::Osc, None),
+        || ActionContext::system(desk_id, source),
+        |session| operator_context(session, desk_id, source, None),
     );
     let Some(session) = session else {
         return execute(state, None, desk, context, command);
@@ -81,7 +82,11 @@ pub(super) fn osc_action(
         state,
         session,
         &context,
-        "osc",
+        if source == ActionSource::Extension {
+            "extension"
+        } else {
+            "osc"
+        },
         ProgrammingLockPolicy::RequireUnlocked,
         || execute(state, Some(session), desk, playback_context, command),
     )?

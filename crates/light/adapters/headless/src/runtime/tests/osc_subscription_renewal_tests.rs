@@ -128,9 +128,13 @@ fn actual_subscription_heartbeat_preserves_long_shift_record_settings_gesture() 
         .programming
         .set_command_line(session.id, "UPDATE".into());
     hold(&state);
-    std::thread::sleep(Duration::from_millis(1300));
     subscribe(&state, "renewal", "desk", "127.0.0.1:19541", 19542);
-    std::thread::sleep(Duration::from_millis(1300));
+    assert!(handle_programmer_osc(
+        &state,
+        "/light/desk/programmer/record/hold",
+        &[OscArgument::Int(1)],
+        Some("127.0.0.1:19541")
+    ));
     assert!(handle_programmer_osc(
         &state,
         "/light/desk/programmer/record",
@@ -144,7 +148,7 @@ fn actual_subscription_heartbeat_preserves_long_shift_record_settings_gesture() 
             .filter(|e| e.kind == "update_settings_requested")
             .count(),
         1,
-        "the real timed held gesture must survive a production subscription heartbeat"
+        "the explicit held gesture must survive a production subscription heartbeat"
     );
     assert_eq!(state.programming.get(session.id).unwrap().command_line, "");
     let _ = std::fs::remove_dir_all(path);
@@ -163,8 +167,7 @@ fn same_live_subscription_refreshes_target_without_erasing_held_and_dedupe_state
     subscribe(&state, "renewal", "DESK", "127.0.0.1:19541", 19543);
     let after = state.integrations.osc_subscriber("renewal").unwrap();
     assert!(after.shift_held && after.shifted);
-    assert_eq!(after.update_record_started, before.update_record_started);
-    assert_eq!(after.update_first_release, before.update_first_release);
+    assert_eq!(after.record_shifted, before.record_shifted);
     assert_eq!(after.last_highlight_action, before.last_highlight_action);
     assert_eq!(after.session_id, before.session_id);
     assert_eq!(after.target.port(), 19543);
@@ -238,10 +241,7 @@ fn replacement_unsubscribe_expiry_and_invalid_sessions_never_inherit_gesture_sta
         subscribe(&state, client, alias, source, 19542);
         let fresh = state.integrations.osc_subscriber(client).unwrap();
         assert!(!fresh.shift_held && !fresh.shifted, "{case}");
-        assert!(
-            fresh.update_record_started.is_none() && fresh.update_first_release.is_none(),
-            "{case}"
-        );
+        assert!(fresh.record_shifted.is_none(), "{case}");
         assert!(fresh.last_highlight_action.is_none(), "{case}");
         let _ = std::fs::remove_dir_all(path);
     }
@@ -286,7 +286,7 @@ fn new_client_on_same_socket_cannot_release_old_held_gesture_or_erase_another_so
         0
     );
     let fresh = state.integrations.osc_subscriber("new-client").unwrap();
-    assert!(!fresh.shift_held && fresh.update_record_started.is_none());
+    assert!(!fresh.shift_held && fresh.record_shifted.is_none());
     let after_peer = state.integrations.osc_subscriber("peer").unwrap();
     assert_eq!(after_peer.shift_held, peer.shift_held);
     assert_eq!(after_peer.last_seen, peer.last_seen);
@@ -309,6 +309,69 @@ fn new_client_on_same_socket_cannot_release_old_held_gesture_or_erase_another_so
             .engine()
             .permanent_playback_enabled(light_playback::PlaybackAddress::new(1, 2).unwrap()),
         "retirement cannot stop permanent Go"
+    );
+    let _ = std::fs::remove_dir_all(path);
+}
+
+#[test]
+fn osc_expiry_and_lock_cancel_only_the_last_owner_of_each_held_key() {
+    let (state, path, _) = setup();
+    subscribe(&state, "peer", "desk", "127.0.0.1:19551", 19552);
+    let press = |source, key| {
+        assert!(handle_programmer_osc(
+            &state,
+            &format!("/light/desk/programmer/{key}"),
+            &[OscArgument::Bool(true)],
+            Some(source)
+        ))
+    };
+    for source in ["127.0.0.1:19541", "127.0.0.1:19551"] {
+        press(source, "page-up");
+        press(source, "shift");
+    }
+    press("127.0.0.1:19541", "page-down");
+    let cancelled = |action: &str| {
+        state
+            .events
+            .audit_events()
+            .iter()
+            .filter(|e| {
+                e.kind == "desk_action"
+                    && e.payload["value"] == "cancel"
+                    && e.payload["action"] == action
+            })
+            .count()
+    };
+    state
+        .integrations
+        .set_osc_last_seen("renewal", Instant::now() - Duration::from_secs(30));
+    send_osc_feedback(&state, true);
+    assert_eq!(cancelled("page-down"), 1);
+    assert_eq!(cancelled("page-up"), 0);
+    assert_eq!(cancelled("shift-up"), 0);
+    assert!(
+        state
+            .integrations
+            .osc_subscriber("peer")
+            .unwrap()
+            .shift_held
+    );
+    write_desk_lock(
+        &state,
+        &DeskLockConfiguration {
+            locked: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(cancelled("page-up"), 1);
+    assert_eq!(cancelled("shift-up"), 1);
+    assert!(
+        !state
+            .integrations
+            .osc_subscriber("peer")
+            .unwrap()
+            .shift_held
     );
     let _ = std::fs::remove_dir_all(path);
 }

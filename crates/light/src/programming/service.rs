@@ -7,8 +7,8 @@ use super::{
 use crate::{ActionEnvelope, ActionError, EventBus};
 use light_core::SessionId;
 use light_programmer::command_line::{
-    CommandGesture, CommandGestureIntent, CommandImmediateAction, CommandKeyIntent,
-    command_gesture_intent, command_key_intent,
+    CommandGesture, CommandGestureIntent, CommandGestureKind, CommandImmediateAction, CommandKey,
+    CommandKeyIntent, CommandKeyPhase, command_input_intent,
 };
 use light_programmer::{HighlightRegistry, ProgrammerRegistry};
 use parking_lot::Mutex;
@@ -402,51 +402,63 @@ impl ProgrammingService {
         context: &crate::ActionContext,
         ports: &dyn ProgrammingPorts,
     ) -> Result<ProgrammingOutcome, ActionError> {
-        if phase == light_programmer::command_line::CommandKeyPhase::Press
-            && matches!(
+        // Desk controls are dispatched by the adapter once the operation has been
+        // authorized and deduplicated. They never insert an empty command token.
+        if phase == CommandKeyPhase::Press {
+            if matches!(
                 key,
-                light_programmer::command_line::CommandKey::Escape
-                    | light_programmer::command_line::CommandKey::Record
-            )
-        {
-            self.programmers.deactivate_alignment(session);
+                CommandKey::Highlight
+                    | CommandKey::Previous
+                    | CommandKey::Next
+                    | CommandKey::All
+                    | CommandKey::PageUp
+                    | CommandKey::PageDown
+                    | CommandKey::EncoderPlayback
+                    | CommandKey::Align
+                    | CommandKey::Fade
+            ) || (key == CommandKey::Record
+                && gesture.is_some_and(|g| g.kind == CommandGestureKind::Double))
+            {
+                return Ok(accepted(ProgrammingAction::NoChange, None, None));
+            }
+            if matches!(key, CommandKey::Escape | CommandKey::Record) {
+                self.programmers.deactivate_alignment(session);
+            }
         }
         let current = command_line(&self.programmers, session)?;
-        if let Some(gesture) = gesture {
-            return match command_gesture_intent(&current, key, gesture) {
-                CommandGestureIntent::Key(intent) => {
-                    self.apply_key_intent(session, key, phase, policy, intent, context, ports)
-                }
-                CommandGestureIntent::Edit(edit) => {
-                    validate_command(&edit.text)?;
-                    self.programmers
-                        .update_command_line(session, |_| (edit.text, edit.target, edit.pristine))
-                        .ok_or_else(unknown_programmer)?;
-                    let warning = ports.persist(context, "programmer.command_line");
-                    Ok(accepted(ProgrammingAction::Edited, None, warning))
-                }
-                CommandGestureIntent::Immediate(CommandImmediateAction::Undo) => {
-                    self.undo(session, context, ports)
-                }
-                CommandGestureIntent::Immediate(_) => {
-                    Ok(accepted(ProgrammingAction::NoChange, None, None))
-                }
-            };
+        if key == CommandKey::Escape
+            && phase == CommandKeyPhase::Press
+            && gesture.is_none_or(|g| !g.shifted && g.kind == CommandGestureKind::Regular)
+            && ports.has_operator_surface()
+        {
+            return Ok(accepted(ProgrammingAction::NoChange, None, None));
         }
-        let intent = command_key_intent(&current, key, phase);
-        self.apply_key_intent(session, key, phase, policy, intent, context, ports)
-    }
-
-    fn apply_key_intent(
-        &self,
-        session: SessionId,
-        key: light_programmer::command_line::CommandKey,
-        phase: light_programmer::command_line::CommandKeyPhase,
-        policy: ExecutionPolicy,
-        intent: CommandKeyIntent,
-        context: &crate::ActionContext,
-        ports: &dyn ProgrammingPorts,
-    ) -> Result<ProgrammingOutcome, ActionError> {
+        if key == CommandKey::Set
+            && phase == CommandKeyPhase::Press
+            && gesture.is_none_or(|g| !g.shifted && g.kind == CommandGestureKind::Regular)
+            && ((current.pristine || current.text.trim().is_empty())
+                && ports.has_operator_surface()
+                || (!current.pristine && matches!(current.text.trim(), "FIXTURE" | "GROUP")))
+        {
+            return Ok(accepted(ProgrammingAction::NoChange, None, None));
+        }
+        let intent = match command_input_intent(&current, key, phase, gesture) {
+            CommandGestureIntent::Key(intent) => intent,
+            CommandGestureIntent::Edit(edit) => CommandKeyIntent::Edit(edit),
+            CommandGestureIntent::Immediate(CommandImmediateAction::Undo) => CommandKeyIntent::Undo,
+            CommandGestureIntent::Immediate(CommandImmediateAction::UpdateOptions)
+                if current.text.trim().eq_ignore_ascii_case("UPDATE") =>
+            {
+                self.programmers
+                    .update_command_line(session, |line| (String::new(), line.target, true))
+                    .ok_or_else(unknown_programmer)?;
+                let warning = ports.persist(context, "programmer.command_line");
+                return Ok(accepted(ProgrammingAction::Edited, None, warning));
+            }
+            CommandGestureIntent::Immediate(_) => {
+                return Ok(accepted(ProgrammingAction::NoChange, None, None));
+            }
+        };
         match intent {
             CommandKeyIntent::NoOp => Ok(accepted(ProgrammingAction::IgnoredRelease, None, None)),
             CommandKeyIntent::Shift { pressed } => Ok(accepted(
@@ -468,7 +480,7 @@ impl ProgrammingService {
             ),
             CommandKeyIntent::Edit(edit) => {
                 validate_command(&edit.text)?;
-                self.edit_or_execute(session, key, phase, policy, context, ports)
+                self.edit_or_execute(session, edit, policy, context, ports)
             }
         }
     }
@@ -476,21 +488,15 @@ impl ProgrammingService {
     fn edit_or_execute(
         &self,
         session: SessionId,
-        key: light_programmer::command_line::CommandKey,
-        phase: light_programmer::command_line::CommandKeyPhase,
+        edit: light_programmer::command_line::CommandLineEdit,
         policy: ExecutionPolicy,
         context: &crate::ActionContext,
         ports: &dyn ProgrammingPorts,
     ) -> Result<ProgrammingOutcome, ActionError> {
-        let mut execute = false;
+        // Apply the already validated intent exactly once under the desk gate.
+        let execute = edit.execute;
         self.programmers
-            .update_command_line(session, |current| {
-                let CommandKeyIntent::Edit(edit) = command_key_intent(current, key, phase) else {
-                    unreachable!("an editing key retains its intent under the Programmer gate")
-                };
-                execute = edit.execute;
-                (edit.text, edit.target, edit.pristine)
-            })
+            .update_command_line(session, |_| (edit.text, edit.target, edit.pristine))
             .ok_or_else(unknown_programmer)?;
         if execute {
             self.execute_command(

@@ -11,13 +11,11 @@ interface NavigationRailProps {
 	page: number;
 	alignActive?: boolean;
 	send: SendControl;
-	nativePageControls?: boolean;
 }
 
 export function NavigationRail({
 	page,
 	send,
-	nativePageControls = false,
 	alignActive = false,
 }: NavigationRailProps) {
 	const programmerActionIds = useRef(
@@ -45,15 +43,6 @@ export function NavigationRail({
 			/>
 		);
 	};
-	const changePage = (action: "page-up" | "page-down", nextPage: number) => {
-		if (!nativePageControls) {
-			send(controlSurfaceOscPaths.page, [nextPage]);
-			return;
-		}
-		sendProgrammerAction(action, true);
-		sendProgrammerAction(action, false);
-	};
-
 	return (
 		<aside className="left-rail">
 			{programmerKey("ESCAPE")}
@@ -63,21 +52,25 @@ export function NavigationRail({
 			<ControlButton
 				className="key-align"
 				label="ALIGN"
-				lamp={{ color: alignActive ? "#27c4d8" : "#25303a", state: alignActive ? "on" : "off" }}
+				lamp={{
+					color: alignActive ? "#27c4d8" : "#25303a",
+					state: alignActive ? "on" : "off",
+				}}
 				onDown={() => sendProgrammerAction("align", true)}
 				onUp={() => sendProgrammerAction("align", false)}
 			/>
 			<span className="button-spacer" />
-			<button
-				type="button"
-				onClick={() => changePage("page-up", Math.max(1, page - 1))}
-			>
-				PAGE UP
-			</button>
+			<ControlButton
+				label="PAGE UP"
+				onDown={() => sendProgrammerAction("page-up", true)}
+				onUp={() => sendProgrammerAction("page-up", false)}
+			/>
 			<strong>{page}</strong>
-			<button type="button" onClick={() => changePage("page-down", page + 1)}>
-				PAGE DOWN
-			</button>
+			<ControlButton
+				label="PAGE DOWN"
+				onDown={() => sendProgrammerAction("page-down", true)}
+				onUp={() => sendProgrammerAction("page-down", false)}
+			/>
 		</aside>
 	);
 }

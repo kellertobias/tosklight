@@ -18,18 +18,28 @@ function installHighlight(event: RuntimeCapabilityEvent, state: ServerState) {
 	if (!state.highlightErrorSticky.current) state.setHighlightError(null);
 }
 
-function refreshConfiguration(
-	event: RuntimeCapabilityEvent,
-	state: ServerState,
-) {
-	if (event.type !== "server_configuration_changed") return;
-	void state.api.desk
-		.configuration()
-		.then((next) => {
-			state.setConfiguration(next.configuration);
-			state.setMatter(next.matter);
-		})
-		.catch(() => undefined);
+// A fader can generate many configuration changes within one round trip.
+// Allow only one read in flight and always finish with the latest snapshot.
+function configurationRefresh(getState: () => ServerState) {
+	let pending = false;
+	let reading = false;
+	return async () => {
+		pending = true;
+		if (reading) return;
+		reading = true;
+		try {
+			while (pending) {
+				pending = false;
+				const state = getState();
+				const next = await state.api.desk.configuration().catch(() => null);
+				if (!next || pending || getState().api !== state.api) continue;
+				state.setConfiguration(next.configuration);
+				state.setMatter(next.matter);
+			}
+		} finally {
+			reading = false;
+		}
+	};
 }
 
 function installHardwareConnection(
@@ -218,6 +228,7 @@ export function createStateEventRouter(
 	session: SessionResponse,
 	loadShowObjects: LoadShowObjects,
 ) {
+	const refreshConfiguration = configurationRefresh(getState);
 	return (event: RuntimeCapabilityEvent) => {
 		const state = getState();
 		if (
@@ -231,7 +242,7 @@ export function createStateEventRouter(
 			}
 		}
 		installHighlight(event, state);
-		refreshConfiguration(event, state);
+		if (event.type === "server_configuration_changed") void refreshConfiguration();
 		installHardwareConnection(event, state);
 		refreshScreens(event, state);
 		refreshBootstrap(event, session, getState, loadShowObjects);

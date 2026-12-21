@@ -59,6 +59,7 @@ pub enum LiveAction {
     DmxOverride(DmxOverrideRequest),
     Highlight(HighlightActionRequest),
     PatchPreviewHighlight(PatchPreviewHighlightRequest),
+    CommandKey(super::command_line::CommandKeyRequest),
     CommandLineReplace(CommandLineReplaceLiveActionRequest),
     CommandLineSet(CommandLineSetLiveActionRequest),
     CommandTarget(CommandTargetLiveActionRequest),
@@ -349,6 +350,7 @@ impl LiveAction {
             Self::DmxOverride(request) => Some(&request.request_id),
             Self::Highlight(request) => Some(&request.request_id),
             Self::PatchPreviewHighlight(request) => Some(&request.request_id),
+            Self::CommandKey(request) => Some(&request.request_id),
             Self::CommandLineReplace(_)
             | Self::CommandLineSet(_)
             | Self::CommandTarget(_)

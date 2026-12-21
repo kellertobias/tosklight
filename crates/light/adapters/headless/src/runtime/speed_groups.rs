@@ -109,6 +109,32 @@ pub(super) fn speed_group_action_indices(
     affected
 }
 
+/// RATE and Learn take control of this group's source. Updating only the
+/// controller leaves a linked group's effective BPM following its former parent.
+pub(super) fn apply_surface_tempo(
+    state: &AppState,
+    index: usize,
+    bpm: Option<f64>,
+) -> Result<(), ApiError> {
+    if index >= 5 {
+        return Err(ApiError::bad_request("Speed Group must be A-E"));
+    }
+    let now = application_millis(state);
+    if let Some(bpm) = bpm {
+        state.output.set_speed_group_rate(index, bpm, now)?;
+    } else {
+        state.output.tap_speed_group(index, now);
+    }
+    state.installation.update_configuration(|configuration| {
+        configuration.speed_group_sources[index] = SpeedGroupSource::Manual;
+        configuration.speed_groups_bpm[index] = state.output.speed_group_manual_bpm(index);
+        configuration.speed_group_sound_to_light[index] =
+            state.output.speed_group_sound_config(index);
+    });
+    state.output.clear_sound_capture_owner(index);
+    Ok(())
+}
+
 pub(super) fn copy_speed_group_runtime_to_configuration(state: &AppState, indices: &[usize]) {
     state.installation.update_configuration(|configuration| {
         for &index in indices {
@@ -133,7 +159,11 @@ pub(super) fn refresh_speed_group_engine(state: &AppState) -> [SpeedSnapshot; 5]
     let base = snapshots;
     for index in 0..snapshots.len() {
         let mut source = index;
-        while let SpeedGroupSource::SpeedGroup { group } = timing.speed_group_sources[source] {
+        // Even corrupt persisted links must terminate within one traversal.
+        for _ in 0..snapshots.len() {
+            let SpeedGroupSource::SpeedGroup { group } = timing.speed_group_sources[source] else {
+                break;
+            };
             let next = usize::from(group).saturating_sub(1);
             if next >= snapshots.len() || next == source {
                 break;

@@ -208,13 +208,50 @@ fn canonical_extension_surface_events_match_the_attached_hardware_desk_action_sh
         },
         CanonicalControlIntent::Encoder { index: 2 },
     );
+    apply(
+        3,
+        ControlInput::Button {
+            control_id: "nav-down".into(),
+            pressed: false,
+        },
+        CanonicalControlIntent::Navigation {
+            action: NavigationAction::Down,
+        },
+    );
+    for id in 4..=5 {
+        for pressed in [true, false] {
+            apply(
+                id,
+                ControlInput::Button {
+                    control_id: "navigation-press".into(),
+                    pressed,
+                },
+                CanonicalControlIntent::Navigation {
+                    action: NavigationAction::Press,
+                },
+            );
+        }
+    }
+    for (id, delta) in [(6, 1), (7, -1)] {
+        apply(
+            id,
+            ControlInput::Relative {
+                control_id: "encoder-2-secondary".into(),
+                delta,
+            },
+            CanonicalControlIntent::SecondaryEncoder { index: 2 },
+        );
+    }
     let events = state
         .events
         .audit_events()
         .into_iter()
         .filter(|event| event.kind == "desk_action")
         .collect::<Vec<_>>();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 6);
+    for (event, expected) in events[2..].iter().zip(["press", "press", "right", "left"]) {
+        assert_eq!(event.payload["value"], expected);
+    }
     assert_eq!(events[0].payload["control"], "nav");
     assert_eq!(events[0].payload["value"], "down");
     assert_eq!(events[1].payload["control"], "encode/2");
@@ -266,6 +303,7 @@ fn canonical_extension_programmer_highlight_and_speed_controls_use_server_author
         .unwrap();
     };
 
+    let _screen = state.sessions.register_operator_socket(session.id);
     apply(
         0,
         ControlInput::Button {
@@ -431,6 +469,42 @@ fn canonical_extension_programmer_highlight_and_speed_controls_use_server_author
             && event.payload["source"] == "extension"
             && event.payload["action"] == "level"
     }));
+    for (index, group) in "ABCDE".chars().enumerate() {
+        state.output.set_speed_group_scale_for_test(index, 0.25);
+        for bpm in [1.0, 127.5, 500.0, 999.0] {
+            apply(
+                13,
+                ControlInput::Absolute {
+                    control_id: format!("speed-group-{}-encoder", index + 1),
+                    value: ((bpm - 1.0) / 998.0) as f32,
+                },
+                CanonicalControlIntent::SpeedGroup {
+                    group,
+                    control: light_extensions_contract::SpeedGroupControl::Bpm,
+                },
+            );
+            let snapshot = state
+                .output
+                .speed_group_snapshot(index, application_millis(&state));
+            assert_eq!(snapshot.manual_bpm, bpm);
+            assert_eq!(snapshot.speed_master_scale, 0.25);
+        }
+    }
+    use light_extensions_contract::FadeTarget;
+    for target in [FadeTarget::Programmer, FadeTarget::Cue, FadeTarget::Release] {
+        apply(
+            14,
+            ControlInput::Absolute {
+                control_id: target.path().into(),
+                value: 0.25,
+            },
+            CanonicalControlIntent::FadeTime { target },
+        );
+    }
+    let config = state.installation.configuration();
+    assert_eq!(config.programmer_fade_millis, 5000);
+    assert_eq!(config.sequence_master_fade_millis, 15000);
+    assert_eq!(config.release_fade_millis, 15000);
     let _ = std::fs::remove_dir_all(data_dir);
 }
 
@@ -620,6 +694,7 @@ fn canonical_extension_controls_never_act_through_a_read_only_visualizer_session
     };
     state.programming.start(operator.id);
     state.sessions.insert_session(operator.clone());
+    let _screen = state.sessions.register_operator_socket(operator.id);
     press(2, "set", ProgrammerKey::Set).unwrap();
     press(3, "one", ProgrammerKey::One).unwrap();
     assert_eq!(
@@ -678,5 +753,132 @@ fn extension_master_controls_cannot_cross_show_activation_commit() {
     assert_eq!(state.output.control_projection().grand_master, 0.42);
     assert!(state.output.control_projection().blackout);
     drop(state);
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
+fn native_programmer_gestures_keep_the_down_modifier_and_cancel_unfinished_keys() {
+    use CanonicalControlIntent::{CancelKey, Modifier, ProgrammerKey as Press};
+    use ProgrammerKey::*;
+    let (state, data_dir) = test_state();
+    let desk = state.installation.desk().unwrap();
+    let session = Session {
+        capability: light_core::SurfaceCapability::Programming,
+        id: light_core::SessionId::new(),
+        token: "native-gestures".into(),
+        connected: true,
+        desk: desk.clone(),
+    };
+    state.programming.start(session.id);
+    state.sessions.insert_session(session.clone());
+    let host = HostControlContext {
+        extension_id: "de.tosklight.surface".into(),
+        extension_instance_id: "gesture-test".into(),
+        desk_id: desk.id.to_string(),
+        source: "native_extension",
+    };
+    let edge = |intent, pressed| {
+        extensions_runtime::apply_bound_control(
+            &state,
+            &host,
+            &BoundControlInput {
+                input: ControlInputEvent {
+                    input_id: 1,
+                    occurred_at_micros: 0,
+                    control: ControlInput::Button {
+                        control_id: "key".into(),
+                        pressed,
+                    },
+                },
+                intent,
+            },
+        )
+        .unwrap();
+    };
+    let button = |key, down| edge(Press { key }, down);
+    let shift = |down| {
+        edge(
+            Modifier {
+                modifier: ModifierKey::Shift,
+            },
+            down,
+        )
+    };
+    let tap = |key| {
+        button(key, true);
+        button(key, false);
+    };
+    let text = || state.programming.get(session.id).unwrap().command_line;
+    let count = |name: &str| {
+        state
+            .events
+            .audit_events()
+            .iter()
+            .filter(|e| e.kind == "desk_action" && e.payload["action"] == name)
+            .count()
+    };
+    let hold = |key| {
+        button(key, true);
+        state.extensions.expire_pending_keys();
+        button(key, false);
+        button(key, false);
+    };
+    hold(Record);
+    hold(Group);
+    assert_eq!(count("record-settings"), 1);
+    assert_eq!(count("desk-groups"), 1);
+    button(Preload, true);
+    edge(CancelKey { key: Preload }, true);
+    button(Preload, false);
+    button(Preload, false);
+    assert!(!state.programming.capture_mode(session.id).unwrap().blind);
+    button(Preload, true);
+    state.integrations.replace_osc_playback_runtime();
+    button(Preload, false);
+    assert!(!state.programming.capture_mode(session.id).unwrap().blind);
+    shift(true);
+    hold(Group);
+    hold(Record);
+    assert_eq!(count("desk-fixtures"), 1);
+    assert_eq!(
+        state
+            .events
+            .audit_events()
+            .iter()
+            .filter(|e| e.kind == "update_settings_requested")
+            .count(),
+        1
+    );
+    tap(Set);
+    assert_eq!(text(), "ASSIGN");
+    state
+        .programming
+        .set_command_line(session.id, String::new());
+    button(Group, true);
+    shift(false);
+    button(Group, false);
+    assert_eq!(text(), "FIXTURE");
+    shift(true);
+    tap(Group);
+    shift(false);
+    assert_eq!(text(), "DMX");
+    state
+        .programming
+        .set_command_line(session.id, String::new());
+    tap(Record);
+    tap(Record);
+    assert_eq!(text(), "RECORD ");
+    assert_eq!(count("record-choice"), 1);
+    let _screen = state.sessions.register_operator_socket(session.id);
+    tap(Escape);
+    tap(EncoderPlayback);
+    tap(PageUp);
+    tap(PageDown);
+    for action in ["escape", "prog-playback"] {
+        assert_eq!(count(action), 1);
+    }
+    for action in ["page-up", "page-down", "shift-down", "shift-up"] {
+        assert_eq!(count(action), 2, "{action}");
+    }
     let _ = std::fs::remove_dir_all(data_dir);
 }

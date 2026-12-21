@@ -11,7 +11,7 @@ pub(super) struct OscPlaybackFeedback<'a> {
     pub(super) speed_groups: &'a [SpeedSnapshot; 5],
 }
 
-fn playback_level(
+pub(super) fn playback_level(
     state: &AppState,
     address: light_playback::PlaybackAddress,
     definition: &light_playback::PlaybackDefinition,
@@ -204,54 +204,17 @@ fn send_runtime_feedback(
 }
 
 fn send_slot_feedback(feedback: &OscPlaybackFeedback<'_>, slot: u16) {
-    let binding = expanded_osc_binding(
+    let (binding, projected) = surface_definition(
         feedback.state,
         feedback.snapshot,
         feedback.page,
         feedback.desk,
         slot,
     );
+    let definition = projected.as_deref();
     let position = binding.map_or(slot, |binding| binding.anchor_slot);
-    let address = light_playback::PlaybackAddress::new(feedback.page, position)
-        .expect("validated Playback layout");
-    let source_definition = feedback
-        .snapshot
-        .playback_pages
-        .iter()
-        .find(|page| page.number == feedback.page)
-        .and_then(|page| page.assignments.get(&position));
-    let mut projected_definition = source_definition.cloned();
-    if let (Some(binding), Some(definition)) = (binding, projected_definition.as_mut()) {
-        match (binding.position, definition.footprint) {
-            (
-                ExpandedOscPosition::TallerUpper,
-                light_playback::PlaybackFootprint::Taller { upper_button },
-            ) => {
-                definition.buttons = [
-                    upper_button,
-                    light_playback::PlaybackButtonAction::None,
-                    light_playback::PlaybackButtonAction::None,
-                ];
-                definition.button_count = 1;
-                definition.has_fader = false;
-            }
-            (
-                ExpandedOscPosition::WiderRight,
-                light_playback::PlaybackFootprint::Wider {
-                    right_buttons,
-                    right_fader,
-                },
-            ) => {
-                definition.buttons = right_buttons;
-                definition.fader = right_fader;
-            }
-            _ => {}
-        }
-    }
-    let definition = if binding.is_some() {
-        projected_definition.as_ref()
-    } else {
-        source_definition
+    let Ok(address) = light_playback::PlaybackAddress::new(feedback.page, position) else {
+        return;
     };
     let running = feedback
         .runtime
@@ -305,7 +268,7 @@ fn send_slot_feedback(feedback: &OscPlaybackFeedback<'_>, slot: u16) {
         feedback.state,
         feedback.subscriber,
         &prefix,
-        source_definition.is_some() && Some(address) == feedback.selected_playback,
+        definition.is_some() && Some(address) == feedback.selected_playback,
         running,
     );
     send_button_feedback(
@@ -363,5 +326,66 @@ pub(super) fn send_playback_osc_feedback(feedback: OscPlaybackFeedback<'_>) {
             ),
             speed_group_osc_feedback(speed_group),
         );
+        send_osc(
+            feedback.state,
+            feedback.subscriber.target,
+            format!(
+                "/light/{}/feedback/speed-group/{}/manual-bpm",
+                feedback.subscriber.path,
+                index + 1
+            ),
+            vec![OscArgument::Float(speed_group.manual_bpm as f32)],
+        );
     }
+}
+
+/// Resolve adjacent controls against exactly the same footprint and assignment
+/// for an OSC wing and a supervised native controller.
+pub(super) fn surface_definition<'a>(
+    state: &AppState,
+    snapshot: &'a EngineSnapshot,
+    page: u8,
+    desk: &ControlDesk,
+    slot: u16,
+) -> (
+    Option<ExpandedOscBinding>,
+    Option<std::borrow::Cow<'a, light_playback::PlaybackDefinition>>,
+) {
+    let binding = expanded_osc_binding(state, snapshot, page, desk, slot);
+    let position = binding.map_or(slot, |binding| binding.anchor_slot);
+    let source_definition = snapshot
+        .playback_pages
+        .iter()
+        .find(|candidate| candidate.number == page)
+        .and_then(|page| page.assignments.get(&position));
+    let mut projected_definition = source_definition.map(std::borrow::Cow::Borrowed);
+    if let (Some(binding), Some(definition)) = (binding, projected_definition.as_mut()) {
+        let definition = definition.to_mut();
+        match (binding.position, definition.footprint) {
+            (
+                ExpandedOscPosition::TallerUpper,
+                light_playback::PlaybackFootprint::Taller { upper_button },
+            ) => {
+                definition.buttons = [
+                    upper_button,
+                    light_playback::PlaybackButtonAction::None,
+                    light_playback::PlaybackButtonAction::None,
+                ];
+                definition.button_count = 1;
+                definition.has_fader = false;
+            }
+            (
+                ExpandedOscPosition::WiderRight,
+                light_playback::PlaybackFootprint::Wider {
+                    right_buttons,
+                    right_fader,
+                },
+            ) => {
+                definition.buttons = right_buttons;
+                definition.fader = right_fader;
+            }
+            _ => {}
+        }
+    }
+    (binding, projected_definition)
 }

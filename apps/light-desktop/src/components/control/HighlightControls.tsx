@@ -1,5 +1,7 @@
-import { ErrorAlert } from "@tosklight/ui";
-import { Button } from "@tosklight/ui";
+import { Button, ErrorAlert } from "@tosklight/ui";
+import { useModalKeyboardOwnership } from "@tosklight/ui/modals";
+import { deskOwnsKeyboard } from "../../controlSurface/keyboardOwnership";
+import { useHardwareConnected } from "../../features/deskSnapshot/DeskSnapshotState";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
@@ -156,10 +158,16 @@ function useHighlightKeyboardShortcuts({
 	invoke: (action: HighlightAction) => Promise<void>;
 	shiftArmed: boolean;
 }) {
+	const modalOwnsKeyboard = useModalKeyboardOwnership();
+	const hardware = useHardwareConnected();
+	const app = useOptionalApp();
+	const enabled = !hardware && !app?.state.midiProfile;
 	useEffect(() => {
+		if (!enabled) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (!event.altKey || event.ctrlKey || event.metaKey || event.repeat)
 				return;
+			if (!deskOwnsKeyboard(event, modalOwnsKeyboard)) return;
 			const shifted = event.shiftKey || shiftArmed;
 			const key = event.key.toLowerCase();
 			if (
@@ -190,7 +198,7 @@ function useHighlightKeyboardShortcuts({
 		return () => {
 			window.removeEventListener("keydown", onKeyDown);
 		};
-	}, [allowed, clearLatchedShift, invoke, shiftArmed]);
+	}, [allowed, clearLatchedShift, enabled, invoke, modalOwnsKeyboard, shiftArmed]);
 }
 
 function HighlightButtons({

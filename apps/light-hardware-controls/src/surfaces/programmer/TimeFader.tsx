@@ -7,7 +7,7 @@ interface TimeFaderProps {
   path: string;
   maximum: number;
   send: SendControl;
-  disabled?: boolean;
+  feedback?: number;
 }
 
 export function TimeFader({
@@ -15,18 +15,23 @@ export function TimeFader({
   path,
   maximum,
   send,
-  disabled = false,
+  feedback,
 }: TimeFaderProps) {
-  const [value, setValue] = useState(0.15);
+  // A simulator can be used without a feedback subscription. Keep the
+  // physical thumb movable until the first desk value takes over.
+  const [local, setLocal] = useState<number>();
+  const position = feedback ?? local;
+  const value = position ?? 0;
   return (
     <TouchFader
       className="time-fader"
       label={label}
       value={value}
-      display={`${(value * maximum).toFixed(1)}s`}
-      disabled={disabled}
+      display={
+        position === undefined ? "—" : `${(value * maximum).toFixed(1)}s`
+      }
       onChange={(next) => {
-        setValue(next);
+        if (feedback === undefined) setLocal(next);
         send(path, [next]);
       }}
     />

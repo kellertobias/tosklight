@@ -42,6 +42,8 @@ pub(super) async fn dispatch_live_action_on_socket(
     let timing = begin_live_action_timing(state, session, &frame);
     let resources = if matches!(&frame.action, LiveAction::ProgrammerPreloadLifecycle(request)
         if matches!(request.action, ProgrammingPreloadLifecycleAction::Go { .. }))
+        || matches!(&frame.action, LiveAction::CommandKey(request)
+            if request.key == light_wire::v2::command_line::CommandKey::Preload)
     {
         let revision = state.output.snapshot().revision;
         if let Err(error) = validate_frame(state, session, &frame) {
@@ -56,7 +58,19 @@ pub(super) async fn dispatch_live_action_on_socket(
             session.clone(),
             interaction_context(session, &frame.request_id),
         );
+        let key = match &frame.action {
+            LiveAction::CommandKey(request) => Some(command_http::key_command(request)),
+            _ => None,
+        };
         match tokio::task::spawn_blocking(move || {
+            if let Some(command) = key {
+                return command_http::preload_resources::for_command(
+                    &planning_state,
+                    &planning_session,
+                    &context,
+                    &command,
+                );
+            }
             command_http::preload_resources::prepare(&planning_state, &planning_session, &context)
         })
         .await
@@ -171,7 +185,9 @@ fn live_action_timing(action: &LiveAction) -> Option<(&'static str, bool)> {
         LiveAction::ProgrammerPreloadLifecycle(_) => Some(("preload_lifecycle", true)),
         LiveAction::ProgrammerPreloadValues(_) => Some(("preload_values", false)),
         LiveAction::PresetRecall(_) => Some(("preset_recall", true)),
-        LiveAction::CommandLineReplace(_) => Some(("command_line_edit", false)),
+        LiveAction::CommandKey(_) | LiveAction::CommandLineReplace(_) => {
+            Some(("command_line_edit", false))
+        }
         LiveAction::CommandLineSet(_) => Some(("command_line_edit", false)),
         LiveAction::CommandTarget(_) => Some(("command_target", false)),
         LiveAction::CommandLineExecute(_) => Some(("command_execute", true)),
@@ -355,6 +371,7 @@ fn dispatch_action(
         LiveAction::PresetRecall(request) => run_typed_with_activation(state, || {
             ws_preset_recall_action(state, &action_request(request, context), context, ports)
         }),
+        LiveAction::CommandKey(request) => dispatch_key(state, session, context, ports, request),
         LiveAction::CommandLineReplace(request) => {
             dispatch_command_line_replace(state, request, context, ports)
         }
@@ -434,6 +451,29 @@ fn dispatch_action(
             dynamic_action,
         ),
     }
+}
+
+fn dispatch_key(
+    state: &AppState,
+    session: &Session,
+    context: &light_application::ActionContext,
+    ports: &command_http::ServerProgrammingPorts<'_>,
+    request: light_wire::v2::command_line::CommandKeyRequest,
+) -> ActionOutput {
+    run_typed_with_activation(state, || {
+        let response = command_http::run_key(
+            state,
+            session,
+            context.clone(),
+            &request,
+            "software",
+            ports.take_preload_resources(),
+        )
+        .map_err(|error| error.message)?;
+        Ok(WsTypedProgrammingAction {
+            payload: serde_json::to_value(response).map_err(|error| error.to_string())?,
+        })
+    })
 }
 
 fn dispatch_preload_lifecycle(

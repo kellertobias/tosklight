@@ -148,7 +148,8 @@ pub struct CommandGesture {
     pub shifted: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum CommandImmediateAction {
     AlignOff,
     ClearPreload,
@@ -169,141 +170,25 @@ pub enum CommandGestureIntent {
     Immediate(CommandImmediateAction),
 }
 
-pub fn command_gesture_intent(
+/// A gesture describes a press only. Some controllers repeat the same metadata on
+/// both edges. Resolve the physical phase before preflight or any side effects.
+pub fn command_input_intent(
     state: &CommandLineState,
     key: CommandKey,
-    gesture: CommandGesture,
+    phase: CommandKeyPhase,
+    gesture: Option<CommandGesture>,
 ) -> CommandGestureIntent {
-    use CommandGestureKind::{Double, Hold};
-    use CommandImmediateAction as Action;
-
-    if gesture.kind == Hold {
-        let action = match (key, gesture.shifted) {
-            (CommandKey::Group, false) => Action::InspectGroups,
-            (CommandKey::Group, true) => Action::InspectFixtures,
-            (CommandKey::Record, false) => Action::RecordOptions,
-            (CommandKey::Record, true) => Action::UpdateOptions,
-            (CommandKey::Preload, _) => Action::InspectPreload,
-            _ => return CommandGestureIntent::Key(CommandKeyIntent::NoOp),
-        };
-        return CommandGestureIntent::Immediate(action);
+    if phase == CommandKeyPhase::Press
+        && key != CommandKey::Shift
+        && let Some(gesture) = gesture
+    {
+        return command_gesture_intent(state, key, gesture);
     }
-
-    if !gesture.shifted {
-        if gesture.kind == Double {
-            if key == CommandKey::Off {
-                return CommandGestureIntent::Immediate(Action::RunningOutput);
-            }
-            let replacement = match key {
-                CommandKey::Group => Some(("DEGROUP", &["GROUP", "FIXTURE"][..])),
-                CommandKey::Cue => Some(("CUELIST", &["CUE"][..])),
-                CommandKey::Playback => Some(("PBK", &["PBK"][..])),
-                _ => None,
-            };
-            if let Some((text, roots)) = replacement {
-                return CommandGestureIntent::Edit(gesture_edit(state, text, roots));
-            }
-        }
-        return CommandGestureIntent::Key(command_key_intent(state, key, CommandKeyPhase::Press));
-    }
-
-    if gesture.kind == Double {
-        if let CommandKey::Digit(digit) = key
-            && let Some(family) = shifted_root(CommandKey::Digit(digit))
-        {
-            return CommandGestureIntent::Edit(gesture_edit(state, preset_root(family), &[family]));
-        }
-        let replacement = match key {
-            CommandKey::Group => Some(("DMX", &["FIXTURE"][..])),
-            CommandKey::Divide => Some(("LOAD", &["GO TO"][..])),
-            CommandKey::Clear => Some(("UNFREEZE", &["FREEZE"][..])),
-            _ => None,
-        };
-        if let Some((text, roots)) = replacement {
-            return CommandGestureIntent::Edit(gesture_edit(state, text, roots));
-        }
-    }
-
-    let action = match key {
-        CommandKey::Enter => Some(Action::Lock),
-        CommandKey::Escape => Some(Action::Undo),
-        CommandKey::Preload => Some(Action::ClearPreload),
-        CommandKey::Align => Some(Action::AlignOff),
-        _ => None,
-    };
-    if let Some(action) = action {
-        return CommandGestureIntent::Immediate(action);
-    }
-    if key == CommandKey::Clear {
-        return CommandGestureIntent::Edit(edited("FREEZE".into(), state.target));
-    }
-    shifted_root(key).map_or(CommandGestureIntent::Key(CommandKeyIntent::NoOp), |text| {
-        CommandGestureIntent::Edit(gesture_edit(state, text, &[]))
-    })
+    CommandGestureIntent::Key(command_key_intent(state, key, phase))
 }
 
-fn shifted_root(key: CommandKey) -> Option<&'static str> {
-    match key {
-        CommandKey::Digit(0) => Some("ALL"),
-        CommandKey::Digit(1) => Some("INTENSITY"),
-        CommandKey::Digit(2) => Some("COLOR"),
-        CommandKey::Digit(3) => Some("POSITION"),
-        CommandKey::Digit(4) => Some("BEAM"),
-        CommandKey::Digit(5) => Some("DYNAMICS"),
-        CommandKey::Digit(6) => Some("SHAPERS"),
-        CommandKey::Digit(7) => Some("FOCUS"),
-        CommandKey::Digit(8) => Some("CONTROL"),
-        CommandKey::Digit(9) => Some("MEDIA"),
-        CommandKey::At => Some("FixAT"),
-        CommandKey::Group => Some("FIXTURE"),
-        CommandKey::Cue => Some("TIMECODE"),
-        CommandKey::Playback => Some("MACRO"),
-        CommandKey::Set => Some("ASSIGN"),
-        CommandKey::Time => Some("SPD GRP"),
-        CommandKey::Divide => Some("GO TO"),
-        CommandKey::Off => Some("RELEASE"),
-        CommandKey::Move => Some("COPY"),
-        CommandKey::Record => Some("UPDATE"),
-        CommandKey::Clear => Some("FREEZE"),
-        _ => None,
-    }
-}
-
-fn preset_root(family: &str) -> &'static str {
-    match family {
-        "ALL" => "ALL PRESET",
-        "INTENSITY" => "INTENSITY PRESET",
-        "COLOR" => "COLOR PRESET",
-        "POSITION" => "POSITION PRESET",
-        "BEAM" => "BEAM PRESET",
-        "DYNAMICS" => "DYNAMICS PRESET",
-        "SHAPERS" => "SHAPERS PRESET",
-        "FOCUS" => "FOCUS PRESET",
-        "CONTROL" => "CONTROL PRESET",
-        "MEDIA" => "MEDIA PRESET",
-        _ => unreachable!("only documented shifted family roots are passed"),
-    }
-}
-
-fn gesture_edit(state: &CommandLineState, text: &str, replace: &[&str]) -> CommandLineEdit {
-    let current = state.visible_text().trim();
-    let next = replace
-        .iter()
-        .find_map(|root| {
-            let prefix = current.get(..current.len().saturating_sub(root.len()))?;
-            current
-                .ends_with(root)
-                .then(|| format!("{} {text}", prefix.trim_end()).trim().to_owned())
-        })
-        .unwrap_or_else(|| {
-            if state.pristine || matches!(current, "FIXTURE" | "GROUP") {
-                text.to_owned()
-            } else {
-                format!("{current} {text}")
-            }
-        });
-    edited(next, state.target)
-}
+mod gestures;
+pub use gestures::{GestureBinding, command_gesture_intent, gesture_binding, shifted_root};
 
 pub fn command_key_intent(
     state: &CommandLineState,
@@ -438,12 +323,10 @@ fn edit_text(state: &CommandLineState, key: CommandKey) -> CommandLineEdit {
     if key == CommandKey::Dot && starts_with_words(command, &["SPD", "GRP"]) {
         return edited(format!("{command},"), state.target);
     }
-    if key == CommandKey::Dot && command.trim_end().ends_with('.') {
-        let without_dot = command
-            .trim_end()
-            .strip_suffix('.')
-            .expect("the command was checked to end with a dot")
-            .trim_end();
+    if key == CommandKey::Dot
+        && let Some(prefix) = command.trim_end().strip_suffix('.')
+    {
+        let without_dot = prefix.trim_end();
         let mut edit = edited(
             format!("{without_dot} AT 0").trim().to_owned(),
             state.target,
@@ -542,7 +425,7 @@ fn edited(text: String, target: CommandTarget) -> CommandLineEdit {
     }
 }
 
-fn root_token(key: CommandKey) -> Option<&'static str> {
+pub fn root_token(key: CommandKey) -> Option<&'static str> {
     match key {
         CommandKey::Cue => Some("CUE"),
         CommandKey::Playback => Some("PBK"),
@@ -562,7 +445,7 @@ fn root_token(key: CommandKey) -> Option<&'static str> {
     }
 }
 
-fn command_token(key: CommandKey) -> String {
+pub fn command_token(key: CommandKey) -> String {
     match key {
         CommandKey::Group => "GROUP".into(),
         CommandKey::Cue => "CUE".into(),

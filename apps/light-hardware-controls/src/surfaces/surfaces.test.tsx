@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialFeedbackState } from "../controller/types";
@@ -149,9 +155,9 @@ describe("hardware controller surfaces", () => {
 		expect(sendControl).toHaveBeenCalledTimes(2);
 	});
 
-	it("uses native page key gestures for the native simulator", () => {
+	it("uses paired page key gestures on every transport", () => {
 		const sendControl = vi.fn();
-		render(<NavigationRail page={3} send={sendControl} nativePageControls />);
+		render(<NavigationRail page={3} send={sendControl} />);
 
 		fireEvent.click(screen.getByRole("button", { name: "PAGE UP" }));
 		fireEvent.click(screen.getByRole("button", { name: "PAGE DOWN" }));
@@ -165,4 +171,49 @@ describe("hardware controller surfaces", () => {
 			["programmer/page-down", false],
 		]);
 	});
+});
+
+it("defers OSC Preload, Group and Record and never taps after hold or cancellation", () => {
+	vi.useFakeTimers();
+	try {
+		HTMLElement.prototype.setPointerCapture = vi.fn();
+		const send = vi.fn();
+		render(
+			<ProgrammerSurface
+				updateArmed={false}
+				lamps={{}}
+				highlight={initialFeedbackState.highlight}
+				send={send}
+			/>,
+		);
+		for (const [label, path, threshold] of [
+			["PRELOAD GO", "programmer/preload", 650],
+			["RECORD", "programmer/record", 2500],
+			["GRP", "programmer/group", 650],
+		] as const) {
+			const button = screen.getByRole("button", { name: label });
+			const edge = { pointerId: 1 };
+			fireEvent.pointerDown(button, edge);
+			expect(send).not.toHaveBeenCalled();
+			fireEvent.pointerCancel(button, edge);
+			act(() => vi.advanceTimersByTime(threshold));
+			expect(send).not.toHaveBeenCalled();
+			fireEvent.pointerDown(button, edge);
+			act(() => vi.advanceTimersByTime(threshold));
+			fireEvent.pointerUp(button, edge);
+			expect(send.mock.calls).toEqual([
+				[path + "/hold", [true, expect.any(String)]],
+			]);
+			send.mockClear();
+			fireEvent.pointerDown(button, edge);
+			fireEvent.pointerUp(button, edge);
+			expect(send.mock.calls).toEqual([
+				[path, [true, expect.any(String)]],
+				[path, [false, send.mock.calls[0][1][1]]],
+			]);
+			send.mockClear();
+		}
+	} finally {
+		vi.useRealTimers();
+	}
 });

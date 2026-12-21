@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { ControlSurfaceSource } from "../../../features/controlSurfaceInteraction/registry";
-import { routeControlSurfaceIntent } from "../../../features/controlSurfaceInteraction/registry";
+import { pressCommandTool } from "./commandTools";
 import { useSetInteraction } from "../../../features/controlSurfaceInteraction/SetInteractionProvider";
 import { useDeskLockActions } from "../../../features/deskLock/DeskLockActionsProvider";
 import { useDeskLock } from "../../../features/deskLock/DeskLockState";
@@ -43,10 +43,7 @@ export function useNumericPadController() {
 	const hasSelection = command.selected.length > 0;
 	const deskLock = useDeskLock();
 	const deskLockActions = useDeskLockActions();
-	const gesture = useRef<{ key: SoftwareKey | null; at: number }>({
-		key: null,
-		at: 0,
-	});
+	const gesture = useRef<KeyPress | null>(null);
 	const hasProgrammerValues = values.ready && values.valueCount > 0;
 	const context = {
 		programmerActions,
@@ -76,25 +73,31 @@ export function useNumericPadController() {
 			: hasProgrammerValues
 				? ("active-values" as const)
 				: ("idle" as const),
-		toggleRecord: () => toggleRecord(context),
-		advancePreload: () => advancePreload(context),
+		toggleRecord: (replace?: (text: string) => unknown) => toggleRecord(context, replace),
+		advancePreload: (shifted = false) => advancePreload(context, shifted),
 		toggleFixtureFreeze: () => advanceFixtureFreezeCommand(command),
 		selectFixtureFreezeFamily: (key: "1" | "2" | "3" | "4") =>
 			selectFixtureFreezeFamily(command, key),
 		escape: () => escapeCommand(context),
-		press: (key: SoftwareKey, source: ControlSurfaceSource = "touch") =>
-			pressKey(context, key, source),
-		hold: (key: SoftwareKey) =>
+		press: (key: SoftwareKey, source: ControlSurfaceSource = "touch", shifted = state.shiftArmed) =>
+			pressKey(context, key, source, shifted),
+		hold: (key: SoftwareKey, shifted = state.shiftArmed) =>
 			applyGestureIntent(
 				context,
 				resolveCommandKeyGesture(key, {
 					kind: "hold",
-					shifted: state.shiftArmed,
+					shifted,
 				}),
 			),
 		pressShifted: (key: SoftwareKey) =>
-			handleShiftedKey(context, key, command.read().text, false),
+			pressKey(context, key, "hardware", true),
 	};
+}
+
+interface KeyPress {
+	key: SoftwareKey;
+	shifted: boolean;
+	at: number;
 }
 
 interface NumericPadContext {
@@ -111,10 +114,13 @@ interface NumericPadContext {
 	setInteraction: ReturnType<typeof useSetInteraction>;
 	deskLock: ReturnType<typeof useDeskLock>;
 	deskLockActions: ReturnType<typeof useDeskLockActions>;
-	gesture: { current: { key: SoftwareKey | null; at: number } };
+	gesture: { current: KeyPress | null };
 }
 
-function toggleRecord({ state, dispatch, command }: NumericPadContext) {
+function toggleRecord(
+	{ state, dispatch, command }: NumericPadContext,
+	replace: (text: string) => unknown = command.replace,
+) {
 	if (state.storeArmed) {
 		// RECORD RECORD asks how this Record stores the programmer.
 		dispatch({ type: "SET_MODAL", modal: "recordChoiceOpen", value: true });
@@ -123,11 +129,12 @@ function toggleRecord({ state, dispatch, command }: NumericPadContext) {
 	if (state.cueListSetArmed)
 		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
 	dispatch({ type: "SET_STORE_ARMED", value: true });
-	void command.replace("RECORD ", false);
+	void replace("RECORD ");
 }
 
-async function advancePreload({ preload }: NumericPadContext) {
+async function advancePreload({ preload, state }: NumericPadContext, shifted: boolean) {
 	if (!preload.ready || !preload.actions) return;
+	if (shifted || state.shiftArmed) { await preload.actions.clearPending(); return; }
 	if (preload.armed) await preload.actions.go();
 	else await preload.actions.enter();
 }
@@ -136,27 +143,24 @@ function pressKey(
 	context: NumericPadContext,
 	key: SoftwareKey,
 	source: ControlSurfaceSource,
+	shifted: boolean,
 ) {
-	const { state, dispatch, command, programmerActions } = context;
-	const currentCommand = command.read();
+	const { command, programmerActions } = context;
 	const now = performance.now();
+	const previous = context.gesture.current;
 	const repeated =
-		context.gesture.current.key === key &&
-		now - context.gesture.current.at <= 450;
-	context.gesture.current = { key, at: now };
-	if (key === "SHIFT") {
-		dispatch({ type: "SET_SHIFT_ARMED", value: !state.shiftArmed });
-		return;
-	}
-	if (
-		state.shiftArmed &&
-		handleShiftedKey(context, key, currentCommand.text, repeated)
-	)
+		previous?.key === key &&
+		previous.shifted === shifted &&
+		now - previous.at <= 450;
+	// Releasing and reapplying Shift between taps preserves the second layer.
+	if (key !== "SHIFT") context.gesture.current = { key, shifted, at: now };
+	if (pressCommandTool(context, key, shifted, source)) return;
+	const currentCommand = command.read();
+	if (shifted && handleShiftedKey(context, key, currentCommand.text, repeated))
 		return;
 	if (repeated && handleRepeatedKey(context, key)) return;
 	if (key === "ESC") return escapeCommand(context);
 	if (key === "CLR") return clearStep(context);
-	if (key === "SET" && currentCommand.pristine && handleSet(source)) return;
 	if (key === "UND") return void programmerActions?.undoProgrammer();
 	if (key === "ENT") return executeCommand(context);
 	const edited = editTargetedCommandWithSoftwareKey(
@@ -164,7 +168,7 @@ function pressKey(
 		key,
 		currentCommand.target,
 		currentCommand.pristine,
-		key === "." ? repeated && command.selected.length > 0 : repeated,
+		repeated,
 	);
 	void command.replace(edited.command, edited.pristine);
 	if (edited.execute) void command.execute(edited.command);
@@ -177,10 +181,6 @@ function handleShiftedKey(
 	repeated: boolean,
 ) {
 	const { command } = context;
-	if (key === "SET" && context.setInteraction) {
-		void context.setInteraction.arm("touch");
-		return true;
-	}
 	if (/^\s*(?:FREEZE|UNFREEZE)\b/i.test(text) && /^[1-4]$/.test(key)) {
 		selectFixtureFreezeFamily(command, key as "1" | "2" | "3" | "4");
 		return true;
@@ -350,12 +350,6 @@ function clearableArmedStates(state: NumericPadContext["state"]) {
 		["SET_CUELIST_SET_ARMED", state.cueListSetArmed],
 		["SET_PLAYBACK_SET_ARMED", state.playbackSetArmed],
 	] as const;
-}
-
-function handleSet(source: ControlSurfaceSource) {
-	return (
-		routeControlSurfaceIntent({ type: "set", source }).status === "handled"
-	);
 }
 
 function executeCommand(context: NumericPadContext) {

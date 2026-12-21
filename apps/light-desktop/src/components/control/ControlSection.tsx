@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { PlaybackPageMenu } from "./PlaybackPageDialogs";
 import { CommandSection } from "@tosklight/ui/command";
 import { ScreenPlaybackFit } from "../../features/screens/ScreenPlaybackFit";
 import { useEncoderPlacement } from "../../features/screens/encoderPlacement";
@@ -66,6 +68,7 @@ export function ControlSection() {
 		<VisibleEncoderCountProvider count={visibleEncoderCount}>
 			<PlaybackSectionSettingsHost surfaceId={session?.desk.surface_id ?? "main"}
 				onShowGrid={() => dispatch({ type: "SET_CONTROL_MODE", value: "playbacks" })}>
+			{!hardware && mode === "programmer" && <ProgrammerPageMenu />}
 			<CommandSection
 				className="screen-bank-fit"
 				mode={mode}
@@ -88,4 +91,15 @@ export function ControlSection() {
 			</PlaybackSectionSettingsHost>
 		</VisibleEncoderCountProvider>
 	);
+}
+
+/** Software Programmer mode has a keyboard but no mounted Playback page controls. */
+function ProgrammerPageMenu() {
+	const [open, setOpen] = useState(false);
+	useEffect(() => {
+		const show = () => setOpen(true);
+		window.addEventListener("light:playback-page-menu", show);
+		return () => window.removeEventListener("light:playback-page-menu", show);
+	}, []);
+	return open ? <PlaybackPageMenu open onClose={() => setOpen(false)} /> : null;
 }

@@ -95,6 +95,17 @@ impl<'a> CapturedInput<'a> {
                 input.button.unwrap_or(0)
             ))
         };
+        Self::for_surface(state, address, desk, source, route)
+    }
+
+    pub fn for_surface(
+        state: &'a super::AppState,
+        address: &mut super::PlaybackAddress,
+        desk: &super::ControlDesk,
+        source: light_playback::PlaybackControlSource,
+        route: Option<String>,
+    ) -> Option<Self> {
+        let control_id = source.control_id;
         let key = HoldKey {
             route,
             desk_id: desk.id,

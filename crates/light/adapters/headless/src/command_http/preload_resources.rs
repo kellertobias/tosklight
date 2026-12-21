@@ -5,7 +5,7 @@ use light_application::{
     ActionContext, ActionError, ActionErrorKind, ProgrammingCommand, ProgrammingPorts,
 };
 use light_programmer::command_line::{
-    CommandGestureIntent, CommandKeyIntent, command_gesture_intent, command_key_intent,
+    CommandGestureIntent, CommandKeyIntent, command_input_intent,
 };
 
 pub(in crate::runtime) fn prepare(
@@ -55,16 +55,10 @@ pub(in crate::runtime) fn for_command(
                         "Programmer session is unavailable",
                     )
                 })?;
-            match gesture {
-                Some(gesture) => matches!(
-                    command_gesture_intent(&current, *key, *gesture),
-                    CommandGestureIntent::Key(CommandKeyIntent::Preload)
-                ),
-                None => matches!(
-                    command_key_intent(&current, *key, *phase),
-                    CommandKeyIntent::Preload
-                ),
-            }
+            matches!(
+                command_input_intent(&current, *key, *phase, *gesture),
+                CommandGestureIntent::Key(CommandKeyIntent::Preload)
+            )
         }
         _ => false,
     };

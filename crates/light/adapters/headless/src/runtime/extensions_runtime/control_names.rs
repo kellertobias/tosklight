@@ -13,6 +13,8 @@ use light_extensions_contract::{
 /// navigation cross entirely, so they carry no direction and report nothing.
 pub(super) fn action_value(action: NavigationAction) -> Option<&'static str> {
     match action {
+        NavigationAction::Press => Some("press"),
+        NavigationAction::Diff => None,
         NavigationAction::Up => Some("up"),
         NavigationAction::Down => Some("down"),
         NavigationAction::Left => Some("left"),
@@ -56,6 +58,9 @@ pub(super) fn programmer_key_name(key: ProgrammerKey) -> &'static str {
         Copy => "copy",
         Move => "move",
         Set => "set",
+        Delay => "delay",
+        Select => "select",
+        Link => "link",
         Time => "time",
         Thru => "thru",
         Divide => "divide",
@@ -81,6 +86,11 @@ pub(super) fn control_label(intent: &CanonicalControlIntent) -> String {
         CanonicalControlIntent::ProgrammerKey { key } => {
             programmer_key_name(*key).to_ascii_uppercase()
         }
+        CanonicalControlIntent::CancelKey { key } => {
+            format!("Cancel {}", programmer_key_name(*key))
+        }
+        CanonicalControlIntent::FadeTime { target } => target.path().to_owned(),
+        CanonicalControlIntent::SecondaryEncoder { index } => format!("Encoder {index} secondary"),
         CanonicalControlIntent::Modifier { .. } => "SHIFT".into(),
         CanonicalControlIntent::Navigation { action } => format!("{action:?}"),
         CanonicalControlIntent::Highlight { action } => match action {

@@ -9,7 +9,8 @@ use std::time::Duration;
 use light_extensions_contract::{
     CanonicalControlIntent, Configure, ControlInput, DRAFT_PROTOCOL_V1, ExtensionCapability,
     FeedbackChange, FeedbackContext, FeedbackDelta, FeedbackSnapshot, FeedbackValue, Frame,
-    HealthStatus, HostHello, Message, PlaybackControl, Shutdown, ShutdownReason, encode_frame,
+    HealthStatus, HostHello, Message, PlaybackControl, ProgrammerKey, Shutdown, ShutdownReason,
+    encode_frame,
 };
 use light_extensions_host::ExtensionsConfiguration;
 
@@ -125,13 +126,27 @@ fn native_handshake_relays_typed_controls_and_authoritative_feedback() {
             }),
             telemetry_channels: Vec::new(),
             device_actions: Vec::new(),
-            control_bindings: BTreeMap::from([(
-                "go".into(),
-                CanonicalControlIntent::PlaybackCurrent {
-                    slot: 1,
-                    control: PlaybackControl::ButtonOne,
-                },
-            )]),
+            control_bindings: BTreeMap::from([
+                (
+                    "go".into(),
+                    CanonicalControlIntent::PlaybackCurrent {
+                        slot: 1,
+                        control: PlaybackControl::ButtonOne,
+                    },
+                ),
+                (
+                    "programmer-preload".into(),
+                    CanonicalControlIntent::ProgrammerKey {
+                        key: ProgrammerKey::Preload,
+                    },
+                ),
+                (
+                    "programmer-preload-cancel".into(),
+                    CanonicalControlIntent::CancelKey {
+                        key: ProgrammerKey::Preload,
+                    },
+                ),
+            ]),
             settings: BTreeMap::new(),
         }),
     );
@@ -187,6 +202,25 @@ fn native_handshake_relays_typed_controls_and_authoritative_feedback() {
     let delta = relay_line(&mut relay_reader);
     assert_eq!(delta["type"], "feedback_delta");
     assert_eq!(delta["body"]["revision"], 8);
+
+    relay.write_all(br#"{"type":"control_input","control":{"kind":"button","control_id":"programmer-preload","pressed":true}}
+"#).expect("press preload");
+    let preload = receive(&mut child, &frames_rx);
+    assert!(matches!(preload.message, Message::ControlInput(event)
+        if event.control == ControlInput::Button { control_id: "programmer-preload".into(), pressed: true }));
+    relay
+        .shutdown(std::net::Shutdown::Both)
+        .expect("disconnect with button held");
+    for (id, pressed) in [
+        ("go", false),
+        ("programmer-preload-cancel", true),
+        ("programmer-preload-cancel", false),
+        ("programmer-preload", false),
+    ] {
+        let release = receive(&mut child, &frames_rx);
+        assert!(matches!(release.message, Message::ControlInput(event)
+            if event.control == ControlInput::Button { control_id: id.into(), pressed }));
+    }
 
     send(
         &mut child,
@@ -246,6 +280,15 @@ fn install_mode_packages_approves_and_enables_the_simulator() {
     assert_eq!(instance.desk_id.as_deref(), Some("main"));
     for id in [
         "programmer-record",
+        "programmer-preload-cancel",
+        "programmer-delay",
+        "programmer-link",
+        "programmer-select",
+        "programmer-diff",
+        "programmer-prog-fade",
+        "programmer-cue-fade",
+        "programmer-release-fade",
+        "navigation-press",
         "programmer-shift",
         "programmer-page-up",
         "encoder-1-turn",
@@ -259,6 +302,40 @@ fn install_mode_packages_approves_and_enables_the_simulator() {
         assert!(
             instance.control_bindings.contains_key(id),
             "installer omitted {id}"
+        );
+    }
+    for slot in 1..=96 {
+        for (suffix, control) in [
+            ("button-1", PlaybackControl::ButtonOne),
+            ("button-2", PlaybackControl::ButtonTwo),
+            ("button-3", PlaybackControl::ButtonThree),
+            ("fader", PlaybackControl::Master),
+        ] {
+            assert_eq!(
+                instance
+                    .control_bindings
+                    .get(&format!("page-playback-{slot}-{suffix}")),
+                Some(&CanonicalControlIntent::PlaybackCurrent { slot, control })
+            );
+        }
+    }
+    for index in 1..=6 {
+        assert_eq!(
+            instance
+                .control_bindings
+                .get(&format!("encoder-{index}-secondary")),
+            Some(&CanonicalControlIntent::SecondaryEncoder { index })
+        );
+    }
+    for (index, group) in "ABCDE".chars().enumerate() {
+        assert_eq!(
+            instance
+                .control_bindings
+                .get(&format!("speed-group-{}-encoder", index + 1)),
+            Some(&CanonicalControlIntent::SpeedGroup {
+                group,
+                control: light_extensions_contract::SpeedGroupControl::Bpm
+            })
         );
     }
     assert!(

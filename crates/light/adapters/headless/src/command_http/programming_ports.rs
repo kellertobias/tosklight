@@ -55,6 +55,7 @@ pub(crate) struct ServerProgrammingPorts<'a> {
     source: &'static str,
     require_unlocked: bool,
     persist: bool,
+    operator_surface: std::sync::OnceLock<Option<light_core::SessionId>>,
     preload_resources: std::sync::Mutex<Option<crate::runtime::preload::PreloadResources>>,
 }
 
@@ -71,8 +72,15 @@ impl<'a> ServerProgrammingPorts<'a> {
             source,
             require_unlocked,
             persist: true,
+            operator_surface: std::sync::OnceLock::new(),
             preload_resources: std::sync::Mutex::new(None),
         }
+    }
+
+    pub(super) fn operator_surface(&self) -> Option<light_core::SessionId> {
+        *self
+            .operator_surface
+            .get_or_init(|| self.state.sessions.operator_surface(self.session))
     }
 
     pub(in crate::runtime) fn with_preload_resources(
@@ -82,12 +90,12 @@ impl<'a> ServerProgrammingPorts<'a> {
         self.preload_resources = std::sync::Mutex::new(resources);
         self
     }
-    pub(super) fn take_preload_resources(
+    pub(in crate::runtime) fn take_preload_resources(
         &self,
     ) -> Option<crate::runtime::preload::PreloadResources> {
         self.preload_resources
             .lock()
-            .expect("Preload resource token poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
     }
 
@@ -519,6 +527,10 @@ pub(super) fn clear_command_line(
 }
 
 impl ProgrammingPorts for ServerProgrammingPorts<'_> {
+    fn has_operator_surface(&self) -> bool {
+        self.operator_surface().is_some()
+    }
+
     fn authorize(&self, context: &ActionContext) -> Result<(), ActionError> {
         let identity_matches = context.desk_id == self.session.desk.id
             && context.session_id == Some(self.session.id.0);

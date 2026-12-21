@@ -172,7 +172,7 @@ function DemoActions({ pad }: { pad: NumericPadController }) {
 				className={`demo-record ${pad.state.storeArmed ? "armed" : ""}`}
 				aria-pressed={pad.state.storeArmed}
 				style={{ gridColumn: 1, gridRow: 1 }}
-				onClick={pad.toggleRecord}
+				onClick={() => pad.toggleRecord()}
 			>
 				{pad.state.updateArmed ? "UPDATE" : "RECORD"}
 			</Button>

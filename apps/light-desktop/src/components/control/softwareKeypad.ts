@@ -1,3 +1,4 @@
+import bindings from "./keypadBindings.json";
 import type { SoftwareKey } from "@tosklight/ui/programmer-keypad";
 import type { CommandTargetMode } from "../../controlSurface/commandTarget";
 import { removeCommandToken } from "./commandLineEditing";
@@ -23,23 +24,8 @@ export interface TargetedCommandEdit {
 	pristine: boolean;
 }
 
-const pristineRootTokens: Partial<Record<SoftwareKey, string>> = {
-	GRP: "GROUP",
-	CUE: "CUE",
-	PLAYBACK: "PBK",
-	OFF: "OFF",
-	DEL: "DELETE",
-	MOV: "MOVE",
-	CPY: "COPY",
-	SET: "SET",
-	AT: "AT",
-	TIME: "TIME",
-	LINK: "LINK",
-	SELECT: "SELECT",
-	"+": "+",
-	"-": "-",
-	".": ".",
-};
+const pristineRootTokens: Partial<Record<SoftwareKey, string>> = bindings.root;
+const commandTokens: Partial<Record<SoftwareKey, string>> = bindings.tokens;
 
 function shortTarget(target: CommandTargetMode): "F" | "G" {
 	return target === "FIXTURE" ? "F" : "G";
@@ -70,7 +56,7 @@ export function softwareKeyFromKeyboard(
 	regularNumbers: boolean,
 ): SoftwareKey | null {
 	if (/^Numpad\d$/.test(event.code)) return event.code.slice(-1) as SoftwareKey;
-	if (regularNumbers && /^Digit\d$/.test(event.code) && !event.shiftKey)
+	if (regularNumbers && /^Digit\d$/.test(event.code))
 		return event.code.slice(-1) as SoftwareKey;
 	if (
 		event.code === "NumpadDecimal" ||
@@ -212,28 +198,7 @@ export function editTargetedCommandWithSoftwareKey(
 		return { command: "UPDATE ALL", execute: false, pristine: false };
 	if (key === "+" && /^UPDATE ALL$/i.test(update))
 		return { command: "UPDATE KNOWN", execute: false, pristine: false };
-	const token =
-		(
-			{
-				GRP: "GROUP",
-				CUE: "CUE",
-				PLAYBACK: "PBK",
-				OFF: "OFF",
-				DEL: "DELETE",
-				MOV: "MOVE",
-				CPY: "COPY",
-				TRU: "THRU",
-				DIV: "DIV",
-				DIFF: "DIFF",
-				SET: "SET",
-				AT: "AT",
-				TIME: "TIME",
-				LINK: "LINK",
-				SELECT: "SELECT",
-				"+": "+",
-				"-": "-",
-			} as Partial<Record<SoftwareKey, string>>
-		)[key] ?? key;
+	const token = commandTokens[key] ?? key;
 	const spaced = [
 		"GROUP",
 		"CUE",

@@ -146,6 +146,15 @@ pub enum CanonicalControlIntent {
     ProgrammerKey {
         key: ProgrammerKey,
     },
+    CancelKey {
+        key: ProgrammerKey,
+    },
+    FadeTime {
+        target: FadeTarget,
+    },
+    SecondaryEncoder {
+        index: u8,
+    },
     Modifier {
         modifier: ModifierKey,
     },
@@ -223,6 +232,9 @@ pub enum ProgrammerKey {
     Move,
     Set,
     Time,
+    Delay,
+    Select,
+    Link,
     Thru,
     Divide,
     Backspace,
@@ -247,6 +259,8 @@ pub enum ModifierKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigationAction {
+    Press,
+    Diff,
     Up,
     Down,
     Left,
@@ -273,6 +287,26 @@ pub enum SpeedGroupControl {
     Double,
     Half,
     Level,
+    /// Normalized 0..1 maps to 1..999 manual BPM. Independent of master level.
+    Bpm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FadeTarget {
+    Programmer,
+    Cue,
+    Release,
+}
+
+impl FadeTarget {
+    pub fn path(self) -> &'static str {
+        match self {
+            Self::Programmer => "prog-fade",
+            Self::Cue => "cue-fade",
+            Self::Release => "release-fade",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -342,6 +376,9 @@ pub struct FeedbackControlState {
     pub semantic_color: Option<String>,
     pub resolved_rgb: Option<[u8; 3]>,
     pub value: Option<f32>,
+    /// Beat lamp tempo after the Speed Group master is applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_bpm: Option<f64>,
     pub ring_style: Option<EncoderRingStyle>,
     pub text: Option<String>,
 }

@@ -6,16 +6,13 @@ import {
 	useReleaseFadeMillis,
 	useSequenceMasterFadeMillis,
 } from "../../features/configuration/ConfigurationState";
-import { routeControlSurfaceIntentWithFeedback } from "../../features/controlSurfaceInteraction/registry";
+import { useSetInteraction } from "../../features/controlSurfaceInteraction/SetInteractionProvider";
 import { useSpeedGroupRuntimeView } from "../../features/speedGroupRuntime/SpeedGroupRuntimeView";
 import { useApp } from "../../state/AppContext";
 import { useCommandLineSurface } from "./commandLine/useCommandLineSurface";
 import { PlaybackPageControl } from "./PlaybackPageControl";
 import { ProgrammerFadeFader } from "./ProgrammerFadeFader";
-import {
-	editTargetedCommandWithSoftwareKey,
-	type SoftwareKey,
-} from "./softwareKeypad";
+import { pressCommandTool } from "./numericPad/commandTools";
 import { monotonicEpochMillis } from "./soundToLightAnalyzer";
 import { formatSpeedGroupBpm } from "./speedGroupFormatting";
 import { TouchTimeSurface } from "./TouchTimeSurface";
@@ -32,39 +29,7 @@ export function PlaybackTools() {
 	const speedGroupInteraction = useSpeedGroupInteraction();
 	const sound = speedGroupInteraction.sound;
 	useSpeedGroupKeyboardTap(sound.action);
-	const pressCommandKey = (key: SoftwareKey) => {
-		const currentCommand = command.read();
-		if (key === "SHIFT") {
-			dispatch({ type: "SET_SHIFT_ARMED", value: !state.shiftArmed });
-			return;
-		}
-		if (key === "SET") {
-			routeControlSurfaceIntentWithFeedback({
-				type: "set",
-				source: "touch",
-			});
-			return;
-		}
-		if (state.shiftArmed) {
-			dispatch({ type: "SET_SHIFT_ARMED", value: false });
-			if (key === "DEL") {
-				dispatch({
-					type: "SET_MODAL",
-					modal: "systemControlsOpen",
-					value: true,
-				});
-				return;
-			}
-		}
-		const edited = editTargetedCommandWithSoftwareKey(
-			currentCommand.text,
-			key,
-			currentCommand.target,
-			currentCommand.pristine,
-		);
-		void command.replace(edited.command, edited.pristine);
-		if (edited.execute) void command.execute(edited.command);
-	};
+	const setInteraction = useSetInteraction();
 	const playbackSpeedGroups = (["A", "B", "C", "D", "E"] as const).map(
 		(group, index) => {
 			const bpm = speedGroups.ready
@@ -82,7 +47,9 @@ export function PlaybackTools() {
 		<PlaybackToolsView
 			setArmed={state.playbackSetArmed}
 			shiftArmed={state.shiftArmed}
-			onCommandKey={pressCommandKey}
+			onCommandKey={(key) =>
+				pressCommandTool({ command, dispatch, setInteraction }, key, state.shiftArmed, "touch")
+			}
 			pageControls={<PlaybackPageControl />}
 			programmerFade={<ProgrammerFadeFader />}
 			cueFade={

@@ -49,9 +49,7 @@ export function StaticCommandLine({
 			onAcknowledgeCommandError={() => undefined}
 			onPersistentErrorOpenChange={() => undefined}
 			onAcknowledgePersistentError={() => undefined}
-			onRecordStart={() => undefined}
-			onRecordEnd={() => undefined}
-			onRecordCancel={() => undefined}
+			onRecordHold={() => undefined}
 			onRecordComplete={() => undefined}
 			onAdvancePreload={() => undefined}
 			onInspectPreload={() => undefined}

@@ -109,6 +109,12 @@ pub enum ProgrammingReconciliation {
 /// transaction are moved behind application boundaries. Transport adapters implement this port;
 /// the service remains the sole owner of ordering, replay, and Programmer mutations.
 pub trait ProgrammingPorts: Send + Sync {
+    /// A connected operator screen can try the focused SET target before
+    /// falling back to the ordinary command prefix.
+    fn has_operator_surface(&self) -> bool {
+        false
+    }
+
     fn authorize(&self, _context: &ActionContext) -> Result<(), ActionError> {
         Ok(())
     }

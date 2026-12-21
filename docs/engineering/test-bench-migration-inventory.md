@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **468 root cases across 149 files**.
+Default catalog: **474 root cases across 151 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -467,8 +467,14 @@ Default catalog: **468 root cases across 149 files**.
 | 98-media-settings-short-height.spec.ts | TL-455 @ui › switching sections starts the chosen section at its top (short and wide) | repository contract | @ui | media-settings-short-height | standard failure evidence | parallel | pending-semantic-migration |
 | 99-media-server-discovery.spec.ts | MEDIA-006 @api discovery describes every server by the current Media contract | repository contract | @api | media-server-discovery | standard failure evidence | parallel | reviewed-low-level-boundary |
 | 99-media-server-discovery.spec.ts | MEDIA-006 @ui Show Patch tells a configured, outdated, and unavailable Media Server apart | repository contract | @ui | media-server-discovery | standard failure evidence | parallel | pending-semantic-migration |
+| control-input-parity.spec.ts | @api Key releases with gesture metadata are inert across HTTP and WebSocket | repository contract | @api | control-input-parity | standard failure evidence | parallel | reviewed-low-level-boundary |
+| control-input-parity.spec.ts | @ui OSC inspection leaves Preload pending until a separate GO | repository contract | @ui | control-input-parity | standard failure evidence | parallel | pending-semantic-migration |
+| control-input-parity.spec.ts | @ui OSC faders update all visible times and desk feedback without reload | repository contract | @ui | control-input-parity | standard failure evidence | parallel | pending-semantic-migration |
+| control-input-parity.spec.ts | @ui Attached OSC page chords and REC share the screen's modal owner | repository contract | @ui | control-input-parity | standard failure evidence | parallel | pending-semantic-migration |
 | control-surface-layout.spec.ts | @ui software Programmer and Playback keep the same control height | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
 | control-surface-layout.spec.ts | @ui empty Shapers message is centered and muted | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
+| desktop-key-parity.spec.ts | @ui Programmer and Playback tools share Shift actions and page gestures | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
+| desktop-key-parity.spec.ts | @ui Double-dot without a prior selection sets the addressed dimmer to zero | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-value-sources.spec.ts | @ui Fixture Sheet touch inspection reports the retained Programmer source | repository contract | @ui | fixture-value-sources | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |

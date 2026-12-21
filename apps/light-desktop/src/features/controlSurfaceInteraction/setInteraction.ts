@@ -8,7 +8,7 @@ import type {
 
 export type SetInteractionState =
 	| { phase: "idle"; scope: ControlSurfaceInteractionScope }
-	| { phase: "set_armed"; scope: ControlSurfaceInteractionScope }
+	| { phase: "set_armed"; scope: ControlSurfaceInteractionScope; command: "SET" | "ASSIGN" }
 	| {
 			phase: "group_source_pending";
 			scope: ControlSurfaceInteractionScope;
@@ -29,7 +29,7 @@ interface SourcedEvent extends ScopedEvent {
 }
 
 export type SetInteractionEvent =
-	| (SourcedEvent & { type: "arm_set" })
+	| (SourcedEvent & { type: "arm_set"; command?: "SET" | "ASSIGN" })
 	| (SourcedEvent & {
 			type: "choose_group";
 			group: GroupInteractionIdentity;
@@ -88,10 +88,21 @@ export function transitionSetInteraction(
 		});
 
 	if (event.type === "arm_set")
-		return transitioned({ phase: "set_armed", scope: state.scope });
+		return transitioned({
+			phase: "set_armed",
+			scope: state.scope,
+			command: event.command ?? "ASSIGN",
+		});
 
 	if (event.type === "choose_group") {
 		if (state.phase !== "set_armed") return invalid(state);
+		if (state.command === "SET")
+			return transitioned(idle(state.scope), {
+				type: "open_group_settings",
+				source: event.source,
+				scope: state.scope,
+				group: event.group,
+			});
 		return transitioned(
 			{
 				phase: "group_source_pending",
@@ -108,7 +119,8 @@ export function transitionSetInteraction(
 	}
 
 	if (event.type === "choose_object") {
-		if (state.phase !== "set_armed") return invalid(state);
+		if (state.phase !== "set_armed" || state.command !== "ASSIGN")
+			return invalid(state);
 		return transitioned({
 			phase: "object_source_pending",
 			scope: state.scope,

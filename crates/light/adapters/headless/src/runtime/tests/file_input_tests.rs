@@ -448,3 +448,41 @@ fn osc_release_fade_updates_and_persists_the_desk_timing() {
     assert_eq!(persisted["release_fade_millis"], 15_000);
     let _ = std::fs::remove_dir_all(data_dir);
 }
+
+#[test]
+fn external_fades_publish_only_changed_finite_levels_and_recover_after_bad_input() {
+    let (state, data_dir) = test_state();
+    let changes = || state.events.audit_events().iter()
+        .filter(|e| e.kind == "server_configuration_changed").count();
+    let initial = changes();
+    for key in ["prog-fade","cue-fade","release-fade"] {
+        for value in [0.5, 0.25, 0.25, f32::NAN, f32::INFINITY] {
+            osc_feedback::apply_fade(&state,key,value);
+        }
+    }
+    assert_eq!(changes(), initial + 6);
+    let config = state.installation.configuration();
+    assert_eq!(config.programmer_fade_millis,5_000);
+    assert_eq!(config.sequence_master_fade_millis,15_000);
+    assert_eq!(config.release_fade_millis,15_000);
+    osc_feedback::apply_fade(&state,"cue-fade",0.125);
+    assert_eq!(state.installation.configuration().sequence_master_fade_millis,7_500);
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
+fn surface_rate_detaches_only_the_addressed_speed_group() {
+    let (state, data_dir) = test_state();
+    state.installation.update_configuration(|configuration| {
+        configuration.speed_group_sources[0] = SpeedGroupSource::SpeedGroup { group: 2 };
+        configuration.speed_group_sources[2] = SpeedGroupSource::SpeedGroup { group: 1 };
+    });
+    handle_timing_osc(&state,"/light/main/speed-group/1/encoder",&[OscArgument::Float(142.5)],None);
+    let sources = state.installation.configuration().speed_group_sources;
+    assert_eq!(sources[0], SpeedGroupSource::Manual);
+    assert_eq!(sources[2], SpeedGroupSource::SpeedGroup { group: 1 });
+    let groups = refresh_speed_group_engine(&state);
+    assert_eq!(groups[0].effective_bpm,142.5);
+    assert_eq!(groups[2].effective_bpm,142.5);
+    let _ = std::fs::remove_dir_all(data_dir);
+}

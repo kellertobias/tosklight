@@ -177,7 +177,10 @@ pub fn validate_control_input(
             false
         }
         (ControlInput::Relative { delta, .. }, _) if *delta == 0 => false,
-        (ControlInput::Absolute { .. }, CanonicalControlIntent::GrandMaster) => true,
+        (
+            ControlInput::Absolute { .. },
+            CanonicalControlIntent::GrandMaster | CanonicalControlIntent::FadeTime { .. },
+        ) => true,
         (ControlInput::Absolute { .. }, CanonicalControlIntent::Encoder { .. }) => true,
         (
             ControlInput::Absolute { .. },
@@ -191,8 +194,17 @@ pub fn validate_control_input(
             },
         ) => true,
         (ControlInput::Absolute { .. }, CanonicalControlIntent::SpeedGroup { .. }) => true,
-        (ControlInput::Relative { .. }, CanonicalControlIntent::Encoder { .. }) => true,
-        (ControlInput::Button { .. }, CanonicalControlIntent::GrandMaster) => false,
+        (
+            ControlInput::Relative { .. },
+            CanonicalControlIntent::Encoder { .. }
+            | CanonicalControlIntent::SecondaryEncoder { .. },
+        ) => true,
+        (
+            ControlInput::Button { .. },
+            CanonicalControlIntent::GrandMaster
+            | CanonicalControlIntent::FadeTime { .. }
+            | CanonicalControlIntent::SecondaryEncoder { .. },
+        ) => false,
         (
             ControlInput::Button { .. },
             CanonicalControlIntent::PlaybackCurrent {

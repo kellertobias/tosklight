@@ -219,8 +219,7 @@ async fn osc_record_key_sequence_commits_through_the_typed_preset_capability() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

@@ -68,8 +68,7 @@ async fn command_keyboard_and_websocket_cue_recording_share_the_typed_action() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -160,8 +159,7 @@ async fn real_osc_record_touch_creates_exact_page_target_and_suppresses_control(
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -288,8 +286,7 @@ async fn real_osc_assign_touch_selects_current_or_explicit_page_target_and_suppr
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -483,8 +480,7 @@ async fn real_osc_off_touch_uses_internal_off_for_current_and_explicit_page_targ
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -683,8 +679,7 @@ async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -858,8 +853,7 @@ async fn a_guest_runs_playback_while_the_programming_user_holds_a_record() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );
@@ -885,8 +879,7 @@ async fn a_guest_runs_playback_while_the_programming_user_holds_a_record() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

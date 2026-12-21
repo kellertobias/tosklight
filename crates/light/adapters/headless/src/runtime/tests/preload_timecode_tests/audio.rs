@@ -536,6 +536,38 @@ async fn assert_cold_command_preload_go(osc: bool) {
         handle_control_event(
             &rig.state,
             ControlEvent::Osc {
+                address: "/light/desk/programmer/preload/hold".into(),
+                arguments: vec![
+                    OscArgument::Bool(true),
+                    OscArgument::String("inspect-cold".into()),
+                ],
+                source: Some("127.0.0.1:19141".into()),
+            },
+        );
+        assert!(
+            output.0.lock().unwrap().is_empty(),
+            "inspection must not start audio"
+        );
+        assert!(
+            !rig.state
+                .programming
+                .preload_playback_actions(rig.session.id)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            rig.state
+                .events
+                .audit_events()
+                .iter()
+                .filter(|event| event.kind == "desk_action"
+                    && event.payload["action"] == "preload-inspect")
+                .count(),
+            1
+        );
+        handle_control_event(
+            &rig.state,
+            ControlEvent::Osc {
                 address: "/light/desk/programmer/preload".into(),
                 arguments: vec![OscArgument::Bool(true)],
                 source: Some("127.0.0.1:19141".into()),
@@ -684,24 +716,57 @@ async fn preload_transport_cold_extension_bound_key_uses_authorized_outside_gate
         desk_id: rig.session.desk.id.to_string(),
         source: "native_extension",
     };
-    extensions_runtime::apply_bound_control(
-        &rig.state,
-        &host,
-        &BoundControlInput {
-            input: ControlInputEvent {
-                input_id: 796,
-                occurred_at_micros: 0,
-                control: ControlInput::Button {
-                    control_id: "preload".into(),
-                    pressed: true,
+    let key = |pressed| {
+        extensions_runtime::apply_bound_control(
+            &rig.state,
+            &host,
+            &BoundControlInput {
+                input: ControlInputEvent {
+                    input_id: if pressed { 796 } else { 797 },
+                    occurred_at_micros: 0,
+                    control: ControlInput::Button {
+                        control_id: "preload".into(),
+                        pressed,
+                    },
+                },
+                intent: CanonicalControlIntent::ProgrammerKey {
+                    key: ProgrammerKey::Preload,
                 },
             },
-            intent: CanonicalControlIntent::ProgrammerKey {
-                key: ProgrammerKey::Preload,
-            },
-        },
-    )
-    .unwrap();
+        )
+        .unwrap()
+    };
+    key(true);
+    assert!(
+        output.0.lock().unwrap().is_empty(),
+        "down cannot commit Preload"
+    );
+    rig.state.extensions.expire_pending_keys();
+    key(false);
+    assert!(
+        output.0.lock().unwrap().is_empty(),
+        "holding must not start audio"
+    );
+    assert!(
+        !rig.state
+            .programming
+            .preload_playback_actions(rig.session.id)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        rig.state
+            .events
+            .audit_events()
+            .iter()
+            .filter(
+                |event| event.kind == "desk_action" && event.payload["action"] == "preload-inspect"
+            )
+            .count(),
+        1
+    );
+    key(true);
+    key(false);
     assert_eq!(
         rig.state
             .timecodes

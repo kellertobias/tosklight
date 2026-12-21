@@ -22,6 +22,41 @@ pub(super) fn send_action_timing_feedback(
     );
 }
 
+/// All external faders use normalized travel. Keep conversion, persistence and
+/// notification together so a native change is also visible to OSC and Control.
+pub(super) fn apply_fade(state: &AppState, key: &str, normalized: f32) {
+    if !normalized.is_finite() {
+        return;
+    }
+    let changed = state.installation.update_configuration(|config| {
+        let (target, full_scale) = match key {
+            "prog-fade" => (&mut config.programmer_fade_millis, 20_000.0),
+            "cue-fade" => (&mut config.sequence_master_fade_millis, 60_000.0),
+            "release-fade" => (&mut config.release_fade_millis, 60_000.0),
+            _ => return false,
+        };
+        let next = (normalized.clamp(0.0, 1.0) * full_scale).round() as u64;
+        if *target == next {
+            return false;
+        }
+        *target = next;
+        true
+    });
+    if !changed {
+        return;
+    }
+    refresh_speed_group_engine(state);
+    if let Err(error) = persist_server_configuration(state) {
+        tracing::error!(error = %error.message, "Could not persist desk fade times");
+    }
+    emit(
+        state,
+        "server_configuration_changed",
+        serde_json::json!({"control":key}),
+    );
+    state.integrations.request_osc_feedback();
+}
+
 pub(super) fn handle_timing_osc(
     state: &AppState,
     address: &str,
@@ -29,8 +64,22 @@ pub(super) fn handle_timing_osc(
     source: Option<&str>,
 ) {
     let parts = address.trim_matches('/').split('/').collect::<Vec<_>>();
+    if let Some(source) = source
+        && !source
+            .parse()
+            .ok()
+            .and_then(|addr| state.integrations.osc_subscriber_for_source(addr))
+            .is_some_and(|s| {
+                s.capability.may_program()
+                    && parts
+                        .get(1)
+                        .is_some_and(|path| s.path.eq_ignore_ascii_case(path))
+            })
+    {
+        return;
+    }
     let numeric = arguments.first().and_then(|v| match v {
-        OscArgument::Float(v) => Some(*v),
+        OscArgument::Float(v) if v.is_finite() => Some(*v),
         OscArgument::Int(v) => Some(*v as f32),
         _ => None,
     });
@@ -40,18 +89,7 @@ pub(super) fn handle_timing_osc(
         && matches!(parts[3], "prog-fade" | "cue-fade" | "release-fade")
         && let Some(value) = numeric
     {
-        state.installation.update_configuration(|configuration| {
-            if parts[3] == "prog-fade" {
-                configuration.programmer_fade_millis = (value.clamp(0.0, 1.0) * 20_000.0) as u64;
-            } else if parts[3] == "cue-fade" {
-                configuration.sequence_master_fade_millis =
-                    (value.clamp(0.0, 1.0) * 60_000.0) as u64;
-            } else {
-                configuration.release_fade_millis = (value.clamp(0.0, 1.0) * 60_000.0) as u64;
-            }
-        });
-        let _ = persist_server_configuration(state);
-        refresh_speed_group_engine(state);
+        apply_fade(state, parts[3], value);
     }
     if parts.len() == 5
         && parts[0] == "light"
@@ -63,9 +101,9 @@ pub(super) fn handle_timing_osc(
         && osc_pressed(arguments)
     {
         let index = group - 1;
-        let now = application_millis(state);
-        let _ = state.output.tap_speed_group(index, now);
-        copy_speed_group_runtime_to_configuration(state, &[index]);
+        if speed_groups::apply_surface_tempo(state, index, None).is_err() {
+            return;
+        }
         let _ = persist_server_configuration(state);
         let snapshots = refresh_speed_group_engine(state);
         emit(
@@ -86,13 +124,7 @@ pub(super) fn handle_timing_osc(
     {
         let index = group - 1;
         let bpm = f64::from(value).clamp(0.1, 999.0);
-        let now = application_millis(state);
-        if state
-            .output
-            .set_manual_speed_group(index, bpm, now, false)
-            .is_ok()
-        {
-            copy_speed_group_runtime_to_configuration(state, &[index]);
+        if speed_groups::apply_surface_tempo(state, index, Some(bpm)).is_ok() {
             let _ = persist_server_configuration(state);
             refresh_speed_group_engine(state);
             emit(

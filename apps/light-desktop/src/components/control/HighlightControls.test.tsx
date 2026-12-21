@@ -5,6 +5,7 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { ModalFrame } from "@tosklight/ui/modals";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HighlightState } from "../../api/types";
 import { HighlightControls, highlightStatusLabel } from "./HighlightControls";
@@ -36,6 +37,7 @@ const server = {
 	patch: { fixtures: [] },
 	session: { user: { id: "operator-a" } },
 	shiftArmed: false,
+	hardware: false,
 	dispatch: vi.fn(),
 };
 
@@ -51,6 +53,7 @@ vi.mock("../../features/highlight/HighlightState", async (importOriginal) => ({
 }));
 vi.mock("../../features/deskSnapshot/DeskSnapshotState", () => ({
 	useSessionSnapshot: () => server.session,
+	useHardwareConnected: () => server.hardware,
 }));
 vi.mock("../../state/AppContext", () => ({
 	useOptionalApp: () => ({
@@ -66,6 +69,7 @@ afterEach(() => {
 	server.highlightAction.mockReset().mockResolvedValue(true);
 	server.dismissHighlightError.mockReset();
 	server.shiftArmed = false;
+	server.hardware = false;
 	server.dispatch.mockReset();
 	server.selectedFixtures = [];
 });
@@ -338,4 +342,34 @@ describe("highlightStatusLabel", () => {
 			"ALL · 3 selected",
 		);
 	});
+});
+
+it("keeps live Highlight shortcuts out of dialogs and external text editors", () => {
+	server.highlight = { ...offState, active: true, can_next: true, can_previous: true };
+	const { rerender } = render(
+		<>
+			<HighlightControls />
+			<ModalFrame title="Edit" ariaLabel="Edit" onClose={() => undefined}>
+				<input aria-label="name" />
+			</ModalFrame>
+		</>,
+	);
+	const editor = screen.getByRole("textbox");
+	editor.focus();
+	for (const key of ["h", "a", "ArrowLeft", "ArrowRight"]) {
+		fireEvent.keyDown(editor, { key, altKey: true });
+		fireEvent.keyDown(window, { key, altKey: true });
+	}
+	rerender(<><HighlightControls /><textarea /></>);
+	fireEvent.keyDown(screen.getByRole("textbox"), { key: "h", altKey: true });
+	expect(server.highlightAction).not.toHaveBeenCalled();
+	fireEvent.keyDown(window, { key: "h", altKey: true });
+	expect(server.highlightAction).toHaveBeenCalledWith("toggle");
+});
+
+it("disables keyboard Highlight while hardware is attached", () => {
+	server.hardware = true;
+	render(<HighlightControls />);
+	fireEvent.keyDown(window, { key: "h", altKey: true });
+	expect(server.highlightAction).not.toHaveBeenCalled();
 });

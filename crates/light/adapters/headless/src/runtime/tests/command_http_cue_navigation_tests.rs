@@ -548,8 +548,7 @@ async fn command_line_websocket_and_osc_navigation_share_the_typed_action() {
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

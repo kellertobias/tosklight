@@ -488,8 +488,7 @@ async fn preload_started_controller_remains_editable_after_go_by_runtime_http_an
             last_seen: Instant::now(),
             shifted: false,
             shift_held: false,
-            update_record_started: None,
-            update_first_release: None,
+            record_shifted: None,
             last_highlight_action: None,
         },
     );

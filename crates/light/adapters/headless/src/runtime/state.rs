@@ -146,8 +146,7 @@ pub(super) struct OscSubscriber {
     pub(super) last_seen: Instant,
     pub(super) shifted: bool,
     pub(super) shift_held: bool,
-    pub(super) update_record_started: Option<Instant>,
-    pub(super) update_first_release: Option<Instant>,
+    pub(super) record_shifted: Option<bool>,
     pub(super) last_highlight_action: Option<(String, Instant)>,
 }
 

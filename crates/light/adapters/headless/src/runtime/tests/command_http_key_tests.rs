@@ -111,3 +111,60 @@ async fn command_line_v2_accepts_transport_neutral_shift_and_double_gestures() {
 
     let _ = std::fs::remove_dir_all(scenario.data_dir);
 }
+
+#[tokio::test]
+async fn desk_key_actions_replay_once_without_inserting_empty_tokens() {
+    let scenario = CommandHttpScenario::new().await;
+    let before = scenario.state.programming.command_line_state(scenario.session.id).unwrap();
+    for (key, kind, shifted, action) in [
+        ("PRE", "hold", false, "preload-inspect"),
+        ("GRP", "hold", false, "desk-groups"),
+        ("GRP", "hold", true, "desk-fixtures"),
+        ("REC", "hold", false, "record-settings"),
+        ("REC", "double", false, "record-choice"),
+        ("ENC", "regular", false, "prog-playback"),
+        ("PGUP", "regular", false, "page-up"),
+        ("PGDN", "regular", false, "page-down"),
+    ] {
+        for _ in 0..2 {
+            let response = scenario.gesture_key(key, kind, shifted, action).await;
+            assert_eq!(response.status(), StatusCode::OK, "{key}");
+        }
+        let count = scenario.state.events.audit_events().iter()
+            .filter(|event| event.kind == "desk_action" && event.payload["action"] == action)
+            .count();
+        assert_eq!(count, 1, "{action}");
+    }
+    let initial = scenario.state.installation.configuration().programmer_fade_millis;
+    for (id, expected) in [("disable", 0), ("disable", 0), ("restore", initial)] {
+        let response = scenario.press_key(&scenario.token, "FADE", id).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(scenario.state.installation.configuration().programmer_fade_millis, expected);
+    }
+    assert_eq!(scenario.state.programming.command_line_state(scenario.session.id).unwrap(), before);
+    let _ = std::fs::remove_dir_all(scenario.data_dir);
+}
+
+#[tokio::test]
+async fn typed_set_dispatches_context_once_and_leaves_shift_set_as_assign() {
+    let scenario = CommandHttpScenario::new().await;
+    let _screen = scenario.state.sessions.register_operator_socket(scenario.session.id);
+    for _ in 0..2 {
+        let response = scenario.press_key(&scenario.token, "SET", "contextual-set").await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    assert!(scenario.state.programming.command_line_state(scenario.session.id).unwrap().pristine);
+    let response = scenario.gesture_key("SET", "regular", true, "assign-set").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["command_line"]["text"], "ASSIGN");
+    for _ in 0..2 {
+        let response = scenario.press_key(&scenario.token, "ESC", "contextual-escape").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(json(response).await["command_line"]["text"], "ASSIGN");
+    }
+    let events = scenario.state.events.audit_events();
+    for action in ["set", "escape"] {
+        assert_eq!(events.iter().filter(|e| e.kind == "desk_action" && e.payload["action"] == action).count(), 1);
+    }
+    let _ = std::fs::remove_dir_all(scenario.data_dir);
+}

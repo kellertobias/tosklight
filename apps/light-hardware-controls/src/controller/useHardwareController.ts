@@ -1,6 +1,7 @@
 import { formatErrorDetails } from "@tosklight/ui";
 import {
   type Dispatch,
+  type MutableRefObject,
   useCallback,
   useEffect,
   useReducer,
@@ -15,6 +16,7 @@ import type { NativeSimulatorBridge } from "../transport/nativeSimulatorBridge";
 import { tauriNativeSimulatorBridge } from "../transport/nativeSimulatorBridge";
 import type { OscBridge } from "../transport/oscBridge";
 import { tauriOscBridge } from "../transport/oscBridge";
+import type { LinkAttempt } from "./linkLifecycle";
 import type { FeedbackAction } from "./feedbackReducer";
 import { feedbackReducer } from "./feedbackReducer";
 import { nativeStatusIntervalMs, openLink } from "./linkLifecycle";
@@ -70,13 +72,15 @@ const defaultNativeBridge = createHttpNativeHardwareBridge();
 function useFeedbackListener(
   bridge: OscBridge,
   dispatch: Dispatch<FeedbackAction>,
+  mode: MutableRefObject<HardwareMode>,
 ): void {
   useEffect(() => {
     let disposed = false;
     let disposeListener: (() => void) | undefined;
     void bridge
       .listenFeedback((message) => {
-        dispatch({ type: "feedback-received", feedback: message });
+        if (!disposed && mode.current === "osc")
+          dispatch({ type: "feedback-received", feedback: message });
       })
       .then((dispose) => {
         if (disposed) dispose();
@@ -86,7 +90,7 @@ function useFeedbackListener(
       disposed = true;
       disposeListener?.();
     };
-  }, [bridge, dispatch]);
+  }, [bridge, dispatch, mode]);
 }
 
 export function useHardwareController(
@@ -115,7 +119,7 @@ export function useHardwareController(
     undefined,
   );
 
-  useFeedbackListener(bridge, dispatch);
+  useFeedbackListener(bridge, dispatch, activeModeRef);
 
   const stopStatusPolling = useCallback(() => {
     clearInterval(statusTimer.current);
@@ -139,6 +143,7 @@ export function useHardwareController(
         { bridge, nativeBridge, simulatorBridge, storage },
         {
           isCurrent,
+          onFrame: simulatorFeedback(isCurrent, dispatch, setDevice, setLinkError),
           setLinkError,
           setDevice,
           setConnected: () => dispatch({ type: "connection-established" }),
@@ -171,14 +176,16 @@ export function useHardwareController(
     [connectWith, settings, storage],
   );
 
+  useSimulatorReconnect(activeMode, device, connectWith, settings);
+
   const initialConnect = useRef(connect);
   useEffect(() => {
     void initialConnect.current();
     return () => {
       generation.current += 1;
       stopStatusPolling();
-      void nativeBridge.close();
-      void simulatorBridge.close();
+      void nativeBridge.close().catch(() => undefined);
+      void simulatorBridge.close().catch(() => undefined);
     };
   }, [nativeBridge, simulatorBridge, stopStatusPolling]);
 
@@ -203,13 +210,16 @@ export function useHardwareController(
       // on-screen press would be a second, competing source.
       const mode = activeModeRef.current;
       if (mode === "native") return;
+      const current = generation.current;
+      setLinkError(null);
       setLastInput((shown) => (shown?.path === path ? shown : { path }));
       void (
         mode === "native-simulator"
           ? simulatorBridge.send(path, arguments_)
           : bridge.send(path, arguments_)
       ).catch((error: unknown) => {
-        setLinkError(formatErrorDetails(error));
+        if (current === generation.current)
+          setLinkError(formatErrorDetails(error));
       });
     },
     [bridge, simulatorBridge],
@@ -228,4 +238,42 @@ export function useHardwareController(
     connect,
     send,
   };
+}
+
+
+function simulatorFeedback(
+  isCurrent: LinkAttempt["isCurrent"],
+  dispatch: Dispatch<FeedbackAction>,
+  setDevice: LinkAttempt["setDevice"],
+  setLinkError: LinkAttempt["setLinkError"],
+): LinkAttempt["onFrame"] {
+  return (frame) => {
+    if (!isCurrent()) return;
+    if (frame.type === "error" || frame.type === "disconnected") {
+      setLinkError(frame.detail);
+      if (frame.type === "disconnected") {
+        dispatch({ type: "connection-requested" });
+        setDevice({ state: "error", message: frame.detail });
+      }
+      return;
+    }
+    if (frame.type === "feedback_delta" && Array.isArray(frame.body?.changes)) {
+      const error = frame.body.changes.find(change => change?.value?.value?.error);
+      if (error) setLinkError(String(error.value?.value?.text || "Desk rejected this control."));
+    }
+    dispatch({ type: "native-feedback", frame });
+  };
+}
+
+function useSimulatorReconnect(
+  mode: HardwareMode,
+  device: DeviceStatus,
+  connectWith: (target: ControllerSettings) => Promise<void>,
+  settings: ControllerSettings,
+) {
+  useEffect(() => {
+    if (mode !== "native-simulator" || device.state !== "error") return;
+    const retry = setTimeout(() => void connectWith(settings), 2000);
+    return () => clearTimeout(retry);
+  }, [mode, device, connectWith, settings]);
 }

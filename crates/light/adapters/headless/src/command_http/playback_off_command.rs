@@ -19,47 +19,7 @@ pub(super) fn parse(command: &str) -> Result<Option<CommandPlaybackTarget>, Stri
     }
     Ok(Some(target))
 }
-// Called only after the OSC subscriber, session, desk-lock and shifted-key guards.
-pub(crate) fn open_running_output_on_repeated_off(
-    state: &super::super::AppState,
-    session: &super::super::Session,
-    path: &str,
-    request_id: Option<&str>,
-) -> bool {
-    use light_programmer::command_line::{
-        CommandGesture, CommandGestureIntent, CommandGestureKind, CommandImmediateAction,
-        CommandKey, command_gesture_intent,
-    };
-    let Some(current) = state.programming.command_line_state(session.id) else {
-        return false;
-    };
-    if current.visible_text().trim() != "OFF" {
-        return false;
-    }
-    let intent = command_gesture_intent(
-        &current,
-        CommandKey::Off,
-        CommandGesture {
-            kind: CommandGestureKind::Double,
-            shifted: false,
-        },
-    );
-    if !matches!(
-        intent,
-        CommandGestureIntent::Immediate(CommandImmediateAction::RunningOutput)
-    ) {
-        return false;
-    }
-    super::super::emit(
-        state,
-        "desk_action",
-        serde_json::json!({
-            "path":path,"desk_id":session.desk.id,"session_id":session.id,
-            "request_id":request_id,"action":"running-output","source":"osc",
-        }),
-    );
-    true
-}
+
 impl ServerProgrammingPorts<'_> {
     pub(super) fn off_playback_command(
         &self,
