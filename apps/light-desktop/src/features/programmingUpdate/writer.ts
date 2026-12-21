@@ -63,24 +63,43 @@ export class ProgrammingUpdateWriter implements ProgrammingUpdateCapability {
 		this.scopeKey = options.scopeKey;
 	}
 
-	async loadSettings() {
-		const query = this.beginQuery("settings");
-		try {
-			const response = await this.options.transport.loadSettings();
-			if (!this.isQueryCurrent(query)) return null;
-			programmingUpdateSettingsView(this).install(response.settings);
-			return response.settings;
-		} catch (reason) {
-			return this.finishQueryError(query, reason);
-		}
+	// REC can arm several pool labels and open the choice modal in one render.
+	// Readers share the current operation, including a save in flight. Only a
+	// new save or authority change can supersede an earlier settings request.
+	private pendingSettings?: {
+		generation: number;
+		result: Promise<UpdateSettings | null>;
+	};
+
+	loadSettings() {
+		const pending = this.pendingSettings;
+		if (pending && this.isCurrent(pending.generation)) return pending.result;
+		return this.requestSettings();
 	}
 
-	async saveSettings(settings: UpdateSettings) {
+	saveSettings(settings: UpdateSettings) {
+		return this.requestSettings(settings);
+	}
+
+	private requestSettings(settings?: UpdateSettings) {
 		const query = this.beginQuery("settings");
+		const result = this.fetchSettings(query, settings).finally(() => {
+			if (this.pendingSettings?.result === result)
+				this.pendingSettings = undefined;
+		});
+		this.pendingSettings = { generation: query.generation, result };
+		return result;
+	}
+
+	private async fetchSettings(
+		query: ReturnType<ProgrammingUpdateWriter["beginQuery"]>,
+		settings?: UpdateSettings,
+	) {
 		try {
-			const response = await this.retry(() =>
-				this.options.transport.saveSettings(settings),
-			);
+			const transport = this.options.transport;
+			const response = settings
+				? await this.retry(() => transport.saveSettings(settings))
+				: await transport.loadSettings();
 			if (!this.isQueryCurrent(query)) return null;
 			programmingUpdateSettingsView(this).install(response.settings);
 			return response.settings;

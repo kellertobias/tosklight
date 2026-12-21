@@ -285,6 +285,36 @@ function deferred<T>() {
 }
 
 describe("ProgrammingUpdateWriter", () => {
+	it("shares a pending defaults read between the Record modal and the armed Presets pane", async () => {
+		const { writer, transport } = setup({ apply: vi.fn() });
+		const pending = deferred<{ settings: typeof defaultUpdateSettings }>();
+		transport.loadSettings = vi.fn(() => pending.promise);
+		const modal = writer.loadSettings();
+		const view = programmingUpdateSettingsView(writer);
+		const labels = view.ensure(() => writer.loadSettings());
+		await Promise.resolve();
+		pending.resolve({ settings: defaultUpdateSettings });
+		await labels;
+		await expect(modal).resolves.toEqual(defaultUpdateSettings);
+		expect(view.getSnapshot()).toEqual(defaultUpdateSettings);
+		expect(transport.loadSettings).toHaveBeenCalledTimes(1);
+		await writer.loadSettings();
+		expect(transport.loadSettings).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not allow a concurrent defaults reader to invalidate a save", async () => {
+		const { writer, transport } = setup({ apply: vi.fn() });
+		const pending = deferred<{ settings: typeof defaultUpdateSettings }>();
+		transport.saveSettings = vi.fn(() => pending.promise);
+		const save = writer.saveSettings(defaultUpdateSettings);
+		const read = writer.loadSettings();
+		pending.resolve({ settings: defaultUpdateSettings });
+		await expect(Promise.all([save, read])).resolves.toEqual([
+			defaultUpdateSettings,
+			defaultUpdateSettings,
+		]);
+	});
+
 	it("publishes saved defaults and refuses a late read or stopped scope", async () => {
 		const { writer, transport } = setup({ apply: vi.fn() });
 		const late = deferred<{ settings: typeof defaultUpdateSettings }>();
