@@ -142,9 +142,9 @@ For the production Hardware Controls simulator, the host package also builds
 rejected. The TCP relay is UTF-8 JSON Lines and accepts typed inputs, never OSC paths:
 
 ```json
-{"type":"control_input","control":{"kind":"button","control_id":"go","pressed":true}}
-{"type":"control_input","control":{"kind":"absolute","control_id":"master","value":0.75}}
-{"type":"control_input","control":{"kind":"relative","control_id":"encoder-1","delta":-1},"occurred_at_micros":123456}
+{"type":"control_input","control":{"kind":"button","control_id":"page-playback-1-button-1","pressed":true}}
+{"type":"control_input","control":{"kind":"absolute","control_id":"page-playback-1-fader","value":0.75}}
+{"type":"control_input","control":{"kind":"relative","control_id":"encoder-1-turn","delta":-1},"occurred_at_micros":123456}
 ```
 
 The child assigns monotonic `input_id` and native-protocol frame sequence values. It rejects
@@ -164,14 +164,27 @@ This self-packages the current platform executable, validates and atomically swa
 normal staged-package installer, records the exact package digest as locally approved, and adds or
 replaces the stable enabled `hardware-simulator` instance. Existing simulator settings and its desk
 binding survive an update; a first install binds to the installation's conventional `main` desk.
-The installed declarations and bindings cover the programmer keypad where the native contract has
-a corresponding key, Shift, encoders 1–6, navigation directions, Highlight, current-page Playback
-slots 1–96, and Speed Groups A–E (shown as 1–5 by Hardware Controls).
+Rerun the installer on upgrade to refresh declarations and bindings. Older devices can continue
+to declare only the intents they support.
 
-The current native intent vocabulary has no faithful intent for the simulator's Delay, Diff, Link,
-or Select programmer buttons, the three Programmer/Cue/Release fade-time faders, or a navigation
-encoder click. Those UI controls must remain unavailable in Native Simulator mode until the native
-contract gains equivalent intents; they must not be mapped to an adjacent command.
+| Installed control ID | Input and intent |
+| --- | --- |
+| `page-playback-{slot}-button-{number}`, `page-playback-{slot}-fader` | Button edges and normalized absolute level for current-page slots 1–96. Retain the same control identity on release across page changes. |
+| `encoder-{index}-turn`, `encoder-{index}-secondary` | Signed relative steps for `encoder` or `secondary_encoder`, indices 1–6. |
+| `encoder-{index}-press`, `navigation-press` | Paired button edges for every click, including consecutive clicks. |
+| `programmer-delay`, `programmer-link`, `programmer-select`, `programmer-diff` | Programmer keys and the Diff navigation action. |
+| `programmer-prog-fade`, `programmer-cue-fade`, `programmer-release-fade` | Absolute `fade_time` with target `programmer`, `cue` or `release`. Normalized travel 0–1 spans 20, 60 or 60 seconds. |
+
+For native PRELOAD, GRP and REC, send a button down and a matching up. The desk resolves
+a hold at 650 ms for PRELOAD or GRP and 2.5 s for REC. To cancel a pending press, pulse
+the corresponding `programmer-{preload|group|record}-cancel` binding (`cancel_key`) before
+releasing the original button. OSC senders use the [dedicated hold actions](protocols/osc.md)
+instead.
+
+For groups A–E, `speed_group` with `control` set to `bpm` maps normalized travel to
+`1 + 998 × value` BPM. The independent `level` control still scales the speed master.
+Use manual level for the RATE position and optional `effective_bpm` feedback for the beat lamp.
+Replace all displayed controls on a snapshot, merge deltas and discard prior values on disconnect.
 
 ToskLight Hardware Controls has a **Native Hardware** mode for that physical acceptance. It
 observes this host through a read-only `visualizer` session and `GET /api/v2/extensions` and never

@@ -2,7 +2,9 @@
 
 The **Desk key** is the button shown on the touchscreen keypad or console.
 The **Computer keyboard** column is a computer keyboard shortcut, not another console command.
-Keyboard positions describe the position of the key on a German keyboard. The software shortcuts are disabled while hardware is connected.
+Keyboard positions describe the position of the key on a German keyboard. Software shortcuts are disabled while hardware is connected. If a dialog or text editor has focus, finish that interaction first. Losing focus cancels a pending Record or Preload gesture.
+
+Page Up and Page Down step on release. Press the second key while holding the first to open the page menu. Releasing both leaves the page unchanged.
 
 <!-- table: columns=12,15,18,55; rows-per-page=17; row-weight=1.5; continue-after-table -->
 | Desk key | Button     | Computer keyboard | What it does |

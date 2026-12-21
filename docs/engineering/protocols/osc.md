@@ -36,6 +36,36 @@ only, and can be retired once no saved configuration still uses one.
 
 Keypad input uses `/light/{desk}/programmer/{key}` with a pressed value. Digits are `digit-0` through `digit-9`; command names include `group`, `at`, `plus`, `minus`, `time`, `delay`, `link`, `shift`, `set`, `record`, `enter`, `clear`, and `backspace`. The [Command Line Reference](../../help/20-ToskLight-Control/20-Programmer-and-Cues/01-command-line.md) defines their operator semantics. A successful Link transition is published through the ordinary playback event with cause `link`, previous/current stable Cue references, and transition ordinal. Playback `effective-next-cue` feedback resolves a current Link destination unless an explicit loaded Cue overrides it.
 
+### Tap and hold
+
+The controller decides whether a press is a tap or a hold. For a tap on PRELOAD, GRP or REC,
+wait for the physical release, then send the normal key address with true followed by false.
+For a hold, send **only** the dedicated action once, with true. The optional second argument is a
+unique request ID string. Reuse an ID only for the same action. Hardware Controls uses 650 ms
+for PRELOAD and GRP, and 2.5 seconds for REC.
+
+| Dedicated OSC action | Ordinary hold | With Shift held |
+| --- | --- | --- |
+| `/light/desk/programmer/preload/hold` | Inspect pending Preload | Inspect pending Preload |
+| `/light/desk/programmer/group/hold` | Show Groups | Show Fixtures |
+| `/light/desk/programmer/record/hold` | Record options | Update options |
+
+For Shift, send `/light/desk/programmer/shift` true before the gesture and false afterwards.
+On cancellation, discard a pending tap. A false value on a hold endpoint is ignored.
+Never send a speculative PRELOAD tap before deciding. The normal pressed message can immediately
+run GO. A later hold cannot reverse live output. The desk does not measure OSC packet spacing to
+decide whether the operator held a key.
+
+Keep page keys as individual edges. Send `programmer/page-up` or `programmer/page-down` true on
+press and false on release. Overlap the two presses to open the page menu without stepping.
+
+### Fade faders
+
+Send one normalized number in the range 0–1 to `/light/desk/programmer/{key}`.
+The keys `prog-fade`, `cue-fade` and `release-fade` cover 0–20, 0–60 and 0–60 seconds respectively.
+Read the corresponding normalized level from `/light/desk/feedback/programmer/{key}` on connection
+and after edits. Apply feedback to the display without echoing another fader write.
+
 ### Family values
 
 `/light/{desk}/programmer/family/{component}` sets one Color, Position or Focus value of the desk's
@@ -85,8 +115,10 @@ Send `/light/{desk}/speed-group/{group}/encoder` with one OSC integer (`i`) or f
 absolute BPM. Groups `1`, `2`, `3`, `4`, and `5` address A, B, C, D, and E, respectively. For
 example, send `/light/desk/speed-group/2/encoder` with float `127.5` to set Group B to 127.5 BPM.
 
-The desk clamps finite values to 0.1 through 999 BPM. A direct entry returns the addressed group to
-independent manual tempo and resumes its phase. The runtime retains fractional BPM, while
+The desk clamps finite values to 0.1 through 999 BPM. The RATE input sets manual tempo and preserves
+the independent speed master and pause state. Read fractional manual BPM from
+`/light/{desk}/feedback/speed-group/{group}/manual-bpm` for the fader. The beat indicator uses
+effective tempo. The existing address
 `/light/{desk}/feedback/speed-group/{group}` reports effective BPM rounded to a whole number as its
 first argument. See the [input and feedback handlers](../../../crates/light/adapters/headless/src/runtime/osc_feedback.rs).
 
