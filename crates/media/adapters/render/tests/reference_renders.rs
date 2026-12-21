@@ -2240,9 +2240,21 @@ fn slice_multiline_entries_fit_proportionally_with_authored_colours_and_font() {
     let source = SourceTexture::solid(&gpu, size, BLACK).unwrap();
     let mut effect = EffectSlot::beat_slice_grid();
     effect.parameters = vec![2.0, 1.0, 0.0, 1.0];
+    // The Linux reference runner installs fonts-dejavu-core. Use its known
+    // faces instead of letting the runner image pick arbitrary generic aliases.
+    // Other hosts can exercise their available system families as before.
+    let family = |name: &'static str, generic: &'static str| {
+        if cfg!(target_os = "linux") && media_text::slice_font_status(name).starts_with("Using ") {
+            name
+        } else {
+            generic
+        }
+    };
+    let serif = family("DejaVu Serif", "serif");
+    let mono = family("DejaVu Sans Mono", "monospace");
     let typography = media_domain::slice_grid::SliceGridTypography {
         texts: vec!["WWWW".into(), "W\nW".into()],
-        font: "serif".into(),
+        font: serif.into(),
         text_color: [0, 255, 0],
         background_color: [0, 0, 255],
     };
@@ -2280,7 +2292,16 @@ fn slice_multiline_entries_fit_proportionally_with_authored_colours_and_font() {
                 }
             }
         }
-        assert!(count > 100);
+        assert!(
+            count > 100,
+            "panel {panel} has only {count} green pixels on {:?}, {}, atlas aspects {:?}",
+            gpu.capabilities,
+            media_text::slice_font_status(serif),
+            state.effects[0]
+                .text_atlas
+                .as_ref()
+                .map(|atlas| &atlas.aspects)
+        );
         assert!(
             b.0 > panel * 256 + 8 && b.2 < (panel + 1) * 256 - 8 && b.1 > 8 && b.3 < 248,
             "all ink fits with padding"
@@ -2306,12 +2327,12 @@ fn slice_multiline_entries_fit_proportionally_with_authored_colours_and_font() {
         "authored background colour fills text cells"
     );
     let mut changed = typography;
-    changed.font = "monospace".into();
+    changed.font = mono.into();
     state.effects[0].text_atlas = Some(media_text::slice_text_atlas(&changed));
     state.effects[0].typography = Some(changed);
     let second = render(&mut renderer, &state);
-    if media_text::slice_font_status("serif").starts_with("Using ")
-        && media_text::slice_font_status("monospace").starts_with("Using ")
+    if media_text::slice_font_status(serif).starts_with("Using ")
+        && media_text::slice_font_status(mono).starts_with("Using ")
     {
         assert!(
             first
