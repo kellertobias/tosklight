@@ -14,6 +14,7 @@ mod manifest;
 mod package;
 mod ports;
 mod session;
+pub mod simulator;
 mod supervisor;
 
 pub use claims::{

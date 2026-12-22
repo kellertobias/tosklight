@@ -5,10 +5,11 @@ use std::sync::Arc;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::claims::{InstanceDiagnostic, resolve_instances};
+use crate::claims::{InstanceDiagnostic, ResolvedExtensionInstance, resolve_instances};
 use crate::configuration::load_extensions_configuration;
 use crate::discovery::{DiscoveredPackage, DiscoveryOptions, ExtensionsCatalog, discover_packages};
 use crate::ports::ExtensionApplicationPorts;
+use crate::simulator;
 use crate::supervisor::{
     ExtensionHost, ExtensionLimits, ExtensionSpec, HostHealth, RunningExtension,
 };
@@ -37,16 +38,14 @@ pub struct ExtensionManagerSnapshot {
 }
 
 struct ManagedProcess {
-    fingerprint: String,
-    extension_id: String,
-    executable: PathBuf,
-    capabilities: BTreeSet<light_extensions_contract::ExtensionCapability>,
+    instance: ResolvedExtensionInstance,
     process: RunningExtension,
 }
 
 pub struct ExtensionManager<P: ExtensionApplicationPorts> {
     extensions_directory: PathBuf,
     configuration_path: PathBuf,
+    simulator_host: Option<PathBuf>,
     options: DiscoveryOptions,
     limits: ExtensionLimits,
     ports: Arc<P>,
@@ -67,11 +66,19 @@ impl<P: ExtensionApplicationPorts> ExtensionManager<P> {
             },
             extensions_directory,
             configuration_path,
+            simulator_host: None,
             options: DiscoveryOptions::default(),
             limits: ExtensionLimits::default(),
             ports,
             running: BTreeMap::new(),
         }
+    }
+
+    /// The desk executable can also run the matching simulator as a supervised
+    /// child. Other embedders continue to launch their installed programs.
+    pub fn with_simulator_host(mut self, program: PathBuf) -> Self {
+        self.simulator_host = Some(program);
+        self
     }
 
     pub fn with_limits(mut self, limits: ExtensionLimits) -> Self {
@@ -88,23 +95,23 @@ impl<P: ExtensionApplicationPorts> ExtensionManager<P> {
         );
         let (resolved, instance_diagnostics) = resolve_instances(&loaded.configuration, &catalog);
         let wanted = resolved
-            .iter()
-            .map(|instance| {
-                (
-                    instance.instance_id.clone(),
-                    format!(
-                        "{}:{}:{}",
-                        instance.package_digest,
-                        instance.desk_id.as_deref().unwrap_or("system"),
-                        instance.device_identity.as_deref().unwrap_or("unbound")
-                    ),
-                )
+            .into_iter()
+            .map(|mut instance| {
+                let bundled = self
+                    .simulator_host
+                    .as_ref()
+                    .is_some_and(|program| simulator::upgrade(&mut instance, &catalog, program));
+                (instance.instance_id.clone(), (instance, bundled))
             })
             .collect::<BTreeMap<_, _>>();
         let obsolete = self
             .running
             .iter()
-            .filter(|(id, running)| wanted.get(*id) != Some(&running.fingerprint))
+            .filter(|(id, running)| {
+                wanted
+                    .get(*id)
+                    .is_none_or(|(next, _)| next != &running.instance)
+            })
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in obsolete {
@@ -112,48 +119,13 @@ impl<P: ExtensionApplicationPorts> ExtensionManager<P> {
                 process.process.stop();
             }
         }
-        for instance in resolved {
-            if self.running.contains_key(&instance.instance_id) {
+        for (id, (instance, bundled)) in wanted {
+            if self.running.contains_key(&id) {
                 continue;
             }
-            let fingerprint = wanted[&instance.instance_id].clone();
-            let capabilities = instance.capabilities.clone();
-            let mut environment = BTreeMap::new();
-            if let Some(identity) = &instance.device_identity {
-                environment.insert(
-                    "TOSKLIGHT_EXTENSION_DEVICE_IDENTITY".into(),
-                    identity.clone(),
-                );
-            }
-            let spec = ExtensionSpec {
-                program: instance.executable.clone(),
-                extension_id: instance.extension_id.clone(),
-                extension_instance_id: instance.instance_id.clone(),
-                extension_version: instance.extension_version,
-                approved_package_digest: instance.package_digest.clone(),
-                desk_id: instance.desk_id.unwrap_or_else(|| "system".into()),
-                channel_credential: Uuid::new_v4().to_string(),
-                requested_capabilities: instance.capabilities,
-                feedback_features: instance.feedback_features,
-                telemetry_channels: instance.telemetry_channels,
-                maximum_telemetry_rate_hz: instance.maximum_telemetry_rate_hz,
-                device_actions: instance.device_actions,
-                settings: instance.settings,
-                control_bindings: instance.control_bindings,
-                environment,
-            };
-            let process =
-                ExtensionHost::new(spec, self.limits.clone(), Arc::clone(&self.ports)).start();
-            self.running.insert(
-                instance.instance_id,
-                ManagedProcess {
-                    fingerprint,
-                    extension_id: instance.extension_id,
-                    executable: instance.executable,
-                    capabilities,
-                    process,
-                },
-            );
+            let process = self.launch(instance.clone(), bundled);
+            self.running
+                .insert(id, ManagedProcess { instance, process });
         }
         self.snapshot = snapshot(
             &self.extensions_directory,
@@ -164,6 +136,36 @@ impl<P: ExtensionApplicationPorts> ExtensionManager<P> {
             &self.running,
         );
         &self.snapshot
+    }
+
+    fn launch(&self, instance: ResolvedExtensionInstance, bundled: bool) -> RunningExtension {
+        let mut environment = BTreeMap::new();
+        if let Some(identity) = &instance.device_identity {
+            environment.insert(
+                "TOSKLIGHT_EXTENSION_DEVICE_IDENTITY".into(),
+                identity.clone(),
+            );
+        }
+        let spec = ExtensionSpec {
+            program: instance.executable,
+            extension_id: instance.extension_id,
+            extension_instance_id: instance.instance_id,
+            extension_version: instance.extension_version,
+            approved_package_digest: instance.package_digest,
+            desk_id: instance.desk_id.unwrap_or_else(|| "system".into()),
+            channel_credential: Uuid::new_v4().to_string(),
+            requested_capabilities: instance.capabilities,
+            feedback_features: instance.feedback_features,
+            telemetry_channels: instance.telemetry_channels,
+            maximum_telemetry_rate_hz: instance.maximum_telemetry_rate_hz,
+            device_actions: instance.device_actions,
+            settings: instance.settings,
+            control_bindings: instance.control_bindings,
+            environment,
+        };
+        ExtensionHost::new(spec, self.limits.clone(), Arc::clone(&self.ports))
+            .simulator_child(bundled)
+            .start()
     }
 
     pub fn snapshot(&mut self) -> &ExtensionManagerSnapshot {
@@ -195,7 +197,10 @@ impl<P: ExtensionApplicationPorts> ExtensionManager<P> {
     /// Telemetry- and timecode-only extensions never make the desk enter hardware-connected mode.
     pub fn control_surface_connected(&self) -> bool {
         self.running.values().any(|process| {
-            connected_control_surface(&process.capabilities, &process.process.health().state)
+            connected_control_surface(
+                &process.instance.capabilities,
+                &process.process.health().state,
+            )
         })
     }
 
@@ -239,15 +244,10 @@ fn snapshot(
             .iter()
             .map(|(id, process)| ManagedInstanceSnapshot {
                 instance_id: id.clone(),
-                extension_id: process.extension_id.clone(),
-                package_digest: process
-                    .fingerprint
-                    .split(':')
-                    .next()
-                    .unwrap_or_default()
-                    .into(),
-                executable: process.executable.clone(),
-                capabilities: process.capabilities.clone(),
+                extension_id: process.instance.extension_id.clone(),
+                package_digest: process.instance.package_digest.clone(),
+                executable: process.instance.executable.clone(),
+                capabilities: process.instance.capabilities.clone(),
                 health: Some(process.process.health()),
             })
             .collect(),

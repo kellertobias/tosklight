@@ -87,6 +87,18 @@ run a playback while the operator is recording, without either disturbing the ot
 5. Run a telemetry-only or timecode-only extension. Confirm neither one switches the desk into
    hardware-connected layout.
 
+### Native simulator upgrade
+
+1. Start with an approved simulator installed before secondary encoders and fade controls were
+   available. Record its approved digest, desk assignment, relay address and a custom key mapping.
+2. Update the desk application only. Launch it without running the installer. Connect Hardware
+   Controls to the same relay address and verify the custom key still targets the assigned desk.
+3. Check all five RATE knobs set BPM, the three fade faders change desk times and secondary
+   turns work. Rescan without changes and confirm the same connection remains active.
+4. Restart and confirm the controls still work and the package and configuration files are
+   unchanged. Disable the instance and verify an update does not enable it. An unapproved or
+   altered package must remain blocked, with the software desk available.
+
 ### Real-device check (manual)
 
 With an approved control-surface extension package and its device attached to the desk:

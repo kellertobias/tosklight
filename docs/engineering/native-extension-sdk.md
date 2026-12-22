@@ -164,8 +164,28 @@ This self-packages the current platform executable, validates and atomically swa
 normal staged-package installer, records the exact package digest as locally approved, and adds or
 replaces the stable enabled `hardware-simulator` instance. Existing simulator settings and its desk
 binding survive an update; a first install binds to the installation's conventional `main` desk.
-Rerun the installer on upgrade to refresh declarations and bindings. Older devices can continue
-to declare only the intents they support.
+
+### Automatic simulator updates
+
+Install once. On startup and extension rescan, the desk checks the installed package and exact
+local digest approval, enabled instance, desk and device ownership as usual. For the ToskLight
+simulator it then launches the current server executable in a dedicated supervised relay process.
+The installer and server share one control definition and relay implementation. The relay has no
+desk runtime or DMX output of its own. Diagnostics show the server executable for this instance
+and the original installed package digest for approval.
+
+The server supplies defaults in memory for newly introduced controls. Controls already declared
+by the installed package and left unbound stay unbound. An older package without secondary
+encoders also gets the standard A–E RATE mapping upgraded from master level to BPM when the
+binding still matches the former default. Other explicit remaps survive. A rescan with unchanged
+effective settings keeps the current process. The installed files, including `extensions.json`,
+remain unchanged for rollback. Updating only a remote Hardware Controls client cannot update
+a server on another machine.
+
+Other extensions still launch their approved package executables and can declare only the
+intents they support.
+
+### Simulator controls
 
 | Installed control ID | Input and intent |
 | --- | --- |

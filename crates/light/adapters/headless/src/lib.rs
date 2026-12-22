@@ -8,6 +8,16 @@ mod tolerant_json;
 
 pub use runtime::{build_tokio_runtime, run};
 
+/// The supervised simulator shares the installed server binary, without
+/// starting Tokio, opening the desk database or running a second DMX engine.
+pub fn run_simulator_child() -> anyhow::Result<bool> {
+    if !light_extensions_host::simulator::is_child() {
+        return Ok(false);
+    }
+    light_extensions_host::simulator::run().map_err(anyhow::Error::msg)?;
+    Ok(true)
+}
+
 /// TL-596: narrow released-benchmark seam over the production Live output transaction
 /// (`dynamic_output_frame` with the all-family adapters), for `light-benchmark` only.
 pub mod output_benchmark {

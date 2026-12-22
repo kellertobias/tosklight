@@ -284,6 +284,7 @@ pub enum DeviceActionEnqueueError {
 }
 
 pub struct ExtensionHost<P: ExtensionApplicationPorts> {
+    simulator_child: bool,
     spec: ExtensionSpec,
     limits: ExtensionLimits,
     ports: Arc<P>,
@@ -292,10 +293,16 @@ pub struct ExtensionHost<P: ExtensionApplicationPorts> {
 impl<P: ExtensionApplicationPorts> ExtensionHost<P> {
     pub fn new(spec: ExtensionSpec, limits: ExtensionLimits, ports: Arc<P>) -> Self {
         Self {
+            simulator_child: false,
             spec,
             limits,
             ports,
         }
+    }
+
+    pub(crate) fn simulator_child(mut self, enabled: bool) -> Self {
+        self.simulator_child = enabled;
+        self
     }
 
     pub fn start(self) -> RunningExtension {
@@ -477,6 +484,9 @@ impl<P: ExtensionApplicationPorts> ExtensionHost<P> {
 
     fn spawn(&self, attempt: u64) -> Result<Child, String> {
         let mut command = Command::new(&self.spec.program);
+        if self.simulator_child {
+            command.arg(crate::simulator::CHILD_ARG);
+        }
         command
             .env_clear()
             .stdin(Stdio::piped())

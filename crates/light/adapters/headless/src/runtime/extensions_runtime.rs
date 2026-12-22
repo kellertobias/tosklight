@@ -239,6 +239,12 @@ impl ExtensionResource {
         let ports = Arc::new(HeadlessExtensionPorts::default());
         let mut manager =
             ExtensionManager::new(extensions_directory, configuration_path, Arc::clone(&ports));
+        match std::env::current_exe() {
+            Ok(program) => manager = manager.with_simulator_host(program),
+            Err(error) => {
+                tracing::warn!(%error, "cannot locate desk executable for simulator refresh")
+            }
+        }
         manager.rescan();
         Self {
             manager: Arc::new(Mutex::new(manager)),

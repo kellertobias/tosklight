@@ -7,7 +7,7 @@ use crate::configuration::ExtensionsConfiguration;
 use crate::discovery::{ExtensionsCatalog, PackageReadiness};
 use crate::manifest::Multiplicity;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedExtensionInstance {
     pub instance_id: String,
     pub extension_id: String,

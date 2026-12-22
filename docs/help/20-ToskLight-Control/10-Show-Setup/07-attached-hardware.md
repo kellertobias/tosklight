@@ -15,9 +15,8 @@ beside it always names the active mode:
   server, so set **Desk HTTP port** in Settings when the server does not use port 5000.
 - **Native Simulator** connects the on-screen surface to the loopback relay of the supervised
   simulator extension. Its buttons, faders, and encoders become typed native-extension inputs;
-  this mode does not open an OSC subscription. Build and install the simulator extension as
-  described in the [native-extension SDK](https://github.com/kellertobias/tosklight/blob/main/docs/engineering/native-extension-sdk.md) before using
-  this mode.
+  this mode does not open an OSC subscription. For first use, install the simulator extension as
+  described in the [native-extension SDK](https://github.com/kellertobias/tosklight/blob/main/docs/engineering/native-extension-sdk.md). The desk refreshes its bindings automatically when the updated server starts.
 
 Switching mode closes the previous connection before the new one opens, and the choice is kept for
 the next launch.

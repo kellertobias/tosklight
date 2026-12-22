@@ -8,10 +8,15 @@ Packages must match the installation's approval and device identity before they 
 
 ## Using Hardware Controls
 
-After upgrading an existing Native Simulator, reinstall the bundled simulator extension to refresh
-its bindings. The installer preserves its settings and desk assignment. Switch to Native Simulator
-and wait for the desk to report the page, button lamps and fader positions. Check the connection
-message if a control is refused.
+After a ToskLight update, start the updated desk server as usual. It automatically refreshes
+the active bindings for your enabled, approved Native Simulator. You only need to install
+the simulator once. Your desk assignment, relay address and custom mappings stay in place.
+Controls you left unbound stay unbound. On older installations the standard RATE knobs now
+set BPM for Speed Groups A–E.
+
+Switch to Native Simulator and wait for the desk to report the page, button lamps and fader
+positions. If the simulator stays disconnected, check **Network & Inputs > Control & server >
+Native extensions** on the desk. A missing, disabled or changed package still needs attention.
 
 Tap PRELOAD to enter Preload or run GO. Hold it to inspect the pending changes. Hold GRP to open
 Groups and Shift+GRP to open Fixtures. Hold REC for Record options or Shift+REC for Update options.
