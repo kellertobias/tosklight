@@ -9,7 +9,7 @@ pub(in crate::runtime) enum ReplayAction {
     DynamicUpdate(Uuid, wire::DynamicUpdateActionRequest),
     Macro(light_wire::v2::macros::MacroObjectAction),
     Timecode(light_wire::v2::timecode::TimecodeObjectAction),
-    UserLayout(wire::UserLayoutAction),
+    UserLayout(String, wire::UserLayoutAction),
     PatchLayer(wire::PatchLayerAction),
     Preload(wire::PreloadRecordAction),
     FixtureDefaults(light_wire::v2::fixture_defaults::FixtureDefaultsUpdateRequest),

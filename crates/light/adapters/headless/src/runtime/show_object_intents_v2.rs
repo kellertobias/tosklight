@@ -414,7 +414,14 @@ async fn user_layout_action(
     let session = authenticate(&state, &headers)?;
     validate_request_id(&request.request_id)?;
     let show_id = context.resolve_writable(&state)?;
-    let replay_action = ReplayAction::UserLayout(request.action.clone());
+    validate_printable_id("desk layout id", &object_id)?;
+    let activation = state.active_show.acquire_layout_save().await;
+    if context.resolve_writable(&state)? != show_id {
+        return Err(ApiError::conflict(
+            "the active show changed before layout save",
+        ));
+    }
+    let replay_action = ReplayAction::UserLayout(object_id.clone(), request.action.clone());
     let key = ReplayKey::new(&session, show_id, &request.request_id);
     if let Some(outcome) = state
         .replay
@@ -423,8 +430,6 @@ async fn user_layout_action(
     {
         return Ok(Json(outcome));
     }
-    validate_printable_id("desk layout id", &object_id)?;
-    let _activation = state.active_show.acquire().await;
     let wire::UserLayoutAction::Update {
         expected_revision,
         patch,
@@ -454,11 +459,11 @@ async fn user_layout_action(
         )?],
     );
     let (result, _activation) =
-        run_active_show_object_action_async(&state, _activation, action).await?;
+        run_active_show_object_action_async(&state, activation, action).await?;
     let change = result
         .changes
         .first()
-        .expect("one user-layout mutation returns one change");
+        .ok_or_else(|| ApiError::internal("layout save returned no change"))?;
     emit(
         &state,
         "show_object_changed",

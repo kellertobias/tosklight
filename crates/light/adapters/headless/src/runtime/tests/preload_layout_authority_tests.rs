@@ -131,3 +131,50 @@ async fn layout_save_preload_go_uses_portable_authority_without_invalidating_acc
     assert_eq!(replayed["replayed"], true);
     assert_eq!(scenario.state.events.latest_sequence(), after_cursor);
 }
+
+#[tokio::test]
+async fn layout_autosave_accepts_live_playback_and_serializes_overlapping_replays() {
+    let scenario = CommandHttpScenario::new().await;
+    let (show_id, _, _) = install_lifecycle_show(&scenario, "Live layout autosave").await;
+    let action = serde_json::from_value(serde_json::json!({
+        "type":"playback",
+        "request":playback_request("during-layout", 1, "toggle")
+    }))
+    .unwrap();
+    let frame = live_action_frame(&scenario.session, "during-layout", action);
+    let save = || {
+        let request = Request::post("/api/v2/user-layouts/desk/update")
+            .header(header::AUTHORIZATION, format!("Bearer {}", scenario.token))
+            .header("x-tosk-desk", scenario.session.desk.id.to_string())
+            .header("x-tosk-show", show_id.to_string())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::json!({
+                "request_id":"layout-overlap",
+                "action":{"type":"update","expected_revision":0,"patch":{"desks":[],"active_desk_id":"main"}}
+            }).to_string())).unwrap();
+        tokio::spawn(scenario.app.clone().oneshot(request))
+    };
+    let pause = scenario.state.active_show.http_lifecycle_probe();
+    pause.arm();
+    let first = save();
+    let probe = pause.clone();
+    tokio::task::spawn_blocking(move || probe.wait_until_started())
+        .await
+        .unwrap();
+    let duplicate = save();
+    tokio::task::yield_now().await;
+    let response = dispatch_live_action(&scenario.state, &scenario.session, frame);
+    let exclusive = futures_util::FutureExt::now_or_never(scenario.state.active_show.acquire());
+    pause.release();
+    assert!(
+        exclusive.is_none(),
+        "a real show change must wait for the save"
+    );
+    assert!(response.ok, "{:?}", response.error);
+    let saved = json(first.await.unwrap().unwrap()).await;
+    let replayed = json(duplicate.await.unwrap().unwrap()).await;
+    assert_eq!(saved["replayed"], false);
+    assert_eq!(replayed["replayed"], true);
+    assert_eq!(replayed["object"], saved["object"]);
+    assert_eq!(replayed["show_revision"], saved["show_revision"]);
+}

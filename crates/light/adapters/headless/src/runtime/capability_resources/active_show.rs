@@ -294,6 +294,17 @@ impl ActiveShowResource {
         self.activation.acquire_shared().await
     }
 
+    /// Keep layout saves ordered through commit, response readback and replay publication.
+    /// They share the active identity with live input and output. A show swap still waits.
+    pub(in crate::runtime) async fn acquire_layout_save(&self) -> ActiveShowPermit {
+        let writer = self.activation.layout_writer.clone().lock_owned().await;
+        let identity = self.activation.lock.clone().read_owned().await;
+        ActiveShowPermit::LayoutSave {
+            _writer: writer,
+            _identity: identity,
+        }
+    }
+
     /// Serializes whole show-change workflows without excluding output rendering. The output
     /// coordinator is acquired separately only for the prepared runtime and identity swap.
     pub(in crate::runtime) async fn acquire_show_change(&self) -> tokio::sync::OwnedMutexGuard<()> {
@@ -422,12 +433,14 @@ impl ActiveShowResource {
 
 #[derive(Clone)]
 pub(in crate::runtime) struct ActiveShowCoordinator {
+    layout_writer: Arc<tokio::sync::Mutex<()>>,
     lock: Arc<tokio::sync::RwLock<()>>,
 }
 
 impl ActiveShowCoordinator {
     pub(in crate::runtime) fn new() -> Self {
         Self {
+            layout_writer: Arc::default(),
             lock: Arc::new(tokio::sync::RwLock::new(())),
         }
     }
@@ -463,6 +476,10 @@ impl ActiveShowCoordinator {
 }
 
 pub(in crate::runtime) enum ActiveShowPermit {
+    LayoutSave {
+        _identity: tokio::sync::OwnedRwLockReadGuard<()>,
+        _writer: tokio::sync::OwnedMutexGuard<()>,
+    },
     Shared(#[allow(dead_code)] tokio::sync::OwnedRwLockReadGuard<()>),
     Exclusive(#[allow(dead_code)] tokio::sync::OwnedRwLockWriteGuard<()>),
 }
