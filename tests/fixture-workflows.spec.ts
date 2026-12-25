@@ -60,6 +60,10 @@ test("Generic picker, window settings and Enter placement @ui", async ({
 	const settings = page.locator(".ui-window-settings");
 	await flushTitle(settings);
 	await expect(settings).toHaveCSS("border-top-left-radius", "0px");
+	// Wider system fonts can consume the spacer and leave the close control partly clipped.
+	const title = settings.locator(".ui-modal-title-heading");
+	await title.evaluate((node) => (node.style.letterSpacing = "6px"));
+	await flushTitle(settings);
 	await button(settings, "Close settings").click();
 	await button(patch, "+ Add fixture").click();
 	const picker = page.locator(".fixture-browser-modal");

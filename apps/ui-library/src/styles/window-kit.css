@@ -521,6 +521,26 @@
 	margin: 0;
 }
 
+/* Reserve space for the controls before truncating a wide settings title. */
+.ui-window-settings > .ui-modal-titlebar > .ui-modal-title-copy {
+	flex-shrink: 1;
+}
+
+.ui-window-settings > .ui-modal-titlebar > .ui-title-chrome {
+	flex: none;
+	max-width: calc(100% - 48px);
+}
+
+.ui-window-settings > .ui-modal-titlebar .ui-title-chrome-terminals,
+.ui-window-settings > .ui-modal-titlebar .ui-title-chrome-group {
+	flex: none;
+}
+
+.ui-window-settings > .ui-modal-titlebar .ui-title-chrome-groups {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
 .ui-window-settings-content {
 	min-height: 180px;
 	padding: 18px;
