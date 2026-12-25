@@ -32,10 +32,16 @@ export interface ColorGestures extends Required<RangeGestureCallbacks> {
 	/** Sends one change sample of the gesture that started with `gesture`. */
 	change(gesture: RangeGesture, components: readonly ColorComponentChange[]): void;
 	/**
-	 * Sent samples are not all answered yet: a reflected request meanwhile is an older one, so
-	 * the dialog keeps its draft and the next key steps from the operator's latest request.
+	 * Keep the local draft while a contact is held or its edits await acknowledgement.
+	 * The displayed projection can arrive after the write response.
 	 */
 	settling: boolean;
+}
+
+interface ColorContact {
+	handle: FamilyGestureHandle<ColorGestureChange>;
+	sending: boolean;
+	waiting?: readonly ColorComponentChange[];
 }
 
 /**
@@ -53,7 +59,7 @@ export function useColorGestures(
 	const latest = useRef({ lane, context, onDisplayedSourceHold });
 	latest.current = { lane, context, onDisplayedSourceHold };
 	const [session, setSession] = useState<FamilyGestureSession<ColorGestureChange> | null>(null);
-	const handles = useRef(new Map<number, FamilyGestureHandle<ColorGestureChange>>());
+	const handles = useRef(new Map<number, ColorContact>());
 	const nextId = useRef(1);
 	const outstanding = useRef(0);
 	const [settling, setSettling] = useState(false);
@@ -88,8 +94,25 @@ export function useColorGestures(
 			setSession((current) => (current === created ? null : current));
 		};
 	}, []);
-	const handleOf = (gesture: RangeGesture) =>
+	const contactOf = (gesture: RangeGesture) =>
 		typeof gesture.id === "number" ? handles.current.get(gesture.id) : undefined;
+	// All pointer samples from one picker are absolute. Keep at most one waiting
+	// position while the lane writer is busy, even during a very long drag.
+	const send = (contact: ColorContact, components: readonly ColorComponentChange[]) => {
+		const sent = contact.handle.change({ components });
+		if (!sent) return;
+		contact.sending = true;
+		outstanding.current += 1;
+		setSettling(true);
+		void sent.then(() => {
+			contact.sending = false;
+			outstanding.current -= 1;
+			const next = contact.waiting;
+			contact.waiting = undefined;
+			if (next && contact.handle.isOpen) send(contact, next);
+			if (!outstanding.current && !handles.current.size) setSettling(false);
+		});
+	};
 	return {
 		onGestureStart() {
 			const { lane: target } = latest.current;
@@ -104,30 +127,32 @@ export function useColorGestures(
 			});
 			if (!handle) return undefined;
 			const id = nextId.current++;
-			handles.current.set(id, handle);
+			handles.current.set(id, { handle, sending: false });
+			handle.addProducerStop(() => {
+				handles.current.delete(id);
+				if (!outstanding.current && !handles.current.size) setSettling(false);
+			});
 			return id;
 		},
 		settling,
 		change(gesture, components) {
-			if (!components.length) return;
-			const sent = handleOf(gesture)?.change({ components });
-			if (!sent) return;
-			outstanding.current += 1;
-			setSettling(true);
-			void sent.then(() => {
-				outstanding.current -= 1;
-				if (outstanding.current === 0) setSettling(false);
-			});
+			const contact = contactOf(gesture);
+			if (!contact?.handle.isOpen || !components.length) return;
+			if (gesture.source === "pointer" && contact.sending) {
+				contact.waiting = components;
+			} else send(contact, components);
 		},
 		onGestureEnd(gesture) {
-			// A keyboard or native step is a complete request, kept even behind a settling one.
-			if (gesture.source === "pointer") handleOf(gesture)?.end();
-			else handleOf(gesture)?.commit();
-			if (typeof gesture.id === "number") handles.current.delete(gesture.id);
+			const contact = contactOf(gesture);
+			if (!contact) return;
+			// Admit the endpoint before Finish, even if a new touch follows immediately.
+			// The lane writer preserves order, Undo identity and the displayed source.
+			if (contact.waiting) send(contact, contact.waiting);
+			contact.waiting = undefined;
+			contact.handle.commit();
 		},
 		onGestureCancel(gesture, reason) {
-			handleOf(gesture)?.cancel(familyCancelReason(reason));
-			if (typeof gesture.id === "number") handles.current.delete(gesture.id);
+			contactOf(gesture)?.handle.cancel(familyCancelReason(reason));
 		},
 	};
 }

@@ -63,9 +63,8 @@ function applyDraft(
 
 /**
  * Optimistic presentation of the operator's own edits until the Programmer projection reports
- * the request back. The requested projection stays authoritative: any newer request replaces
- * the draft once every sent step is answered (`settling`); a reflection while steps are still
- * in flight is an older step's and keeps the draft.
+ * the request back. Keep the draft until release and the last write response. A delayed
+ * projection during contact would otherwise look like an external edit and cancel the drag.
  */
 function useColorDraft(requested: ColorDialogValues, settling: boolean) {
 	const base = JSON.stringify(requested);

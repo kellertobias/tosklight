@@ -66,6 +66,10 @@ tabs in its title bar:
   scrolls when it is longer than the window. Tapping a Fixture Sheet colour information icon or triangle opens the window
   straight on this tab, at that fixture.
 
+Drag across the compact picker or around the hue ring to change colour continuously. Release
+where you want to finish. A fixture with a fixed colour wheel changes in steps as a different
+slot becomes the closest match.
+
 To spread a range, hold **Shift** (the desk key, the on-screen **SHIFT** or the attached hardware) and
 touch the first value, then the last. The first touch only marks endpoint 1; the range is written
 when the last endpoint is touched, in the order touched, so a range may run downwards. The first

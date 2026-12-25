@@ -78,6 +78,7 @@ interface ActivePointer {
 	shifted: boolean;
 	first: Point;
 	last: string;
+	dragging: boolean;
 }
 
 export interface EndpointGestureOptions extends RangeGestureCallbacks {
@@ -174,6 +175,20 @@ export function useEndpointGesture(options: EndpointGestureOptions) {
 	const isShifted = (event: { shiftKey: boolean }) => (latest.current.allowRange ?? true) && (event.shiftKey || !!latest.current.shiftArmed);
 	const signature = (emission: Emission) => JSON.stringify([emission.point, emission.ranges ?? null]);
 
+	const move = (event: PointerEvent<HTMLElement>) => {
+		const current = active.current;
+		if (!current || current.pointerId !== event.pointerId) return;
+		if (!current.dragging && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 3) return;
+		current.dragging = true;
+		const next = snap(latest.current.pointAt(event, current.rect));
+		const planned: Plan = current.shifted
+			? { anchor: current.first, pending: false, point: current.first, ranges: current.first.map((value, i) => [value, next[i]] as const) }
+			: { anchor: next, pending: false, point: next };
+		const text = signature(planned);
+		if (text === current.last) return;
+		current.last = text;
+		apply(planned, current.gesture);
+	};
 	const handlers = {
 		onPointerDown(event: PointerEvent<HTMLElement>) {
 			if (active.current || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -185,23 +200,16 @@ export function useEndpointGesture(options: EndpointGestureOptions) {
 			const gesture = start({ control: latest.current.control, source: "pointer", pointerId: event.pointerId, shifted });
 			const next = snap(latest.current.pointAt(event, rect));
 			const planned = plan(next, shifted);
-			active.current = { gesture, element, pointerId: event.pointerId, x: event.clientX, y: event.clientY, rect, shifted, first: planned.anchor, last: signature(planned) };
+			active.current = { gesture, element, pointerId: event.pointerId, x: event.clientX, y: event.clientY, rect, shifted, first: planned.anchor, last: signature(planned), dragging: false };
 			apply(planned, gesture);
 		},
-		onPointerMove(event: PointerEvent<HTMLElement>) {
-			const current = active.current;
-			if (!current || current.pointerId !== event.pointerId) return;
-			if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 3) return;
-			const next = snap(latest.current.pointAt(event, current.rect));
-			const planned: Plan = current.shifted
-				? { anchor: current.first, pending: false, point: current.first, ranges: current.first.map((value, i) => [value, next[i]] as const) }
-				: { anchor: next, pending: false, point: next };
-			const text = signature(planned);
-			if (text === current.last) return;
-			current.last = text;
-			apply(planned, current.gesture);
+		onPointerMove: move,
+		onPointerUp(event: PointerEvent<HTMLElement>) {
+			if (active.current?.pointerId !== event.pointerId) return;
+			// The release may be farther along than the last delivered pointermove.
+			move(event);
+			stop("release");
 		},
-		onPointerUp(event: PointerEvent<HTMLElement>) { if (active.current?.pointerId === event.pointerId) stop("release"); },
 		onPointerCancel(event: PointerEvent<HTMLElement>) { if (active.current?.pointerId === event.pointerId) stop("pointer-cancel"); },
 		onLostPointerCapture(event: PointerEvent<HTMLElement>) { if (active.current?.pointerId === event.pointerId) stop("lost-capture"); },
 		onBlur(_event: FocusEvent<HTMLElement>) { stop("blur"); },

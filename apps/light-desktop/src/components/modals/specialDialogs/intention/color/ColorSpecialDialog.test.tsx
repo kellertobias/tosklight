@@ -1,3 +1,4 @@
+import { inFlightLaneWriter, flush } from "../../../../../features/programmerValues/realWriterTestSupport";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ColorIntentReport } from "../../../../../api/client/attributeConfiguration";
@@ -198,6 +199,78 @@ describe("semantic Color dialog: edits through the Color family gesture session"
 			expect.objectContaining({ attribute: "color", undoGroup: normal.apply[0].undoGroup }),
 		]);
 		expect(preload.apply).toEqual([]);
+	});
+
+	for (const name of ["normal", "preload"] as const) {
+		it(`${name} sends the latest plane position under load and commits the release before Finish`, async () => {
+			const server = inFlightLaneWriter(name);
+			const ids = Array.from({ length: 24 }, () => crypto.randomUUID());
+			setLane({
+				lane: name, fixtureIds: ids, colorFixtureIds: ids,
+				writers: { ...lane.current.writers, [name]: server.writer as unknown as ParameterValuesMutationPort },
+			});
+			measure(900, 260);
+			render(<ColorSpecialDialog family="Color" selectedFixtureIds={ids} close={vi.fn()} />);
+			const plane = sized(screen.getByTestId("color-picker"), 360, 100);
+			fireEvent.pointerDown(plane, at(1, 10, 40));
+			for (let x = 11; x <= 100; x++) fireEvent.pointerMove(plane, at(1, x, 40));
+			expect(plane).toHaveAttribute("data-hue", "100");
+			expect(server.sent()).toHaveLength(1);
+			await act(async () => { server.respondNext(); await flush(); });
+			const sample = (hue: number, saturation: number) => expect.objectContaining({
+				action: "apply_intent", fixtureIds: ids, undoGroup: server.sent()[0].undoGroup,
+				operation: expect.objectContaining({ edits: [
+					expect.objectContaining({ operation: { kind: "set", value: {kind: "value", value: hue} } }),
+					expect.objectContaining({ operation: { kind: "set", value: {kind: "value", value: saturation} } }),
+				] }),
+			});
+			expect(server.sent()[1]).toEqual(sample(100, 0.6));
+			for (let x = 101; x <= 130; x++) fireEvent.pointerMove(plane, at(1, x, 30));
+			fireEvent.pointerUp(plane, at(1, 150, 25));
+			await act(() => server.drain());
+			expect(server.sent()).toEqual([sample(10, 0.6), sample(100, 0.6), sample(150, 0.75),
+				expect.objectContaining({ action: "finish_gesture", undoGroup: server.sent()[0].undoGroup })]);
+		});
+	}
+
+	it("keeps a held ring responsive across delayed projections and repeated turns", async () => {
+		const server = inFlightLaneWriter();
+		setLane({ writers: { normal: server.writer as unknown as ParameterValuesMutationPort, preload: null } });
+		measure(420, 160);
+		const dialog = () => <ColorSpecialDialog family="Color" selectedFixtureIds={["a", "b"]} close={vi.fn()} />;
+		const view = render(dialog());
+		const ring = sized(screen.getByRole("slider", { name: "Hue" }), 200, 200);
+		const point = (angle: number) => at(7, 100 + 90 * Math.sin(angle * Math.PI / 180), 100 - 90 * Math.cos(angle * Math.PI / 180));
+		fireEvent.pointerDown(ring, point(0));
+		for (let quarter = 1; quarter <= 8; quarter++) {
+			for (let step = 1; step <= 45; step++)
+				fireEvent.pointerMove(ring, point((quarter - 1) * 90 + step * 2));
+			await act(() => server.drain());
+			expect(server.sent().at(-1)).toMatchObject({
+				action: "apply_intent",
+				operation: { edits: [expect.objectContaining({ operation: { kind: "set", value: { kind: "value", value: (quarter * 90) % 360 } } })] },
+			});
+			if (quarter === 1) {
+				lane.current = { ...lane.current, values: [redProgram("a"), redProgram("b")] };
+				view.rerender(dialog());
+			}
+		}
+		fireEvent.pointerUp(ring, point(720));
+		await act(() => server.drain());
+		expect(server.sent().filter(row => row.action === "finish_gesture")).toHaveLength(1);
+	});
+
+	it("cancelling an expanded hue drag discards its waiting position", async () => {
+		const server = inFlightLaneWriter();
+		setLane({ writers: { normal: server.writer as unknown as ParameterValuesMutationPort, preload: null } });
+		measure(420, 160);
+		render(<ColorSpecialDialog family="Color" selectedFixtureIds={["a", "b"]} close={vi.fn()} />);
+		const ring = sized(screen.getByRole("slider", { name: "Hue" }), 200, 200);
+		fireEvent.pointerDown(ring, at(7, 100, 0));
+		fireEvent.pointerMove(ring, at(7, 190, 100));
+		fireEvent.pointerCancel(ring, at(7, 190, 100));
+		await act(() => server.drain());
+		expect(server.sent().map(row => row.action)).toEqual(["apply_intent", "finish_gesture"]);
 	});
 
 	it("routes edits to Preload while capture mode captures Programmer writes", () => {
