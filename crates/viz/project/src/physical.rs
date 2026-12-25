@@ -10,11 +10,14 @@ use uuid::Uuid;
 use viz_dmx::DMX_SLOTS;
 use viz_scene::{EmitterValues, PhysicalColorState, PhysicalOpticsState};
 
+mod wheel_preview;
+
 #[derive(Clone, Debug)]
 pub struct PhysicalEmitterBinding {
     pub(crate) plan: Arc<PhysicalPlan>,
     native_binding: Box<EmitterBinding>,
     color: Option<usize>,
+    wheel_preview: Box<[wheel_preview::PreviewWheel]>,
     optics: Option<usize>,
 }
 #[derive(Clone, Debug)]
@@ -293,7 +296,7 @@ impl PhysicalRuntime {
             });
         }
         if self.plan.color_declared {
-            // Missing/unknown data never reveals an old guessed wheel color or a requested color.
+            // Only a current frame with all Color inputs can drive the lens.
             let color = self
                 .available
                 .then(|| {
@@ -321,7 +324,20 @@ impl PhysicalRuntime {
                     uv_drive: c.uv_drive_max as f32,
                 },
             );
-            value.colour = display_linear_rgb(state.known_xyz);
+            value.colour = color
+                .and_then(|c| {
+                    // The slot reader has already decoded any CMY flags on this head.
+                    let base = if binding.native_binding.colour.cyan.is_some()
+                        || binding.native_binding.colour.magenta.is_some()
+                        || binding.native_binding.colour.yellow.is_some()
+                    {
+                        value.colour
+                    } else {
+                        [1.; 3]
+                    };
+                    wheel_preview::estimate(&binding.wheel_preview, &self.raw, c, base)
+                })
+                .unwrap_or_else(|| display_linear_rgb(state.known_xyz));
             value.uv_drive = state.uv_drive;
             value.intensity = dimmer.unwrap_or(1.);
             value.physical_color = Some(state);
@@ -514,6 +530,18 @@ pub(crate) fn attach(
             native_binding.cells = crate::plan::bindings::cell_bindings(owned, emitter.cells.len());
         }
         binding.physical = Some(PhysicalEmitterBinding {
+            wheel_preview: head
+                .filter(|_| {
+                    instance.installed_appearance.gel == light_fixture::GelAssignment::OpenWhite
+                        && instance.installed_appearance.light_source
+                            == light_fixture::InstalledLightSource::ProfileDefault
+                        && instance
+                            .installed_appearance
+                            .color_temperature_kelvin
+                            .is_none()
+                })
+                .and_then(|id| wheel_preview::compile(mode, id))
+                .unwrap_or_default(),
             native_binding: Box::new(native_binding),
             plan: plan.clone(),
             color: colors.iter().position(|c| Some(c.head_id) == head),
@@ -689,3 +717,5 @@ use default_model_lenses::default_model_lenses;
 #[cfg(test)]
 #[path = "physical/default_model_tests.rs"]
 mod default_model_tests;
+#[cfg(test)]
+mod wheel_tests;

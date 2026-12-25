@@ -19,6 +19,12 @@ no such range exists. A fixture that has only such controls, such as a tunable-w
 white. On a fixture with several cells under one main head, colour controls of the main head stay at
 their defaults while each cell shows the colour.
 
+In the Visualizer, a steady wheel slot shows its colour across the slot’s full DMX range.
+For example, if **Open** spans 0 to 5, the beam can appear at 0 as soon as the dimmer is up
+and the shutter is open. You do not need to choose a colour first. When lamp data is missing,
+the Visualizer can estimate the appearance of a named filter. This estimate leaves the
+fixture’s calibration status and DMX values unchanged.
+
 A Hue/Saturation engine is driven through a nominal hue and saturation table, so its colour is
 typical rather than measured.
 

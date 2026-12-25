@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 mod fitting;
+mod wheel;
 pub use fitting::*;
 
 /// Passive prediction status, not operator errors or notification requests.
@@ -224,6 +225,7 @@ struct Path {
     uv_banks: Box<[Box<[usize]>]>,
     filters: Box<[Filter]>,
     measurements: HashMap<u64, Vec<Measurement>>,
+    wheels: Box<[wheel::Wheel]>,
 }
 
 fn invalid(message: &str) -> ProfileError {
@@ -620,6 +622,7 @@ impl Path {
             uv_banks,
             filters,
             measurements: HashMap::new(),
+            wheels: Self::compile_wheels(mode, path, ids),
         };
         // Changed emitter gains cannot be applied to a whole-path profile observation without
         // decomposing that measurement. Current installed whole-path observations take precedence.
@@ -840,12 +843,7 @@ impl Path {
         if unmodeled {
             xyz = [0.0; 3];
         }
-        let hash = recipe_hash(self.controls.iter().map(|c| (*c, raw[*c])));
-        if let Some(measurement) = self.measurements.get(&hash).and_then(|bucket| {
-            bucket
-                .iter()
-                .find(|m| m.recipe.iter().all(|(i, v)| raw[*i] == *v))
-        }) {
+        if let Some(measurement) = self.observed_color(raw, complete) {
             xyz = [
                 f64::from(measurement.xyz.x),
                 f64::from(measurement.xyz.y),

@@ -4,7 +4,11 @@ use std::{path::Path, sync::Arc};
 use uuid::Uuid;
 use viz_scene::{EmitterValues, ModelPartKind, SceneValues};
 
-fn fixture(profile: light_fixture::FixtureProfile, mode_id: Uuid, scale: f32) -> PatchedFixture {
+pub(super) fn fixture(
+    profile: light_fixture::FixtureProfile,
+    mode_id: Uuid,
+    scale: f32,
+) -> PatchedFixture {
     PatchedFixture {
         fixture_id: Uuid::new_v4(),
         name: "Model alignment".into(),

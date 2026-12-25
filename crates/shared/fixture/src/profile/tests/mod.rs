@@ -151,5 +151,6 @@ mod resolution;
 mod resolution_plan;
 mod validation;
 mod virtual_dimmer;
+mod wheel_slots;
 
 mod position_physical;
