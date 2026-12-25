@@ -374,22 +374,14 @@ export class CueEditor {
 		const dialog = this.page.getByRole("dialog", { name: label, exact: true });
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toHaveAttribute("aria-modal", "true");
-		// The editor opens with its close action focused, so Escape-style dismissal is one key away.
-		// The Out timing editors also offer a link to their source, which leads the keypad instead.
-		if (!label.startsWith("Out "))
-			await expect(
-				dialog.getByRole("button", {
-					name: `Close ${label}`,
-					exact: true,
-				}),
-			).toBeFocused();
-		const input = dialog.getByRole("textbox", {
-			name: `${label} · Cue 1 value`,
-		});
-		if (await input.count()) {
-			await input.focus();
-			await expect(input).toBeFocused();
-		}
+		// Numeric editors put the caret in the value so the first digit edits immediately.
+		// Trigger is a choice dialog and keeps its close action as the first focus target.
+		const close = dialog.getByRole("button", { name: `Close ${label}`, exact: true });
+		await expect(close).toBeVisible();
+		if (label === "Trigger") await expect(close).toBeFocused();
+		else await expect(
+			dialog.getByRole("textbox", { name: `${label} · Cue ${cue} value`, exact: true }),
+		).toBeFocused();
 		return dialog;
 	}
 
