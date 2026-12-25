@@ -6,7 +6,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { ModalProvider } from "@tosklight/ui/modals";
+import { ModalLayer, ModalProvider } from "@tosklight/ui/modals";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupSettingsDialog } from "./GroupSettingsDialog";
 import type { Group } from "./model";
@@ -40,10 +40,10 @@ function group(overrides: Record<string, unknown> = {}): Group {
 	} as Group;
 }
 
-function renderDialog(target = group()) {
+function renderDialog(target = group(), onClose = vi.fn()) {
 	return render(
 		<ModalProvider>
-			<GroupSettingsDialog group={target} groups={[target]} onClose={vi.fn()} />
+			<GroupSettingsDialog group={target} groups={[target]} onClose={onClose} />
 		</ModalProvider>,
 	);
 }
@@ -67,7 +67,9 @@ function settingsSnapshot(target = group()) {
 	};
 }
 
-function phaseShape(type: SpatialSelectionShape["type"]): SpatialSelectionShape {
+function phaseShape(
+	type: SpatialSelectionShape["type"],
+): SpatialSelectionShape {
 	switch (type) {
 		case "grid":
 			return { type, angle_degrees: 45, direction: "ascending" };
@@ -99,6 +101,254 @@ describe("Group settings modal", () => {
 			showRevision: 13,
 			persistenceWarning: null,
 		});
+	});
+
+	it("waits for one successful Enter write even during a repeated press or blur", async () => {
+		const close = vi.fn();
+		let resolve: ((result: unknown) => void) | undefined;
+		manage.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		);
+		renderDialog(group(), close);
+		const name = screen.getByLabelText("Group name");
+		fireEvent.change(name, { target: { value: "  Front wash  " } });
+		fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+		fireEvent.keyDown(name, { key: "Enter", ctrlKey: true });
+		expect(manage).not.toHaveBeenCalled();
+		fireEvent.keyDown(name, { key: "Enter" });
+		fireEvent.keyDown(window, { key: "Enter", repeat: true });
+		fireEvent.blur(name);
+		await waitFor(() => expect(manage).toHaveBeenCalledOnce());
+		expect(manage.mock.calls[0][0].operation.properties.name).toBe(
+			"Front wash",
+		);
+		expect(close).not.toHaveBeenCalled();
+		resolve?.({ group: { revision: 8 }, showRevision: 13 });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+	});
+
+	it("keeps an invalid, rejected, or unsaved name for correction and retry", async () => {
+		const close = vi.fn();
+		renderDialog(group(), close);
+		const name = screen.getByLabelText("Group name");
+		fireEvent.change(name, { target: { value: "  " } });
+		fireEvent.keyDown(name, { key: "Enter" });
+		expect(screen.getByText(/must not be empty/)).toBeInTheDocument();
+		expect(manage).not.toHaveBeenCalled();
+		manage.mockRejectedValueOnce(new Error("offline"));
+		fireEvent.change(name, { target: { value: "Wash" } });
+		fireEvent.keyDown(name, { key: "Enter" });
+		expect(
+			await screen.findByText(/Change was not accepted/),
+		).toBeInTheDocument();
+		expect(name).toHaveValue("Wash");
+		manage.mockResolvedValueOnce({
+			group: { revision: 8 },
+			showRevision: 13,
+			persistenceWarning: "Disk full",
+		});
+		fireEvent.keyDown(name, { key: "Enter" });
+		expect(await screen.findByText("Disk full")).toBeInTheDocument();
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.keyDown(name, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	});
+
+	it("does not close behind a new modal when the Enter write completes", async () => {
+		const close = vi.fn();
+		let resolve: ((result: unknown) => void) | undefined;
+		manage.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		);
+		const target = group();
+		const content = (nested: boolean) => (
+			<ModalProvider>
+				<GroupSettingsDialog group={target} groups={[target]} onClose={close} />
+				{nested && (
+					<ModalLayer ariaLabel="Nested editor" onClose={vi.fn()}>
+						Editing
+					</ModalLayer>
+				)}
+			</ModalProvider>
+		);
+		const dialog = render(content(false));
+		const name = screen.getByLabelText("Group name");
+		fireEvent.change(name, { target: { value: "Wash" } });
+		fireEvent.keyDown(name, { key: "Enter" });
+		await waitFor(() => expect(manage).toHaveBeenCalledOnce());
+		dialog.rerender(content(true));
+		resolve?.({ group: { revision: 8 }, showRevision: 13 });
+		await waitFor(() => expect(name).toBeEnabled());
+		expect(close).not.toHaveBeenCalled();
+		dialog.rerender(content(false));
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.keyDown(name, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+	});
+
+	it("finishes a Master edit in flight instead of toggling the focused mode again", async () => {
+		const close = vi.fn();
+		const target = group();
+		let resolve: ((result: unknown) => void) | undefined;
+		manage.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		);
+		renderDialog(target, close);
+		fireEvent.click(screen.getByRole("tab", { name: "Master" }));
+		const mode = screen.getByRole("radio", { name: "LoTP" });
+		fireEvent.click(mode);
+		await waitFor(() => expect(manage).toHaveBeenCalledOnce());
+		fireEvent.keyDown(window, { key: "Enter" });
+		expect(close).not.toHaveBeenCalled();
+		resolve?.({
+			group: { revision: 8, object: group({ group_master_mode: "lotp" }) },
+			showRevision: 13,
+		});
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+	});
+
+	it("validates the typed projection angle before closing", async () => {
+		const close = vi.fn();
+		renderDialog(group(), close);
+		fireEvent.click(screen.getByRole("tab", { name: "Projection" }));
+		const angle = screen.getByLabelText("Rotation");
+		fireEvent.change(angle, { target: { value: "300" } });
+		fireEvent.keyDown(angle, { key: "Enter" });
+		expect(screen.getByText(/Enter an angle/)).toBeInTheDocument();
+		expect(angle).toHaveValue("300");
+		expect(close).not.toHaveBeenCalled();
+		expect(manage).not.toHaveBeenCalled();
+		fireEvent.change(angle, { target: { value: "30" } });
+		fireEvent.keyDown(angle, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+		expect(
+			manage.mock.calls[0][0].operation.mapping.projection.rotation_degrees,
+		).toBe(30);
+	});
+
+	it("closes after an icon edit without re-opening the picker or writing twice", async () => {
+		const close = vi.fn();
+		renderDialog(group(), close);
+		const choose = screen.getByRole("button", { name: "Choose icon" });
+		fireEvent.click(choose);
+		const icon = document.querySelector<HTMLButtonElement>(".ui-icon-grid button:not(.is-active)")!;
+		fireEvent.click(icon);
+		await waitFor(() => expect(choose).toBeEnabled());
+		expect(manage).toHaveBeenCalledOnce();
+		expect(fireEvent.keyDown(choose, { key: "Enter", repeat: true })).toBe(false);
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.keyDown(choose, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+	});
+
+	it("keeps the name when settings are unavailable", async () => {
+		const close = vi.fn();
+		managementAvailable = false;
+		renderDialog(group(), close);
+		const name = screen.getByLabelText("Group name");
+		fireEvent.change(name, { target: { value: "Wash" } });
+		fireEvent.keyDown(name, { key: "Enter" });
+		expect(await screen.findByText(/unavailable/)).toBeInTheDocument();
+		expect(name).toHaveValue("Wash");
+		expect(close).not.toHaveBeenCalled();
+		expect(manage).not.toHaveBeenCalled();
+	});
+
+	it("only closes after the nested keyboard has returned the edited name", async () => {
+		const close = vi.fn();
+		renderDialog(group(), close);
+		fireEvent.click(screen.getByRole("button", { name: "Open keyboard" }));
+		fireEvent.keyDown(window, { key: "X" });
+		fireEvent.keyDown(window, { key: "Enter" });
+		expect(screen.getAllByRole("dialog")).toHaveLength(1);
+		expect(close).not.toHaveBeenCalled();
+		expect(manage).not.toHaveBeenCalled();
+		fireEvent.keyDown(window, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+		expect(manage.mock.calls[0][0].operation.properties.name).toContain("X");
+	});
+
+	it("leaves color and icon pickers in charge and closes after focus returns", async () => {
+		const close = vi.fn();
+		renderDialog(group(), close);
+		const choose = screen.getByRole("button", { name: "Choose icon" });
+		fireEvent.click(choose);
+		fireEvent.keyDown(window, { key: "Enter" });
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Close Choose icon" }));
+		const color = screen.getByText("#718596").closest("button")!;
+		fireEvent.click(color);
+		fireEvent.keyDown(screen.getByLabelText("Custom hex"), { key: "Enter" });
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("option", { name: "Use color #ef4444" }));
+		await waitFor(() => expect(color).toBeEnabled());
+		fireEvent.keyDown(color, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledOnce();
+	});
+
+	it("honors the nested number pad and direction selector before closing Phase", async () => {
+		const close = vi.fn();
+		const target = group({ mapping: defaultSpatialMapping() });
+		settings.mockResolvedValue(settingsSnapshot(target));
+		renderDialog(target, close);
+		fireEvent.click(screen.getByRole("tab", { name: "Phase" }));
+		fireEvent.click(screen.getByRole("button", { name: "Open number pad" }));
+		fireEvent.keyDown(window, { key: "9" });
+		fireEvent.keyDown(window, { key: "Enter" });
+		await waitFor(() => expect(manage).toHaveBeenCalledOnce());
+		await waitFor(() =>
+			expect(screen.getByLabelText("Grid angle")).toBeEnabled(),
+		);
+		const direction = screen.getByRole("button", { name: "Rank direction" });
+		fireEvent.click(direction);
+		fireEvent.keyDown(window, { key: "ArrowDown" });
+		fireEvent.keyDown(window, { key: "Enter" });
+		await waitFor(() => expect(manage).toHaveBeenCalledTimes(2));
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.keyDown(window, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledTimes(2);
+	});
+
+	it("retains a failed numeric Enter and retries the operator's draft", async () => {
+		const close = vi.fn();
+		const target = group({ mapping: defaultSpatialMapping() });
+		settings.mockResolvedValue(settingsSnapshot(target));
+		renderDialog(target, close);
+		fireEvent.click(screen.getByRole("tab", { name: "Phase" }));
+		const angle = screen.getByLabelText("Grid angle");
+		fireEvent.change(angle, { target: { value: "-" } });
+		fireEvent.keyDown(angle, { key: "Enter" });
+		expect(await screen.findByText(/finite number/)).toBeInTheDocument();
+		expect(manage).not.toHaveBeenCalled();
+		manage.mockResolvedValueOnce(null);
+		fireEvent.change(angle, { target: { value: "47" } });
+		fireEvent.keyDown(angle, { key: "Enter" });
+		expect(
+			await screen.findByText(/Change was not accepted/),
+		).toBeInTheDocument();
+		expect(close).not.toHaveBeenCalled();
+		const restored = screen.getByLabelText("Grid angle");
+		expect(restored).toHaveValue("47");
+		fireEvent.keyDown(restored, { key: "Enter" });
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(manage).toHaveBeenCalledTimes(2);
+		expect(manage.mock.calls[1][0].operation.mapping.shape.angle_degrees).toBe(
+			47,
+		);
 	});
 
 	it("reconciles mapping provenance and ranks from the authoritative settings snapshot", async () => {

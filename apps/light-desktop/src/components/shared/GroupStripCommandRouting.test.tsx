@@ -51,7 +51,7 @@ vi.mock("../control/commandLine/useCommandLineSurface", () => ({
 		target: "GROUP" as const,
 		pristine: true,
 		selected: [],
-		selectedGroupId: null,
+		selectedGroupIds: [],
 		read: () => ({
 			text: mocks.commandLine,
 			target: "GROUP",
@@ -131,7 +131,7 @@ describe("GroupStrip action routing", () => {
 		expect(mocks.selectLive).not.toHaveBeenCalled();
 	});
 
-	it("right-click chooses the same Group SET source and suppresses the native menu", async () => {
+	it("right-click opens Group settings and suppresses the native menu", async () => {
 		render(<GroupStrip />);
 		const shortcut = screen.getByText("Shortcut Group").closest("button")!;
 		const contextMenu = new MouseEvent("contextmenu", {
@@ -142,7 +142,7 @@ describe("GroupStrip action routing", () => {
 
 		expect(contextMenu.defaultPrevented).toBe(true);
 		await waitFor(() =>
-			expect(mocks.replaceCommand).toHaveBeenCalledWith("SET GROUP 1", false),
+			expect(mocks.executeCommand).toHaveBeenCalledWith("SET GROUP 1"),
 		);
 		expect(mocks.selectLive).not.toHaveBeenCalled();
 	});

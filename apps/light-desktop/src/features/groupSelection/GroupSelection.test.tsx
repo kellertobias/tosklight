@@ -267,6 +267,13 @@ describe("scoped Group activation", () => {
 			ORDERED_MEMBERS,
 		);
 		expect(context.applySelection).not.toHaveBeenCalled();
+		act(() => {
+			context.programming.beginOptimisticCommandLine({ text: "G2 + G3", pristine: false });
+		});
+		await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+		expect(context.applySelection).toHaveBeenCalledOnce();
+		expect(mocks.replaceCommandLine).not.toHaveBeenCalled();
+		expect(context.programming.getSnapshot().commandLine?.text).toBe("G2 + G3");
 	});
 
 	it.each([

@@ -20,6 +20,10 @@ import {
 	emptyGroupRecordingTarget,
 	type GroupRecordingTarget,
 } from "../../features/groupRecording/target";
+import {
+	groupTileActions,
+	type GroupTileActions,
+} from "../../features/groupSelection/groupTileActions";
 import { useGroupSelectionActions } from "../../features/groupSelection/useGroupSelectionActions";
 import {
 	poolSurfaceKey,
@@ -48,12 +52,9 @@ interface GroupPoolCardSlotProps
 	poolPresentation: ReturnType<typeof usePoolPresentationConfiguration>;
 	showId: string;
 	surfaceKey: string;
-	setInteraction: ReturnType<typeof useSetInteraction>;
+	tiles: GroupTileActions;
 	select(): void;
 	stageSelect(): StagedSelectionWrite | null;
-	chooseSetSource(group: Group): void;
-	dereference(group: Group): void;
-	onOpenSettings(id: string): void;
 	hold: RefObject<number | null>;
 	held: RefObject<boolean>;
 }
@@ -73,12 +74,9 @@ function GroupPoolCardSlot({
 	poolPresentation,
 	showId,
 	surfaceKey,
-	setInteraction,
+	tiles,
 	select,
 	stageSelect,
-	chooseSetSource,
-	dereference,
-	onOpenSettings,
 	knownFixtureIds,
 	capabilities,
 	hold,
@@ -87,17 +85,6 @@ function GroupPoolCardSlot({
 	const cancelHold = () => {
 		if (hold.current) window.clearTimeout(hold.current);
 		hold.current = null;
-	};
-	const openSettings = (source: "touch" | "context_menu") => {
-		if (!group) return;
-		const scope = setInteraction?.state?.scope;
-		if (!scope) return onOpenSettings(group.id);
-		void setInteraction.direct({
-			type: "open_group_settings",
-			source,
-			scope,
-			group: { objectId: group.id, objectRevision: group.revision },
-		});
 	};
 	return (
 		<GroupCard
@@ -123,7 +110,7 @@ function GroupPoolCardSlot({
 					held.current = false;
 					hold.current = window.setTimeout(() => {
 						held.current = true;
-						openSettings("touch");
+						tiles.openSettings(group, "touch");
 					}, 600);
 				}
 			}}
@@ -133,8 +120,8 @@ function GroupPoolCardSlot({
 				held.current = false;
 				return consumed;
 			}}
-			openSettings={() => openSettings("context_menu")}
-			dereference={() => group && dereference(group)}
+			openSettings={() => group && tiles.openSettings(group, "context_menu")}
+			dereference={() => group && tiles.freeze(group)}
 			select={select}
 			stageSelect={stageSelect}
 		/>
@@ -156,44 +143,6 @@ function groupPoolSlots(cards: (Group | null)[]): PoolSlotViewModel<string>[] {
 				]
 			: [],
 	);
-}
-
-function groupSetSourceChooser(
-	setInteraction: ReturnType<typeof useSetInteraction>,
-	command: CommandLineSurface,
-	dispatch: ReturnType<typeof useApp>["dispatch"],
-) {
-	return async (group: Group) => {
-		if (!setInteraction?.state) {
-			await command.replace(`ASSIGN GROUP ${group.id}`, false);
-			dispatch({ type: "SET_PLAYBACK_SET_ARMED", value: false });
-			return;
-		}
-		if (setInteraction.state.phase === "idle") {
-			if (!(await setInteraction.arm("context_menu"))) return;
-		} else if (setInteraction.state.phase !== "set_armed") return;
-		await setInteraction.chooseGroup(
-			{ objectId: group.id, objectRevision: group.revision },
-			"context_menu",
-		);
-	};
-}
-
-function groupDereferencer(
-	setInteraction: ReturnType<typeof useSetInteraction>,
-	groupSelection: ReturnType<typeof useGroupSelectionActions>,
-) {
-	return (group: Group) => {
-		const scope = setInteraction?.state?.scope;
-		if (scope)
-			void setInteraction.direct({
-				type: "select_group_frozen",
-				source: "touch",
-				scope,
-				group: { objectId: group.id, objectRevision: group.revision },
-			});
-		void groupSelection.selectFrozen(group);
-	};
 }
 
 function recordTouchedGroup(
@@ -247,27 +196,23 @@ export function GroupPoolGrid({
 	const poolPresentation = usePoolPresentationConfiguration();
 	const showId = useActiveShowId() ?? "unresolved";
 	const surfaceKey = poolSurfaceKey(showId, "group", paneId);
-	const chooseSetSource = groupSetSourceChooser(
-		setInteraction,
-		command,
+	const tiles = groupTileActions({
+		state,
 		dispatch,
-	);
-	const dereference = groupDereferencer(setInteraction, groupSelection);
+		command,
+		interaction: setInteraction,
+		selection: groupSelection,
+		onOpenSettings,
+	});
 	const hold = useRef<number | null>(null);
 	const held = useRef(false);
 	const mutationTarget = poolMutationTarget(command.text);
-	const setTargetArmed =
-		setInteraction?.state?.phase === "set_armed" ||
-		/^SET$/iu.test(command.text.trim());
 	const { selectCard, stageSelection } = groupCardActions({
 		state,
 		dispatch,
 		command,
-		setInteraction,
+		tiles,
 		mutationTarget,
-		setTargetArmed,
-		groupSelection,
-		onOpenSettings,
 		onOpenRecord,
 		recordGroup,
 	});
@@ -297,7 +242,7 @@ export function GroupPoolGrid({
 								command.text,
 							)}
 							updateArmed={state.updateArmed}
-							setTarget={Boolean(group && setTargetArmed)}
+							setTarget={Boolean(group && tiles.setTargetArmed)}
 							mutationOperation={
 								poolObjectMutationCommand(
 									mutationTarget,
@@ -311,12 +256,9 @@ export function GroupPoolGrid({
 							poolPresentation={poolPresentation}
 							showId={showId}
 							surfaceKey={surfaceKey}
-							setInteraction={setInteraction}
+							tiles={tiles}
 							select={() => selectCard(group, index)}
 							stageSelect={() => stageSelection(group)}
-							chooseSetSource={(target) => void chooseSetSource(target)}
-							dereference={dereference}
-							onOpenSettings={onOpenSettings}
 							knownFixtureIds={knownFixtureIds}
 							capabilities={capabilities}
 							hold={hold}
@@ -340,11 +282,8 @@ interface GroupCardActionContext {
 	state: ReturnType<typeof useApp>["state"];
 	dispatch: ReturnType<typeof useApp>["dispatch"];
 	command: CommandLineSurface;
-	setInteraction: ReturnType<typeof useSetInteraction>;
+	tiles: GroupTileActions;
 	mutationTarget: ReturnType<typeof poolMutationTarget>;
-	setTargetArmed: boolean;
-	groupSelection: ReturnType<typeof useGroupSelectionActions>;
-	onOpenSettings(id: string): void;
 	onOpenRecord(target: GroupRecordingTarget): void;
 	recordGroup(
 		target: GroupRecordingTarget,
@@ -355,11 +294,8 @@ function groupCardActions({
 	state,
 	dispatch,
 	command,
-	setInteraction,
+	tiles,
 	mutationTarget,
-	setTargetArmed,
-	groupSelection,
-	onOpenSettings,
 	onOpenRecord,
 	recordGroup,
 }: GroupCardActionContext) {
@@ -380,40 +316,8 @@ function groupCardActions({
 			else void command.replace(mutation.command, false);
 			return;
 		}
-		if (group && setInteraction?.state?.phase === "set_armed") {
-			void setInteraction.chooseGroup(
-				{ objectId: group.id, objectRevision: group.revision },
-				"touch",
-			);
-			return;
-		}
-		if (!setInteraction) {
-			const commandText = command.read().text.trim();
-			if (
-				group &&
-				state.controlMode === "playbacks" &&
-				(state.playbackSetArmed || /^ASSIGN$/i.test(commandText))
-			) {
-				void command.replace(`ASSIGN GROUP ${group.id}`, false);
-				dispatch({ type: "SET_PLAYBACK_SET_ARMED", value: false });
-				return;
-			}
-			if (group && /^SET\b/i.test(commandText)) {
-				onOpenSettings(group.id);
-				void command.reset();
-				return;
-			}
-		}
 		if (group && !state.storeArmed) {
-			const scope = setInteraction?.state?.scope;
-			if (scope)
-				void setInteraction.direct({
-					type: "select_group_live",
-					source: "touch",
-					scope,
-					group: { objectId: group.id, objectRevision: group.revision },
-				});
-			void groupSelection.selectLive(group);
+			tiles.select(group);
 			return;
 		}
 		if (!state.storeArmed) return;
@@ -431,35 +335,10 @@ function groupCardActions({
 			!group ||
 			state.storeArmed ||
 			state.updateArmed ||
-			setTargetArmed ||
 			poolObjectMutationCommand(mutationTarget, "GROUP", group.id, true)
 		)
 			return null;
-		const text = command.read().text.trim();
-		if (
-			!setInteraction &&
-			((state.controlMode === "playbacks" &&
-				(state.playbackSetArmed || /^ASSIGN$/i.test(text))) ||
-				/^SET\b/i.test(text))
-		)
-			return null;
-		const pending = groupSelection.stageLive?.(group);
-		if (!pending) return null;
-		const scope = setInteraction?.state?.scope;
-		return {
-			...pending,
-			commit: () => {
-				if (!pending.commit()) return false;
-				if (scope)
-					void setInteraction.direct({
-						type: "select_group_live",
-						source: "touch",
-						scope,
-						group: { objectId: group.id, objectRevision: group.revision },
-					});
-				return true;
-			},
-		};
+		return tiles.stage(group);
 	};
 
 	return { selectCard, stageSelection };

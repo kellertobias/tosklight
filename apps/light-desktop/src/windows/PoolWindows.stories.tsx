@@ -109,6 +109,8 @@ const command: CommandLineSurface = {
 		pristine: true,
 		pendingChoice: null,
 		hasSelection: false,
+		liveGroups: [],
+		revision: null,
 	}),
 	replace: noopAsync,
 	reset: noopAsync,

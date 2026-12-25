@@ -1,4 +1,4 @@
-import { Button } from "@tosklight/ui";
+import { PoolCard } from "@tosklight/ui/pools";
 import { ButtonGrid } from "@tosklight/ui/window-kit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PoolPresentationConfiguration } from "../../api/types";
@@ -20,6 +20,10 @@ import {
 	emptyGroupRecordingTarget,
 	type GroupRecordingTarget,
 } from "../../features/groupRecording/target";
+import {
+	groupTileActions,
+	type GroupTileActions,
+} from "../../features/groupSelection/groupTileActions";
 import { useGroupSelectionActions } from "../../features/groupSelection/useGroupSelectionActions";
 import {
 	poolSurfaceKey,
@@ -132,9 +136,27 @@ function GroupShortcut({
 			...(mutationOperation ? ([`${mutationOperation}-target`] as const) : []),
 		],
 	});
+	const description = shortcutDescription(group, storeArmed, updateArmed);
+	const withArtwork = Boolean(group?.body.icon || group?.body.color);
 	return (
-		<Button
-			className={`group-card pool-cell ${presentation.className}`}
+		<PoolCard
+			className={presentation.className}
+			model={{
+				kind: "group",
+				number: index + 1,
+				primary: group?.body.name ?? (group ? `Group ${index + 1}` : "Empty"),
+				secondary: withArtwork ? group?.body.fixtures.length : description,
+				details: withArtwork ? [description] : undefined,
+				icon: group?.body.icon,
+				iconColor: group?.body.color,
+				color: group?.body.color,
+				states: presentation.states,
+				workflow: storeArmed
+					? "Record"
+					: mutationOperation
+						? canonicalPoolMutationOperation(mutationOperation)
+						: undefined,
+			}}
 			style={presentation.style}
 			aria-pressed={selected}
 			disabled={viewOnly}
@@ -176,28 +198,7 @@ function GroupShortcut({
 				staged.current = null;
 				onContextMenu();
 			}}
-		>
-			<span className="number">{index + 1}</span>
-			<b>{group?.body.name ?? "Empty"}</b>
-			<small>{shortcutDescription(group, storeArmed, updateArmed)}</small>
-			{(storeArmed || setTarget || mutationOperation) && (
-				<span className="pool-card-status-row">
-					<span
-						className={`pool-card-workflow ${
-							storeArmed ? "record" : setTarget ? "set" : mutationOperation
-						}`}
-					>
-						{storeArmed
-							? "Record"
-							: setTarget
-								? "Set"
-								: mutationOperation
-									? canonicalPoolMutationOperation(mutationOperation)
-									: null}
-					</span>
-				</span>
-			)}
-		</Button>
+		/>
 	);
 }
 
@@ -205,8 +206,7 @@ function GroupShortcutList({
 	visible,
 	command,
 	state,
-	setInteraction,
-	groupSelection,
+	tiles,
 	activateShortcut,
 	stageGroup,
 	poolPresentation,
@@ -218,8 +218,7 @@ function GroupShortcutList({
 	visible: readonly (ShortcutGroup | null)[];
 	command: ReturnType<typeof useCommandLineSurface>;
 	state: ReturnType<typeof useApp>["state"];
-	setInteraction: ReturnType<typeof useSetInteraction>;
-	groupSelection: ReturnType<typeof useGroupSelectionActions>;
+	tiles: GroupTileActions;
 	activateShortcut(group: ShortcutGroup | null, index: number): void;
 	stageGroup(group: ShortcutGroup | null): StagedSelectionWrite | null;
 	poolPresentation: PoolPresentationConfiguration;
@@ -235,7 +234,9 @@ function GroupShortcutList({
 					key={group?.id ?? `empty-${index + 1}`}
 					group={group}
 					index={index}
-					selected={command.selectedGroupId === group?.id}
+					selected={Boolean(
+						group && command.selectedGroupIds.includes(group.id),
+					)}
 					storeArmed={state.storeArmed}
 					updateArmed={state.updateArmed}
 					setTarget={Boolean(group && setTargetArmed)}
@@ -252,33 +253,10 @@ function GroupShortcutList({
 					onClick={() => activateShortcut(group, index)}
 					stageSelect={() => stageGroup(group)}
 					onDoubleClick={() => {
-						if (group && !state.updateArmed) {
-							const scope = setInteraction?.state?.scope;
-							if (scope)
-								void setInteraction.direct({
-									type: "select_group_frozen",
-									source: "touch",
-									scope,
-									group: { objectId: group.id, objectRevision: group.revision },
-								});
-							void groupSelection.selectFrozen(group);
-						}
+						if (group && !state.updateArmed) tiles.freeze(group);
 					}}
 					onContextMenu={() => {
-						if (!group || state.updateArmed) return;
-						void (async () => {
-							if (!setInteraction?.state) {
-								await command.replace(`SET GROUP ${group.id}`, false);
-								return;
-							}
-							if (setInteraction.state.phase === "idle") {
-								if (!(await setInteraction.arm("context_menu"))) return;
-							} else if (setInteraction.state.phase !== "set_armed") return;
-							await setInteraction.chooseGroup(
-								{ objectId: group.id, objectRevision: group.revision },
-								"context_menu",
-							);
-						})();
+						if (group && !viewOnly) tiles.openSettings(group, "context_menu");
 					}}
 					poolPresentation={poolPresentation}
 					showId={showId}
@@ -313,9 +291,14 @@ export function GroupStrip({
 	const poolPresentation = usePoolPresentationConfiguration();
 	const showId = useActiveShowId() ?? "unresolved";
 	const mutationTarget = poolMutationTarget(commandLine.text);
-	const setTargetArmed =
-		setInteraction?.state?.phase === "set_armed" ||
-		/^SET$/iu.test(commandLine.text.trim());
+	const tiles = groupTileActions({
+		state,
+		dispatch,
+		command: commandLine,
+		interaction: setInteraction,
+		selection: groupSelection,
+	});
+	const { setTargetArmed } = tiles;
 	const [recordTarget, setRecordTarget] = useState<GroupRecordingTarget | null>(
 		null,
 	);
@@ -341,18 +324,16 @@ export function GroupStrip({
 		if (outcome) await commandLine.reset();
 		return outcome;
 	};
-	const selectGroup = (group: ShortcutGroup) =>
-		selectShortcutGroup(group, setInteraction, groupSelection, commandLine);
-	const stageGroup = (group: ShortcutGroup | null) =>
-		stageShortcutGroup({
-			group,
-			state,
-			setTargetArmed,
-			mutationTarget,
-			groupSelection,
-			setInteraction,
-			commandLine,
-		});
+	const stageGroup = (group: ShortcutGroup | null) => {
+		if (
+			!group ||
+			state.storeArmed ||
+			state.updateArmed ||
+			poolObjectMutationCommand(mutationTarget, "GROUP", group.id, true)
+		)
+			return null;
+		return tiles.stage(group);
+	};
 
 	const activateShortcut = (group: ShortcutGroup | null, index: number) => {
 		const id = group?.id ?? String(index + 1);
@@ -373,7 +354,7 @@ export function GroupStrip({
 			return;
 		}
 		if (group && !state.storeArmed) {
-			selectGroup(group);
+			tiles.select(group);
 			return;
 		}
 		if (!state.storeArmed) return;
@@ -409,8 +390,7 @@ export function GroupStrip({
 					visible={visible}
 					command={commandLine}
 					state={state}
-					setInteraction={setInteraction}
-					groupSelection={groupSelection}
+					tiles={tiles}
 					activateShortcut={activateShortcut}
 					stageGroup={stageGroup}
 					poolPresentation={poolPresentation}
@@ -456,76 +436,4 @@ function fallbackGroups(
 			),
 		},
 	}));
-}
-
-function stageShortcutGroup({
-	group,
-	state,
-	setTargetArmed,
-	mutationTarget,
-	groupSelection,
-	setInteraction,
-	commandLine,
-}: {
-	group: ShortcutGroup | null;
-	state: ReturnType<typeof useApp>["state"];
-	setTargetArmed: boolean;
-	mutationTarget: ReturnType<typeof poolMutationTarget>;
-	groupSelection: ReturnType<typeof useGroupSelectionActions>;
-	setInteraction: ReturnType<typeof useSetInteraction>;
-	commandLine: ReturnType<typeof useCommandLineSurface>;
-}) {
-	if (
-		!group ||
-		state.storeArmed ||
-		state.updateArmed ||
-		setTargetArmed ||
-		poolObjectMutationCommand(mutationTarget, "GROUP", group.id, true)
-	)
-		return null;
-	const pending = groupSelection.stageLive?.(group);
-	if (!pending) return null;
-	const scope = setInteraction?.state?.scope;
-	return {
-		...pending,
-		commit: () => {
-			if (!pending.commit()) return false;
-			if (scope)
-				void setInteraction.direct({
-					type: "select_group_live",
-					source: "touch",
-					scope,
-					group: { objectId: group.id, objectRevision: group.revision },
-				});
-			void commandLine.replace(`GROUP ${group.id}`);
-			return true;
-		},
-	};
-}
-
-function selectShortcutGroup(
-	group: ShortcutGroup,
-	setInteraction: ReturnType<typeof useSetInteraction>,
-	groupSelection: ReturnType<typeof useGroupSelectionActions>,
-	commandLine: ReturnType<typeof useCommandLineSurface>,
-) {
-	if (setInteraction?.state?.phase === "set_armed") {
-		void setInteraction.chooseGroup(
-			{ objectId: group.id, objectRevision: group.revision },
-			"touch",
-		);
-		return;
-	}
-	const scope = setInteraction?.state?.scope;
-	if (scope)
-		void setInteraction.direct({
-			type: "select_group_live",
-			source: "touch",
-			scope,
-			group: { objectId: group.id, objectRevision: group.revision },
-		});
-	const write = groupSelection.selectLive(group);
-	if (!write) return;
-	void write;
-	void commandLine.replace(`GROUP ${group.id}`);
 }

@@ -486,18 +486,11 @@
 	gap: 2px;
 	padding: 2px;
 }
-.group-shortcut-grid .group-card > b {
-	left: 6px;
-	right: 24px;
-	top: 6px;
-	white-space: normal;
-	overflow-wrap: anywhere;
-	word-break: break-word;
-	line-height: 1.05;
-	max-height: 2.1em;
+.group-shortcut-grid .group-card .pool-card-name {
+	margin-top: 0;
 }
-.group-shortcut-grid .group-card {
-	padding: 6px;
+.group-shortcut-grid .group-card:not(.has-media) .pool-card-information {
+	grid-column: 1 / -1;
 }
 .cuelist-window.pool-window .cuelist-card.empty:not(.pool-card) {
 	border-style: dashed;
@@ -638,7 +631,8 @@
 .dmx-raw-value .touch-value-button > .ui-button small {
 	text-align: right;
 }
-.group-pool-window .group-card:not(.empty):not(.selected) {
+.group-pool-window .group-card:not(.empty):not(.selected),
+.group-shortcut-grid .group-card:not(.empty):not(.selected) {
 	border-color: color-mix(in srgb, var(--pool-card-color) 68%, var(--line2));
 	--pool-card-background: color-mix(in srgb, var(--pool-card-color) 18%, var(--panel2));
 	background: var(--pool-card-background);
@@ -664,7 +658,8 @@
 	gap: 6px;
 }
 
-.group-pool-window .group-card.selected {
+.group-pool-window .group-card.selected,
+.group-shortcut-grid .group-card.selected {
 	border-width: 2px;
 	border-color: var(--pool-card-resolved-color);
 	--pool-card-background: color-mix(in srgb, var(--pool-card-resolved-color) 48%, var(--panel2));

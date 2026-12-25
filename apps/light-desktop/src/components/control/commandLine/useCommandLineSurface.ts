@@ -52,6 +52,8 @@ export function useCommandLineSurface({
 				ready: false,
 				pendingChoice: null,
 				hasSelection: false,
+				liveGroups: [],
+				revision: null,
 			};
 		}
 		return {
@@ -60,6 +62,8 @@ export function useCommandLineSurface({
 			pristine: current.pristine,
 			pendingChoice: current.pendingChoice,
 			hasSelection: Boolean(currentSelection?.selected.length),
+			liveGroups: selectedGroupIds(currentSelection),
+			revision: current.revision,
 			ready: true,
 		};
 	}, [actions, enabled, store]);

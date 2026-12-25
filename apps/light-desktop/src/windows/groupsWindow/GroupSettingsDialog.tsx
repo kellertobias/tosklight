@@ -9,7 +9,13 @@ import {
 	SelectField as UiSelectField,
 } from "@tosklight/ui";
 import { WindowSettings } from "@tosklight/ui/window-kit";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import type { GroupMasterMode } from "../../api/types";
 import type { GroupManagementOperation } from "../../features/groupManagement/contracts";
 import { useGroupManagement } from "../../features/groupManagement/GroupManagementProvider";
@@ -26,6 +32,7 @@ import {
 	withProjectionKind,
 } from "../../features/spatialMapping/projectionKinds";
 import type { Group } from "./model";
+import { plainEnter, useGroupSettingsEnter } from "./useGroupSettingsEnter";
 import {
 	defaultSpatialMapping,
 	projectionForPreset,
@@ -35,6 +42,8 @@ import {
 	storedMapping,
 	validateSpatialMapping,
 } from "./spatialMapping";
+
+const EMPTY_NAME = "Group name must not be empty.";
 
 export function GroupSettingsDialog({
 	group,
@@ -51,83 +60,50 @@ export function GroupSettingsDialog({
 	const {
 		groupManagement,
 		saving,
-		setSaving,
 		status,
 		setStatus,
-		expectedRevision,
-		setExpectedRevision,
-		expectedShowRevision,
-		setExpectedShowRevision,
 		mappingPresentation,
-		setMappingPresentation,
 		mapping,
-		setMapping,
 		masterMode,
 		resolvedSpatial,
-		refreshSettings,
 		saveSetting,
+		changed,
 	} = useGroupSettingsAuthority(group, groups);
 
-	const saveProperties = async (next: {
-		name: string;
-		color: string;
-		icon: string;
-	}) => {
+	const [saved, setSaved] = useState({ name, color, icon });
+	const hasChanges = (next: typeof saved) =>
+		next.name !== saved.name ||
+		next.color !== saved.color ||
+		next.icon !== saved.icon;
+	const saveProperties = async (next: typeof saved) => {
 		const name = next.name.trim();
-		if (!name) return setStatus("Group name must not be empty.");
-		await saveSetting({
-			type: "update_properties",
-			properties: { ...next, name },
-		});
+		if (!name) return setStatus(EMPTY_NAME);
+		if (!hasChanges(next)) return;
+		if (
+			await saveSetting({
+				type: "update_properties",
+				properties: { ...next, name },
+			})
+		)
+			setSaved(next);
 	};
+	const statusRef = useGroupSettingsEnter({
+		saving,
+		status,
+		changed,
+		dirty: hasChanges({ name, color, icon }),
+		onClose,
+		save: () => void saveProperties({ name, color, icon }),
+	});
 
 	const commitMapping = async (next: SpatialSelectionMapping | null) => {
-		if (!groupManagement || saving) return;
 		const validation = next ? validateSpatialMapping(next) : null;
 		if (validation) return setStatus(validation);
-		setSaving(true);
-		setStatus("Saving spatial mapping…");
-		const authority =
-			expectedShowRevision == null ? await refreshSettings() : null;
-		const objectRevision = authority?.group.revision ?? expectedRevision;
-		const showRevision = authority?.showRevision ?? expectedShowRevision;
-		if (showRevision == null) {
-			setSaving(false);
-			setStatus("Authoritative Group settings are still loading.");
-			return;
-		}
-		// Reflect the accepted operator gesture while the revisioned write is in flight. A
-		// rejection repairs from authority below; waiting for the round trip made projection-kind
-		// changes appear not to work, especially when the selected kind changed the whole form.
-		setMapping(next);
-		setMappingPresentation(
+		await saveSetting(
 			next
-				? { type: "local", label: "Local override", mapping: next }
-				: resolveMappingPresentation(
-						{ ...group, body: { ...group.body, mapping: undefined } } as Group,
-						groups,
-					),
-		);
-		const outcome = await groupManagement.manage({
-			objectId: group.id,
-			expectedObjectRevision: objectRevision,
-			expectedShowRevision: showRevision,
-			operation: next
 				? { type: "set_spatial_mapping", mapping: next }
 				: { type: "remove_spatial_mapping" },
-		});
-		setSaving(false);
-		if (!outcome) {
-			await refreshSettings();
-			setStatus(
-				"Mapping change was not accepted. Reloaded authoritative values must be reviewed before retrying.",
-			);
-			return;
-		}
-		setExpectedRevision(outcome.group.revision);
-		setExpectedShowRevision(outcome.showRevision);
-		await refreshSettings();
-		setStatus(null);
+		);
 	};
 
 	const editingUnavailable = !groupManagement
@@ -151,8 +127,15 @@ export function GroupSettingsDialog({
 			color={color}
 			icon={icon}
 			saving={saving}
-			status={status}
-			setName={setName}
+			saveStatus={
+				<p ref={statusRef} className="group-settings-status" role="status">
+					{saving ? "Saving…" : (status ?? "")}
+				</p>
+			}
+			setName={(next) => {
+				setName(next);
+				if (status === EMPTY_NAME && next.trim()) setStatus(null);
+			}}
 			setColor={setColor}
 			setIcon={setIcon}
 			saveProperties={saveProperties}
@@ -162,7 +145,6 @@ export function GroupSettingsDialog({
 				<GroupMasterSettingsPanel
 					mode={masterMode}
 					saving={saving}
-					status={status}
 					editable={Boolean(groupManagement)}
 					onChange={(mode) =>
 						void saveSetting({ type: "set_master_mode", mode })
@@ -177,6 +159,8 @@ function useGroupSettingsAuthority(group: Group, groups: readonly Group[]) {
 	const groupManagement = useGroupManagement();
 	const [status, setStatus] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	const [changed, setChanged] = useState(false);
+	const pending = useRef(false);
 	const [expectedRevision, setExpectedRevision] = useState(group.revision);
 	const [expectedShowRevision, setExpectedShowRevision] = useState<
 		number | null
@@ -194,7 +178,7 @@ function useGroupSettingsAuthority(group: Group, groups: readonly Group[]) {
 		useState<ResolvedSpatialMapping | null>(null);
 	const refreshSettings = useCallback(async () => {
 		if (!groupManagement) return null;
-		const snapshot = await groupManagement.settings(group.id);
+		const snapshot = await groupManagement.settings(group.id).catch(() => null);
 		if (!snapshot) return null;
 		setExpectedRevision(snapshot.group.revision);
 		setExpectedShowRevision(snapshot.showRevision);
@@ -214,58 +198,69 @@ function useGroupSettingsAuthority(group: Group, groups: readonly Group[]) {
 		void refreshSettings();
 	}, [refreshSettings]);
 	const saveSetting = async (operation: GroupManagementOperation) => {
-		if (!groupManagement || saving) return;
+		if (pending.current) return false;
+		if (!groupManagement) {
+			setStatus("Group settings are unavailable. Reconnect and retry.");
+			return false;
+		}
+		pending.current = true;
 		setSaving(true);
 		setStatus("Saving Group settings…");
-		const authority =
-			expectedShowRevision == null ? await refreshSettings() : null;
-		const showRevision = authority?.showRevision ?? expectedShowRevision;
-		if (showRevision == null) {
+		try {
+			const authority =
+				expectedShowRevision == null ? await refreshSettings() : null;
+			const showRevision = authority?.showRevision ?? expectedShowRevision;
+			if (showRevision == null) {
+				setStatus("Authoritative Group settings are still loading.");
+				return false;
+			}
+			// Show a projection kind change immediately, then reconcile with authority.
+			const spatial =
+				operation.type === "set_spatial_mapping" ||
+				operation.type === "remove_spatial_mapping";
+			if (operation.type === "set_spatial_mapping")
+				setMapping(operation.mapping);
+			const outcome = await groupManagement
+				.manage({
+					objectId: group.id,
+					expectedObjectRevision: authority?.group.revision ?? expectedRevision,
+					expectedShowRevision: showRevision,
+					operation,
+				})
+				.catch(() => null);
+			if (!outcome) {
+				const current = await refreshSettings();
+				setStatus(
+					current
+						? "Change was not accepted. Group settings were reloaded. Review and retry."
+						: "Change was not accepted. Reopen Group settings and retry.",
+				);
+				return false;
+			}
+			setExpectedRevision(outcome.group.revision);
+			setExpectedShowRevision(outcome.showRevision);
+			if (operation.type === "set_master_mode")
+				setMasterMode(outcome.group.object.body.group_master_mode ?? "htp");
+			if (spatial) await refreshSettings();
+			setChanged(true);
+			setStatus(outcome.persistenceWarning ?? null);
+			return !outcome.persistenceWarning;
+		} finally {
+			pending.current = false;
 			setSaving(false);
-			setStatus("Authoritative Group settings are still loading.");
-			return;
 		}
-		const outcome = await groupManagement.manage({
-			objectId: group.id,
-			expectedObjectRevision: authority?.group.revision ?? expectedRevision,
-			expectedShowRevision: showRevision,
-			operation,
-		});
-		if (!outcome) {
-			const current = await refreshSettings();
-			setSaving(false);
-			setStatus(
-				current
-					? "Change was not accepted. Group settings were reloaded. Review and retry."
-					: "Change was not accepted. Reopen Group settings and retry.",
-			);
-			return;
-		}
-		setExpectedRevision(outcome.group.revision);
-		setExpectedShowRevision(outcome.showRevision);
-		if (operation.type === "set_master_mode")
-			setMasterMode(outcome.group.object.body.group_master_mode ?? "htp");
-		setSaving(false);
-		setStatus(outcome.persistenceWarning ?? null);
 	};
 	return {
 		groupManagement,
 		saving,
-		setSaving,
 		status,
 		setStatus,
-		expectedRevision,
-		setExpectedRevision,
-		expectedShowRevision,
-		setExpectedShowRevision,
 		mappingPresentation,
-		setMappingPresentation,
 		mapping,
-		setMapping,
 		masterMode,
 		resolvedSpatial,
-		refreshSettings,
 		saveSetting,
+		changed,
 	};
 }
 
@@ -276,7 +271,7 @@ function GroupSettingsWindow({
 	color,
 	icon,
 	saving,
-	status,
+	saveStatus,
 	setName,
 	setColor,
 	setIcon,
@@ -291,7 +286,7 @@ function GroupSettingsWindow({
 	color: string;
 	icon: string;
 	saving: boolean;
-	status: string | null;
+	saveStatus: ReactNode;
 	setName(value: string): void;
 	setColor(value: string): void;
 	setIcon(value: string): void;
@@ -318,7 +313,6 @@ function GroupSettingsWindow({
 							color={color}
 							icon={icon}
 							saving={saving}
-							status={status}
 							setName={setName}
 							setColor={setColor}
 							setIcon={setIcon}
@@ -346,7 +340,15 @@ function GroupSettingsWindow({
 					label: "Phase",
 					content: <PhaseSettingsPanel {...commonPanelProps} />,
 				},
-			]}
+			].map((tab) => ({
+				...tab,
+				content: (
+					<>
+						{tab.content}
+						{saveStatus}
+					</>
+				),
+			}))}
 		/>
 	);
 }
@@ -354,13 +356,11 @@ function GroupSettingsWindow({
 function GroupMasterSettingsPanel({
 	mode,
 	saving,
-	status,
 	editable,
 	onChange,
 }: {
 	mode: GroupMasterMode;
 	saving: boolean;
-	status: string | null;
 	editable: boolean;
 	onChange(mode: GroupMasterMode): void;
 }) {
@@ -379,7 +379,6 @@ function GroupMasterSettingsPanel({
 				disabled={!editable || saving}
 				description="HTP uses the highest HTP master level. LoTP limits the master level on this Group’s fixtures. The lowest LoTP limit wins. Every Playback assigned to the Group shares this setting."
 			/>
-			<SaveStatus status={status} saving={saving} />
 		</section>
 	);
 }
@@ -389,7 +388,6 @@ function GeneralSettingsPanel({
 	color,
 	icon,
 	saving,
-	status,
 	setName,
 	setColor,
 	setIcon,
@@ -399,7 +397,6 @@ function GeneralSettingsPanel({
 	color: string;
 	icon: string;
 	saving: boolean;
-	status: string | null;
 	setName(value: string): void;
 	setColor(value: string): void;
 	setIcon(value: string): void;
@@ -416,9 +413,6 @@ function GeneralSettingsPanel({
 						value={name}
 						onChange={(event) => setName(event.target.value)}
 						onBlur={() => void save({ name, color, icon })}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") event.currentTarget.blur();
-						}}
 					/>
 					<ColorPickerField
 						label="Color"
@@ -438,7 +432,6 @@ function GeneralSettingsPanel({
 					/>
 				</FormLayout>
 			</fieldset>
-			<SaveStatus status={status} saving={saving} />
 		</section>
 	);
 }
@@ -799,6 +792,15 @@ function NumberField({
 	labelPlacement?: "side" | "top";
 	onCommit: (value: number) => void;
 }) {
+	// A rejected Enter keeps the typed number available for correction. Ordinary
+	// blur and pad edits continue to reconcile from the authoritative mapping.
+	const [draft, setDraft] = useState<string | null>(null);
+	const [error, setError] = useState<string>();
+	const commit = (text: string, keepDraft = false) => {
+		setDraft(keepDraft ? text : null);
+		const number = text === "" ? Number.NaN : Number(text);
+		if (number !== value) onCommit(number);
+	};
 	return (
 		<UiNumberField
 			key={`${label}-${value}`}
@@ -806,7 +808,9 @@ function NumberField({
 			label={label}
 			labelPlacement={labelPlacement}
 			unit={unit}
-			defaultValue={value}
+			defaultValue={draft ?? value}
+			error={error}
+			onChange={() => setError(undefined)}
 			allowDecimal
 			showStepButtons={showStepButtons}
 			step={angle ? 45 : undefined}
@@ -814,11 +818,30 @@ function NumberField({
 			wrapStepAtBounds={angle}
 			min={angle ? -180 : undefined}
 			max={angle ? 180 : undefined}
-			onStepCommit={(next) => onCommit(Number(next))}
-			onKeyboardCommit={(next) => onCommit(Number(next))}
-			onBlur={(event) => onCommit(Number(event.currentTarget.value))}
+			onStepCommit={commit}
+			onKeyboardCommit={commit}
+			onBlur={(event) => commit(event.currentTarget.value)}
 			onKeyDown={(event) => {
-				if (event.key === "Enter") event.currentTarget.blur();
+				if (
+					!plainEnter(event.nativeEvent) ||
+					event.currentTarget.closest("[inert]")
+				)
+					return;
+				const text = event.currentTarget.value;
+				if (
+					!text ||
+					!Number.isFinite(Number(text)) ||
+					(angle && Math.abs(Number(text)) > 180)
+				) {
+					event.preventDefault();
+					setError(
+						angle
+							? "Enter an angle from -180° to 180°."
+							: "Enter a finite number.",
+					);
+					return;
+				}
+				commit(text, true);
 			}}
 		/>
 	);
@@ -882,20 +905,6 @@ function resolvedMappingPresentation(
 		case "none":
 			return { type: "none", label: "Mapping: None", mapping: null };
 	}
-}
-
-function SaveStatus({
-	status,
-	saving,
-}: {
-	status: string | null;
-	saving: boolean;
-}) {
-	return (
-		<p className="group-settings-status" role="status">
-			{saving ? "Saving…" : (status ?? "")}
-		</p>
-	);
 }
 
 function defaultShape(

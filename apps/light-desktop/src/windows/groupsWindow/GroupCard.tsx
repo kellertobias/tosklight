@@ -248,11 +248,14 @@ export function GroupCard({
 					? `Frozen · rev ${group.body.frozen_from.source_revision}`
 					: undefined,
 			}}
-			onPointerDown={beginHold}
+			onPointerDown={(event) => {
+				if (event.button === 0) beginHold();
+			}}
 			onPointerUp={cancelHold}
 			onPointerCancel={cancelHold}
 			onContextMenu={(event) => {
 				event.preventDefault();
+				cancelHold();
 				cancelSelection();
 				openSettings();
 			}}

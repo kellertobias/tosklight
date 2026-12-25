@@ -29,7 +29,7 @@ Tiles narrower than the default width show their text at 80% size. Both values a
 
 The Group pool stores ordered fixture selections. Order matters for operations such as value spreading, and an intentionally stored empty Group remains different from an unused pool position. Tap a populated Group to select its current ordered members and place that Group reference on the command line, ready for an operation such as **DIV**. Normal Record stores an empty target or merges into an existing Group. See [Groups](../20-Programmer-and-Cues/03-groups-and-presets.md) for one-off options.
 
-A populated tile shows its number, name, member count, and selection state. Hold a Group to open its name, icon, color, Projection, and Phase settings. Create a Group Master by [assigning the Group to a playback](../20-Programmer-and-Cues/25-playback-configuration.md).
+A populated tile shows its number, name, member count, and selection state. Right-click a Group or press `[SET]` and tap it to open Group settings. This also works on the Group shortcuts in Fixtures, Presets and Stage. Holding a pool tile opens the same settings. Create a Group Master by [assigning the Group to a playback](../20-Programmer-and-Cues/25-playback-configuration.md).
 
 **Pane configuration:** **Type colors / Individual colors** chooses the shared Group default or explicit item colors for this pane. Common size and removal controls also apply.
 

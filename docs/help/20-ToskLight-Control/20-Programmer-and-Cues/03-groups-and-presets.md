@@ -8,10 +8,15 @@ The Group Pool prominently highlights the live Group references selected for pro
 
 A Group reference remains connected to its source; dereference it when a frozen fixture list is required. Overwriting a Group from a selection made only of live Groups preserves their ordered references, so later source membership changes also reach the recorded Group. Derived Groups retain their ordering rule and source relationship. See [Command Line Reference](01-command-line.md) for exact syntax.
 
-Plain-click a Group to select its live membership. Double-press it quickly to select the current
-members as frozen fixtures. Right-clicking a populated Group is the pointer shortcut for `[SET]`
-then tapping that Group: it selects the Group as the source for a Playback assignment. Touch-hold,
-or enter `[SET] [GRP] <number> [ENT]`, to open the Group settings modal. **General** contains only name, icon, and color. See [Group projection and phase](22-group-projection-and-phase.md) for spatial ordering.
+Tap a Group in the pool or the shortcuts on Fixtures, Stage or Presets to select its live membership.
+Successive taps add Groups in order. For example, tapping Group 1 and then Group 4 shows
+`G1 + G4` on the command line. Double-tap a Group to select its current members as frozen fixtures.
+
+Right-click a stored Group or press `[SET]` and tap it to open Group settings. You can also hold
+a Group in the pool or enter `[SET] [GRP] <number> [ENT]`. **General** contains the name, icon
+and color. Shortcuts show the same artwork as the pool. Press Enter after editing to save and close
+settings. If a picker or another dialog is open, Enter acts there first and keeps Group settings open.
+See [Group projection and phase](22-group-projection-and-phase.md) for spatial ordering.
 
 A value programmed on a Group reaches every member that can hold it. A member without that
 attribute is left alone rather than given a value it has no channel for: a colour set on a Group of
@@ -19,7 +24,7 @@ washes and profiles reaches the washes, and the profiles keep whatever they alre
 the Fixture Sheet are unchanged either way, because neither has ever shown an attribute a fixture
 does not have.
 
-To assign a Group Master, press `[SET]`, choose the explicit Group, then press the destination
+To assign a Group Master, press `[^SET]` (Shift and SET), choose the explicit Group, then press the destination
 Playback. Every Playback targeting that Group controls one shared level. Changing a Playback to
 **None** removes that assignment without changing the Group.
 
