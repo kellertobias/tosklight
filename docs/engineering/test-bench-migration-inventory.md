@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **474 root cases across 151 files**.
+Default catalog: **479 root cases across 153 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -475,7 +475,12 @@ Default catalog: **474 root cases across 151 files**.
 | control-surface-layout.spec.ts | @ui empty Shapers message is centered and muted | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
 | desktop-key-parity.spec.ts | @ui Programmer and Playback tools share Shift actions and page gestures | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
 | desktop-key-parity.spec.ts | @ui Double-dot without a prior selection sets the addressed dimmer to zero | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-id-programming.spec.ts | Renumbering a programmed moving light preserves output, defaults, presets and cues @ui | repository contract | @ui | fixture-id-programming | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-value-sources.spec.ts | @ui Fixture Sheet touch inspection reports the retained Programmer source | repository contract | @ui | fixture-value-sources | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Generic picker, window settings and Enter placement @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Marquee, Location shortcuts and two-axis grid @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Edit fixture ID from SET and context menu @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Fixture Sheet drag, additive drag and standalone pane settings @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |
 | media-playlist-schedule.spec.ts | @ui › Pixel playlist edits survive reload and preserve ordered assets and fixed layers | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
