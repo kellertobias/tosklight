@@ -48,6 +48,7 @@ import {
 	type PatchSettingsAction,
 	PatchSettingsActions,
 } from "../setup/fixturePatch/ShowPatchSettings";
+import { AutoCreatePresetsButton } from "../../windows/presetsWindow/AutoCreatePresets";
 import { TrackingSettingsForm } from "../setup/PsnSourceForm";
 import { PoolColorSettings } from "../shared/PoolColorSettings";
 import { requestPaneRemoval } from "../shell/paneRemovalGuard";
@@ -378,6 +379,7 @@ function PresetPoolPaneSettings({ pane }: { pane: PaneModel }) {
 					</Button>
 				))}
 			</div>
+			<AutoCreatePresetsButton family={family} />
 			<PoolColorSettings
 				objectType="preset"
 				paneId={pane.id}

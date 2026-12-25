@@ -1033,6 +1033,7 @@ fn generated_presets_share_one_show_commit_backup_and_runtime_install() {
     let response = generate_profile_presets_action(
         &scenario.state,
         vec![fixture_id],
+        None,
         light_application::ActionContext::system(
             Uuid::nil(),
             light_application::ActionSource::Http,

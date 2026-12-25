@@ -20,6 +20,37 @@ the missing source and how to restore or re-record it. A new Preset at the old n
 take over that link. Shows containing these links require a runtime that supports live Preset
 references; an older runtime refuses the show rather than silently changing its behavior.
 
+## Auto-create presets
+
+Open the Color, Position or Beam pool and choose **Auto-create presets**. On a desktop pane,
+open the pane settings to find the same action. Check the selection in the dialog, then choose
+**Create presets**. With no selection the desk uses all compatible fixtures in the show.
+
+Each run fills free slots in the current family, starting at its lowest available number.
+The desk skips matching presets and keeps existing slots and links intact. Creating presets
+leaves the selection and Programmer unchanged. To use one, select fixtures and tap its tile.
+
+- **Color** creates Red, Orange, Yellow, Lime, Green, Spring Green, Cyan, Azure, Blue, Violet,
+  Magenta, Rose, Warm White (3200 K), Cold White (6500 K) and Open. These are universal colors.
+  Open is neutral white without a temperature request. None of these presets changes intensity.
+- **Position** creates Stage Center, Stage Left, Stage Right, Stage Back Center, Stage Back Left
+  and Stage Back Right as shared floor targets. Stage Back and Stage Front keep each head’s
+  horizontal position. Home (50/50) uses neutral pan and tilt. Blind aims toward the audience
+  at 1.6 m and Over Audience uses the same horizontal targets at 4.6 m. Check the actual beam
+  paths in your venue before using audience positions with intensity up.
+- **Beam** creates one preset per distinct gobo on each wheel. Heads with the same wheel and
+  gobo identifier share a preset. Open slots, shakes and rotation controls are excluded.
+
+The desk calculates Position targets from the leftmost, rightmost, frontmost and rearmost
+moving heads in scope at creation time. If an axis has no spread, the desk uses −5 to +5 m
+for X or −3 to +3 m for Y. The floor is at Z = 0. Audience targets sit one stage depth in
+front of the front edge.
+
+**Fan** divides the width into thirds and spreads each third across the front edge from left
+to right. The center head stays centered. The inner edges of the outer thirds cross toward the
+opposite side. **Cross 1**, **Cross 2** and **Cross 3** mirror each head’s horizontal position
+across the centerline and aim at the back, middle and front respectively.
+
 ## Read the active count
 
 A Preset's lower-left number counts fixtures currently showing its values after live sources resolve. Merely stored or overridden values do not count; no matches shows **0**. The count follows live state while the pane is open. Unpatched fixtures remain part of its stored targets.

@@ -1,4 +1,4 @@
-import type { PresetFamily } from "../../presetFamilies";
+import type { AutoPresetFamily, PresetFamily } from "../../presetFamilies";
 
 export interface ServerProgrammingContext {
 	undoProgrammer: () => Promise<void>;
@@ -19,6 +19,7 @@ export interface ServerProgrammingContext {
 	) => Promise<void>;
 	generateFixturePresets: (
 		fixtureIds: string[],
+		autoFamily?: AutoPresetFamily,
 	) => Promise<import("../../api/types").GeneratedFixturePresetResult | null>;
 	/** Resolves to the resulting Align mode; "off" after a no-op activation. */
 	alignSelection: (

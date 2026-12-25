@@ -209,6 +209,7 @@ name: "Red".into(),
     let response = generate_profile_presets_action(
         &state,
         vec![fixture_id],
+        None,
         light_application::ActionContext::system(
             Uuid::nil(),
             light_application::ActionSource::Http,

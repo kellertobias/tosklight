@@ -20,7 +20,8 @@ import {
 	WindowScrollArea,
 	WindowSettings,
 } from "@tosklight/ui/window-kit";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { AutoCreatePresetsDialog, isAutoPresetFamily } from "./AutoCreatePresets";
 import type { PoolPresentationConfiguration } from "../../api/types";
 import { PoolColorSettings } from "../../components/shared/PoolColorSettings";
 import {
@@ -75,28 +76,42 @@ export function PresetWindowHeader({
 	onOpenGroups,
 	onSettings,
 }: PresetWindowHeaderProps) {
+	const [creating, setCreating] = useState(false);
 	return (
-		<WindowHeader
-			title={compact ? `${family} Presets` : "Preset Pools"}
-			info={compact ? undefined : { primary: `${family} presets` }}
-			groups={[
-				{
-					id: "preset-family",
-					kind: "tabs",
-					activeId: family,
-					onActiveChange: (id) => onFamily(id as PresetFamily),
-					actions: showFamilyActions
-					? PRESET_FAMILIES.map((name) => ({
-							id: name,
-							label: name,
-						}))
-					: [],
-				},
-				{ id: "preset-related", actions: [{ id: "groups", label: "Groups", onPress: onOpenGroups }] },
-			]}
-			settings
-			onSettings={(anchor) => onSettings(anchor.getBoundingClientRect())}
-		/>
+		<>
+			<WindowHeader
+				title={compact ? `${family} Presets` : "Preset Pools"}
+				info={compact ? undefined : { primary: `${family} presets` }}
+				groups={[
+					{
+						id: "preset-family",
+						kind: "tabs",
+						activeId: family,
+						onActiveChange: (id) => onFamily(id as PresetFamily),
+						actions: showFamilyActions
+						? PRESET_FAMILIES.map((name) => ({
+								id: name,
+								label: name,
+							}))
+						: [],
+					},
+					{
+						id: "preset-related",
+						actions: [
+							{ id: "groups", label: "Groups", onPress: onOpenGroups },
+							...(isAutoPresetFamily(family)
+								? [{ id: "auto-create", label: "Auto-create presets", onPress: () => setCreating(true) }]
+								: []),
+						],
+					},
+				]}
+				settings
+				onSettings={(anchor) => onSettings(anchor.getBoundingClientRect())}
+			/>
+			{creating && isAutoPresetFamily(family) && (
+				<AutoCreatePresetsDialog family={family} onClose={() => setCreating(false)} />
+			)}
+		</>
 	);
 }
 

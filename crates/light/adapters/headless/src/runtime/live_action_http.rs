@@ -294,7 +294,13 @@ async fn generate_fixture_presets(
         .collect();
     let worker_state = state.clone();
     let outcome = tokio::task::spawn_blocking(move || {
-        generate_profile_presets_action(&worker_state, fixture_ids, context, show_id)
+        generate_profile_presets_action(
+            &worker_state,
+            fixture_ids,
+            request.auto_family,
+            context,
+            show_id,
+        )
     })
     .await
     .map_err(|error| ApiError::internal(format!("Preset generation task failed: {error}")))?

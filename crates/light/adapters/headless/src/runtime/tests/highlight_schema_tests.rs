@@ -369,7 +369,7 @@ fn schema_v2_direct_actions_are_channel_atomic_and_presets_are_opt_in_semantic_v
     let generated = generated_profile_presets(&snapshot, &HashSet::from([fixture_id])).unwrap();
     assert_eq!(generated.len(), 1);
     assert_eq!(generated[0].semantic_id, "gobo.dots");
-    assert_eq!(generated[0].family, "Beam");
+    assert_eq!(generated[0].family, light_programmer::PresetFamily::Beam);
     assert_eq!(
         generated[0].values[&fixture_id][&light_core::AttributeKey("gobo.1".into())],
         light_core::AttributeValue::Discrete("gobo.dots".into())

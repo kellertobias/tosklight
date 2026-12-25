@@ -55,8 +55,15 @@ describe("fixture programming actions", () => {
 			},
 		);
 		expect(collectionSnapshot).not.toHaveBeenCalled();
-		expect(generateFixturePresets).toHaveBeenCalledWith([FIXTURE_ID], 7);
+		expect(generateFixturePresets).toHaveBeenCalledWith([FIXTURE_ID], 7, undefined);
 		expect(showObjectsStore.getSnapshot().showRevision).toBe(8);
+	});
+
+	it("scopes Auto-create to the requested family and reports failures to the dialog", async () => {
+		const { actions, generateFixturePresets } = harness(7);
+		generateFixturePresets.mockRejectedValueOnce(new Error("No gobos in scope"));
+		await expect(actions.generateFixturePresets([FIXTURE_ID], "Beam")).rejects.toThrow("No gobos");
+		expect(generateFixturePresets).toHaveBeenCalledWith([FIXTURE_ID], 7, "Beam");
 	});
 
 	it("hydrates the scoped Preset collection when authority is not ready", async () => {
@@ -70,7 +77,7 @@ describe("fixture programming actions", () => {
 		await actions.generateFixturePresets([FIXTURE_ID]);
 
 		expect(collectionSnapshot).toHaveBeenCalledWith(SHOW_ID, "preset");
-		expect(generateFixturePresets).toHaveBeenCalledWith([FIXTURE_ID], 7);
+		expect(generateFixturePresets).toHaveBeenCalledWith([FIXTURE_ID], 7, undefined);
 		expect(showObjectsStore.getSnapshot().showRevision).toBe(8);
 	});
 });

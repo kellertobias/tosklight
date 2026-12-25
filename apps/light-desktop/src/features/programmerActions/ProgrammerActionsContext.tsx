@@ -1,7 +1,7 @@
 import type { FixtureDefaultsActions } from "../fixtureDefaults/contracts";
 import { createContext, type PropsWithChildren, useContext } from "react";
 import type { GeneratedFixturePresetResult } from "../../api/types";
-import type { PresetFamily } from "../../presetFamilies";
+import type { AutoPresetFamily, PresetFamily } from "../../presetFamilies";
 
 /**
  * Scoped one-shot programmer actions for surfaces that must not observe the broad
@@ -28,6 +28,7 @@ export interface ProgrammerActions extends Partial<FixtureDefaultsActions> {
 	) => Promise<void>;
 	generateFixturePresets: (
 		fixtureIds: string[],
+		autoFamily?: AutoPresetFamily,
 	) => Promise<GeneratedFixturePresetResult | null>;
 	/** Resolves to the resulting Align mode; "off" after a no-op activation. */
 	alignSelection: (

@@ -36,7 +36,7 @@ export function createFixtureProgrammingActions(
 				setError(formatErrorDetails(reason));
 			}
 		},
-		generateFixturePresets: async (fixtureIds) => {
+		generateFixturePresets: async (fixtureIds, autoFamily) => {
 			try {
 				if (!bootstrap?.active_show)
 					throw new Error("Open a show before generating presets");
@@ -62,11 +62,13 @@ export function createFixtureProgrammingActions(
 				const result = await api.programming.generateFixturePresets(
 					fixtureIds,
 					authority.showRevision,
+					autoFamily,
 				);
 				model.showObjectsStore.installShowRevision(showId, result.showRevision);
 				setError(null);
 				return result;
 			} catch (reason) {
+				if (autoFamily) throw reason;
 				setError(formatErrorDetails(reason));
 				return null;
 			}

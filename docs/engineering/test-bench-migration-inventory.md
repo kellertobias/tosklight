@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **479 root cases across 153 files**.
+Default catalog: **481 root cases across 155 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -467,6 +467,7 @@ Default catalog: **479 root cases across 153 files**.
 | 98-media-settings-short-height.spec.ts | TL-455 @ui › switching sections starts the chosen section at its top (short and wide) | repository contract | @ui | media-settings-short-height | standard failure evidence | parallel | pending-semantic-migration |
 | 99-media-server-discovery.spec.ts | MEDIA-006 @api discovery describes every server by the current Media contract | repository contract | @api | media-server-discovery | standard failure evidence | parallel | reviewed-low-level-boundary |
 | 99-media-server-discovery.spec.ts | MEDIA-006 @ui Show Patch tells a configured, outdated, and unavailable Media Server apart | repository contract | @ui | media-server-discovery | standard failure evidence | parallel | pending-semantic-migration |
+| auto-create-presets.spec.ts | Auto-create presets fills free slots by family without changing existing presets @ui | repository contract | @ui | auto-create-presets | standard failure evidence | parallel | pending-semantic-migration |
 | control-input-parity.spec.ts | @api Key releases with gesture metadata are inert across HTTP and WebSocket | repository contract | @api | control-input-parity | standard failure evidence | parallel | reviewed-low-level-boundary |
 | control-input-parity.spec.ts | @ui OSC inspection leaves Preload pending until a separate GO | repository contract | @ui | control-input-parity | standard failure evidence | parallel | pending-semantic-migration |
 | control-input-parity.spec.ts | @ui OSC faders update all visible times and desk feedback without reload | repository contract | @ui | control-input-parity | standard failure evidence | parallel | pending-semantic-migration |
@@ -481,6 +482,7 @@ Default catalog: **479 root cases across 153 files**.
 | fixture-workflows.spec.ts | Marquee, Location shortcuts and two-axis grid @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Edit fixture ID from SET and context menu @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Fixture Sheet drag, additive drag and standalone pane settings @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| group-workflows.spec.ts | Group shortcuts and pool cards share live selection, artwork and settings @ui | repository contract | @ui | group-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |
 | media-playlist-schedule.spec.ts | @ui › Pixel playlist edits survive reload and preserve ordered assets and fixed layers | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |

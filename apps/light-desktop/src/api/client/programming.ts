@@ -34,7 +34,7 @@ import type {
 	SelectionActionOutcome,
 	SelectionActionRequest,
 } from "../../features/programmingInteraction/contracts";
-import type { PresetFamily } from "../../presetFamilies";
+import type { AutoPresetFamily, PresetFamily } from "../../presetFamilies";
 import type {
 	GenerateFixturePresetsOutcome,
 	GenerateFixturePresetsRequest,
@@ -293,12 +293,14 @@ export class ProgrammingApiClient {
 	generateFixturePresets(
 		fixtureIds: string[],
 		expectedShowRevision: number,
+		autoFamily?: AutoPresetFamily,
 	): Promise<GeneratedFixturePresetResult & { showRevision: number }> {
 		const requestId = crypto.randomUUID();
 		const request = {
 			request_id: requestId,
 			expected_show_revision: expectedShowRevision,
 			fixture_ids: fixtureIds,
+			...(autoFamily && { auto_family: autoFamily.toLowerCase() as Lowercase<AutoPresetFamily> }),
 		} satisfies GenerateFixturePresetsRequest;
 		return this.transport
 			.request<GenerateFixturePresetsOutcome>(

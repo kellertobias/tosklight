@@ -375,6 +375,7 @@ fn live_actions(config: &Config) -> Vec<String> {
         FixtureControlsLiveActionRequest::decl(config),
         FixtureControlKind::decl(config),
         FixtureControlOutcome::decl(config),
+        AutoPresetFamily::decl(config),
         GenerateFixturePresetsRequest::decl(config),
         GeneratedFixturePreset::decl(config),
         GenerateFixturePresetsOutcome::decl(config),

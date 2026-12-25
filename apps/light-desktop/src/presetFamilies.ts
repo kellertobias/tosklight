@@ -2,6 +2,8 @@ export const PRESET_FAMILIES = ["Mixed", "Intensity", "Color", "Position", "Beam
 
 export type PresetFamily = (typeof PRESET_FAMILIES)[number];
 
+export type AutoPresetFamily = Extract<PresetFamily, "Color" | "Position" | "Beam">;
+
 export const PRESET_FAMILY_TYPE: Record<PresetFamily, number> = {
   Mixed: 0,
   Intensity: 1,
