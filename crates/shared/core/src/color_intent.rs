@@ -102,8 +102,10 @@ pub fn valid_target(target: Xyz) -> bool {
 /// CIE 1976 u′v′ chromaticity, or `None` for black, which has none.
 pub fn chromaticity_uv(value: Xyz) -> Option<(f32, f32)> {
     let denominator = value.x + 15.0 * value.y + 3.0 * value.z;
-    (denominator.is_finite() && denominator > 1e-6)
-        .then(|| (4.0 * value.x / denominator, 9.0 * value.y / denominator))
+    if !denominator.is_finite() || denominator <= 1e-6 {
+        return None;
+    }
+    Some((4.0 * value.x / denominator, 9.0 * value.y / denominator))
 }
 
 /// Chromaticity distance between two colours. Black is treated as D65 white, the colour a
@@ -163,8 +165,16 @@ mod tests {
             y: 0.0,
             z: 0.0,
         };
+        assert_eq!(chromaticity_uv(black), None);
         assert_eq!(normalized_chromaticity(black), D65_WHITE);
         assert!(delta_uv(black, D65_WHITE) < 1e-6);
+    }
+
+    #[test]
+    fn chromaticity_rejects_invalid_and_near_zero_denominators() {
+        for x in [f32::NAN, f32::INFINITY, -1.0, 1e-6] {
+            assert_eq!(chromaticity_uv(Xyz { x, y: 0.0, z: 0.0 }), None);
+        }
     }
 
     #[test]
