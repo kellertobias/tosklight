@@ -10,6 +10,17 @@ Choose **Select fixtures** to work on the Programmer selection, or **Navigate** 
 
 ![Stage selection and view controls](../../assets/screenshots/workflows/stage-window-2d.png)
 
+## Place fixtures in a grid
+
+1. Open **Show > Show Patch** and select the fixtures in placement order. Drag across visible rows to select them in table order.
+2. Press `[SET]` and touch a selected fixture’s Location cell, or right-click the cell. Choose **Grid**. A single value or a THRU spread is still available in the original editor.
+3. Choose **XY**, **XZ** or **YZ**. Touch each axis range and enter the two endpoints in metres with `[THRU]` between them. Confirm each range with Enter. Reverse the endpoints to reverse the direction.
+4. Set **Columns** and check the row count. **Apply grid** saves all locations together. Closing the grid returns to the editor without moving any fixtures.
+
+For nine fixtures, choose **XY**, set X to `-4 THRU 4`, Y to `2 THRU 4` and **Columns** to 3. The first row runs through X −4, 0 and 4 at Y 2. The next rows are at Y 3 and 4. Every fixture keeps its Z coordinate and rotation.
+
+The first axis runs across each row. The second advances between rows. A partial last row starts at the same first coordinate. A single row or column uses the start of its range. Multiple heads of one physical fixture occupy one grid position.
+
 ## Inspect dark fixtures
 
 In 3D, **Beam direction guidelines** draws a dotted aim line for a directional emitter while it is off. The setting starts off and is shared by Control's Stage window and panes; fixed additional screens retain their own choice. It is unavailable in 2D.

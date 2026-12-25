@@ -10,11 +10,19 @@ In Control, open **Show > Show Patch**. In Architect, choose **Patch** in the si
 2. Select the mode and check its footprint and physical details.
 3. Set **Count** and **Start fixture ID**. Used IDs are skipped while the requested count is preserved.
 4. Choose **Address** and enter a starting `universe.address`, or **Empty** to leave the fixtures unpatched.
-5. Check every proposed footprint, then choose **Add fixtures**.
+5. Check every proposed footprint, then choose **Add fixtures** or press Enter in a placement field. Both actions check the same entries. An invalid batch stays open for correction.
+
+Under **Generic**, the dimmers come first, followed by LED fixtures and blinders. Look at the bottom of the list for effects such as foggers, hazers and flame jets.
 
 An unpatched fixture remains selectable and programmable. It keeps its profile, position, Groups, Presets, and Cues, and produces no DMX until patched.
 
 **Cancel**, **Add fixtures**, and Close are in the placement title bar. Closing after changing values asks **Yes, close** or **Stay in Add Fixture**; staying preserves the entries.
+
+## Change a fixture ID in Control
+
+In **Show Patch**, press `[SET]` and touch the ID cell, or right-click the ID. Enter an unused positive whole number and confirm with Enter. Visual-only objects use IDs such as `0.1`. If an ID is already in use, correct it in the same editor.
+
+Changing fixture 101 to 201 makes `FIXTURE 201` select the same lamp. It keeps its DMX address or unpatched state, position, heads, defaults and programming. You can also [arrange several fixtures in a grid](../../20-ToskLight-Control/10-Show-Setup/13-stage-positions-and-scenery.md#place-fixtures-in-a-grid).
 
 ## Set addresses
 
