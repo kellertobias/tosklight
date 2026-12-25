@@ -15,6 +15,8 @@ import {
 } from "react";
 import { GroupStrip } from "../components/shared/GroupStrip";
 import { SourceLegend } from "../components/shared/SourceLegend";
+import { useFixtureMarquee } from "../components/shared/useFixtureMarquee";
+import { applyMarqueeSelection } from "./stageSelection";
 import { useHighlightSnapshot } from "../features/highlight/HighlightState";
 import { useProgrammerPreloadLifecycleView } from "../features/programmerPreloadLifecycle/ProgrammerPreloadLifecycleView";
 import { useProgrammerPreloadValuesView } from "../features/programmerPreloadValues/ProgrammerPreloadValuesView";
@@ -91,6 +93,33 @@ export function fixtureRange(
 	// An anchor that has been filtered away leaves nothing to measure from.
 	if (from < 0 || to < 0) return null;
 	return ordered.slice(Math.min(from, to), Math.max(from, to) + 1);
+}
+
+function useSheetSelection(
+	rows: readonly { fixtureId: string; parentFixtureId: string }[],
+	selectionActions: ReturnType<typeof useProgrammingSelectionActions>,
+	selected: readonly string[] | undefined,
+) {
+	const selectionAnchor = useRef<string | null>(null);
+	function selectRows(ids: string[], additive: boolean) {
+		if (!selectionActions || !selected || (additive && !ids.length)) return;
+		const last = rows.find((row) => row.fixtureId === ids.at(-1));
+		selectionAnchor.current = last?.parentFixtureId ?? null;
+		void selectionActions.replace({
+			resolvedFixtures: applyMarqueeSelection([...selected], ids, additive),
+		});
+	}
+	const marquee = useFixtureMarquee(
+		".fixture-table .ui-window-scroller",
+		selectionActions && selected ? selectRows : null,
+	);
+	const activateRow = (fixtureId: string, modifiers: RowActivationModifiers) =>
+		activateSheetRow(
+			{ rows, selectionActions, selectionAnchor },
+			fixtureId,
+			modifiers,
+		);
+	return { activateRow, marquee };
 }
 
 export function FixtureSheetWindow({
@@ -185,16 +214,15 @@ export function FixtureSheetWindow({
 		...{ showType, presentStep, compactMode, visibleColumnIds },
 	});
 	const selectedFixtureIds = useSelectedFixtureIds(selection?.selected);
-	const selectionAnchor = useRef<string | null>(null);
-	const activateRow = (fixtureId: string, modifiers: RowActivationModifiers) =>
-		activateSheetRow(
-			{ rows, selectionActions, selectionAnchor },
-			fixtureId,
-			modifiers,
-		);
+	const { activateRow, marquee } = useSheetSelection(
+		rows,
+		selectionActions,
+		selection?.selected,
+	);
 
 	return (
 		<FixtureSheetWindowView
+			marquee={marquee}
 			compact={compact}
 			compactMode={compactMode}
 			selectionCount={selection ? selection.selected.length : null}
@@ -404,6 +432,7 @@ function resolveSelectionActionStatus(
 }
 
 export function FixtureSheetWindowView({
+	marquee,
 	compact,
 	compactMode = "off",
 	selectionCount,
@@ -417,6 +446,7 @@ export function FixtureSheetWindowView({
 	groups,
 	settings,
 }: {
+	marquee?: ReturnType<typeof useFixtureMarquee>;
 	compact?: boolean;
 	compactMode?: import("../types").FixtureSheetCompactMode;
 	selectionCount: number | null;
@@ -432,6 +462,7 @@ export function FixtureSheetWindowView({
 }) {
 	return (
 		<div
+			{...marquee}
 			className={`fixture-window fixture-sheet-mode-${compactMode}`}
 			data-fixture-sheet-compact-mode={compactMode}
 			data-selection-action-status={selectionActionStatus}

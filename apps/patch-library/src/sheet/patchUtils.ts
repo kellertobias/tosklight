@@ -16,13 +16,9 @@ export function fixtureRange(fixture: PatchedFixture) { return rangesFor(fixture
 export function fixtureRanges(fixture: PatchedFixture) { return [...rangesFor(fixture.definition, fixture.split_patches, fixture.universe, fixture.address), ...(fixture.multipatch ?? []).flatMap((instance) => rangesFor(fixture.definition, instance.split_patches, instance.universe, instance.address))]; }
 export function conflicts(fixtures: PatchedFixture[], universe: number, address: number, footprint: number, except?: string) { const end = address + footprint - 1; return fixtures.filter((fixture) => fixture.fixture_id !== except && fixtureRanges(fixture).some((range) => range.universe === universe && range.start <= end && range.end >= address)); }
 export function firstFreeAddress(fixtures: PatchedFixture[], universe: number, footprint: number, from = 1) { for (let address = Math.max(1, from); address + footprint - 1 <= 512; address++) if (!conflicts(fixtures, universe, address, footprint).length) return address; return null; }
-export function compareFixtureManufacturers(a: string, b: string) {
-  const rank = (value: string) => value.toLowerCase() === "generic" ? 0 : value.toLowerCase() === "venue" ? 1 : value.toLowerCase() === "tosklight" ? 2 : 3;
-  return rank(a) - rank(b) || a.localeCompare(b);
-}
+export { compareFixtureManufacturers, groupFixtureFamilies } from "./fixtureProfileModel";
 export function isDmxPatchable(definition: FixtureDefinition) { return definition.profile_snapshot?.patch_policy !== "visual_only"; }
 export function isVisualOnly(definition: FixtureDefinition) { return definition.profile_snapshot?.patch_policy === "visual_only"; }
-export function groupFixtureFamilies(definitions: FixtureDefinition[]) { const grouped = new Map<string, { key: string; manufacturer: string; name: string; deviceType: string; modes: FixtureDefinition[] }>(); for (const definition of definitions) { const key = `${definition.manufacturer}\0${definition.model || definition.name}`; const family = grouped.get(key) ?? { key, manufacturer: definition.manufacturer, name: definition.name || definition.model, deviceType: definition.device_type || "other", modes: [] }; family.modes.push(definition); grouped.set(key, family); } return [...grouped.values()].map((family) => ({ ...family, modes: family.modes })).sort((a,b) => compareFixtureManufacturers(a.manufacturer,b.manufacturer) || a.name.localeCompare(b.name)); }
 
 export function compatibleHighlightOverrides(
   definition: FixtureDefinition,

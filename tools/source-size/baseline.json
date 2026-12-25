@@ -14,7 +14,6 @@
     "apps/light-desktop/src/windows/cuelistWindow/CuelistPool.tsx::javascript:function:useCuelistPoolActions:58fe5a3d2a5d:1": 164,
     "apps/light-desktop/src/windows/cuelistWindow/CueProperties.tsx::javascript:function:CuePropertyModal:960359513099:1": 243,
     "apps/light-desktop/src/windows/fileManagerWindow/FileManagerHeader.tsx::javascript:function:FileManagerHeader:b653d019e7cf:1": 164,
-    "apps/light-desktop/src/windows/FixtureSheetWindow.tsx::javascript:function:FixtureSheetWindow:7fecea71223b:1": 151,
     "apps/light-desktop/src/windows/MacrosWindow.tsx::javascript:function:MacrosWindow:5b369b29975b:1": 218,
     "apps/light-desktop/src/windows/media/MediaPaneSurface.tsx::javascript:function:MediaPaneSurface:06a5f3ccb809:1": 247,
     "apps/light-desktop/src/windows/media/useMediaPaneActions.ts::javascript:function:useMediaPaneActions:416e44b57e4b:1": 171,

@@ -10,7 +10,7 @@ import {
 } from "../patchUtils";
 
 export type FixtureLibraryFamily = ReturnType<
-	typeof groupFixtureFamilies
+	typeof groupFixtureFamilies<FixtureDefinition>
 >[number];
 
 interface FixtureLibraryModelOptions {

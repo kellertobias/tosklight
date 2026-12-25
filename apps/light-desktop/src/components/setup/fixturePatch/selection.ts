@@ -46,3 +46,22 @@ export function toggledFixtureSelection(
 		? current.filter((member) => !members.includes(member))
 		: [...current, ...members.filter((member) => !selected.has(member))];
 }
+
+// A multi-head selection still moves the physical fixture only once.
+export function selectedPatchFixtures(
+	fixtures: readonly PatchedFixture[],
+	selection: readonly string[],
+) {
+	if (!selection.length) return [];
+	const byId = new Map<string, PatchedFixture>();
+	for (const fixture of fixtures) {
+		byId.set(fixture.fixture_id, fixture);
+		for (const id of fixtureSelectionIds(fixture)) byId.set(id, fixture);
+	}
+	const ordered = new Set<PatchedFixture>();
+	for (const id of selection) {
+		const fixture = byId.get(id);
+		if (fixture) ordered.add(fixture);
+	}
+	return [...ordered];
+}

@@ -536,7 +536,7 @@ function normalizeName(value: string) {
 
 /** Preselects the most plausible library fixture; the operator still confirms it explicitly. */
 function suggestedDefinition(
-	families: ReturnType<typeof groupFixtureFamilies>,
+	families: ReturnType<typeof groupFixtureFamilies<FixtureDefinition>>,
 	source: CsvSourceType,
 ): FixtureDefinition | null {
 	const type = normalizeName(source.fixtureType);

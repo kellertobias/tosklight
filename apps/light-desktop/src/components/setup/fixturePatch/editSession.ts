@@ -6,6 +6,7 @@ import {
 import { chainModeOf, sceneryOptionsOf } from "./sceneryOptions";
 import { modelScaleOf } from "./modelScale";
 import type { PatchedFixture } from "../../../api/types";
+import { fixtureDisplayId } from "./fixtureIds";
 import { fixtureDefinitionKey } from "../fixtureProfileModel";
 import { fixtureRanges, groupFixtureFamilies } from "../patchUtils";
 import { combinedPolicyChoice } from "./combinedPolicy";
@@ -115,9 +116,12 @@ export function beginFixtureEdit(
 	// The point's fixture id, or empty for a fixture placed against the stage.
 	else if (kind === "position_reference")
 		ui.setEditText(fixture.position_master ?? "");
-	else if (kind === "location" || kind === "rotation")
-		ui.setVector(fixture[kind] ?? { x: 0, y: 0, z: 0 });
-	else if (kind === "mode") selectFixtureFamily(controller, fixture);
+	else if (kind === "location" || kind === "rotation") {
+		const vector = fixture[kind] ?? { x: 0, y: 0, z: 0 };
+		ui.setVector(vector);
+		if (axis)
+			ui.setEditText(String(kind === "location" ? vector[axis] / 1_000 : vector[axis]));
+	} else if (kind === "mode") selectFixtureFamily(controller, fixture);
 	ui.setEditAxis(
 		kind === "location" || kind === "rotation" ? (axis ?? null) : null,
 	);
@@ -185,23 +189,6 @@ function panTiltChoice(fixture: PatchedFixture) {
 		applicable.pan && (fixture.invert_pan ?? false),
 		applicable.tilt && (fixture.invert_tilt ?? false),
 	);
-}
-
-export function beginFixtureEditFromContextMenu(
-	controller: PatchController,
-	fixture: PatchedFixture,
-	kind: Exclude<EditKind, null>,
-	axis?: VectorAxis,
-) {
-	beginFixtureEdit(controller, fixture, kind, axis);
-	if ((kind === "location" || kind === "rotation") && axis)
-		controller.ui.setEditText(
-			String(
-				kind === "location"
-					? (fixture[kind]?.[axis] ?? 0) / 1_000
-					: (fixture[kind]?.[axis] ?? 0),
-			),
-		);
 }
 
 export function selectSplitAddress(
@@ -408,14 +395,6 @@ function findInternalOverlap(ranges: ReturnType<typeof fixtureRanges>) {
 				return left.universe;
 		}
 	return null;
-}
-
-function fixtureDisplayId(
-	fixture: Pick<PatchedFixture, "fixture_number" | "virtual_fixture_number">,
-) {
-	return fixture.virtual_fixture_number != null
-		? `0.${fixture.virtual_fixture_number}`
-		: (fixture.fixture_number ?? "—");
 }
 
 export function ensureSelectedSplitEdit(controller: PatchController) {

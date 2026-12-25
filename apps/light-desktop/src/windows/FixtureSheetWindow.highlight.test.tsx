@@ -118,6 +118,7 @@ const server = {
 	highlight: stepState(false),
 	readVisualization: vi.fn().mockResolvedValue({ values: [] }),
 	selectionGesture: vi.fn().mockResolvedValue(undefined),
+	selectionReplace: vi.fn().mockResolvedValue(undefined),
 };
 const state = {
 	fixtureGroupsVisible: false,
@@ -168,7 +169,7 @@ vi.mock(
 		useProgrammingSelectionView: (active = true) =>
 			active ? { selected: server.selectedFixtures } : null,
 		useProgrammingSelectionActions: (active = true) =>
-			active ? { gesture: server.selectionGesture } : null,
+			active ? { gesture: server.selectionGesture, replace: server.selectionReplace } : null,
 	}),
 );
 vi.mock("../features/groupRuntime/groupRuntimeAuthority", () => ({
@@ -211,6 +212,7 @@ beforeEach(() => {
 	server.highlight = stepState(false);
 	server.readVisualization.mockClear().mockResolvedValue({ values: [] });
 	server.selectionGesture.mockClear();
+	server.selectionReplace.mockClear();
 	state.fixtureSheetColumns = [
 		"id",
 		"icon",
@@ -527,5 +529,94 @@ describe("Fixture Sheet Highlight stepping visualization", () => {
 			profileRow.querySelector(".fixture-sheet-icon img")?.getAttribute("src") ?? "",
 		);
 		expect(profileSource).toContain("fixture type profile dimmer lamp");
+	});
+});
+
+describe("Fixture Sheet marquee", () => {
+	const start = { pointerId: 4, button: 0, pointerType: "mouse", clientX: 180, clientY: 165 };
+	const end = { ...start, clientX: 20, clientY: 110 };
+
+	async function mountSheet(viewOnly = false) {
+		const { container, unmount } = render(<FixtureSheetWindow compact viewOnly={viewOnly} />);
+		await waitFor(() =>
+			expect(container.querySelector('[data-fixture-id="right"]')).toBeInTheDocument(),
+		);
+		const viewport = container.querySelector<HTMLElement>(".fixture-table .ui-window-scroller")!;
+		vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 280, 168));
+		const header = viewport.querySelector(".ui-data-table-row.header")!;
+		vi.spyOn(header, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 280, 40));
+		const rows = viewport.querySelectorAll<HTMLElement>("[data-fixture-id]");
+		rows.forEach((row, i) => {
+			vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 60 + i * 40, 280, 40));
+		});
+		return { viewport, right: viewport.querySelector<HTMLElement>('[data-fixture-id="right"]')!, unmount };
+	}
+
+	it("draws backwards and selects the intersecting heads once in display order", async () => {
+		const { right } = await mountSheet();
+		fireEvent.pointerDown(right, start);
+		fireEvent.pointerMove(window, end);
+		expect(document.querySelector(".fixture-marquee")).toHaveStyle({
+			top: "110px", left: "20px", width: "160px", height: "55px",
+		});
+		expect(server.selectionReplace).not.toHaveBeenCalled();
+		fireEvent.pointerUp(window, end);
+		fireEvent.click(right, { detail: 1 });
+		expect(document.querySelector(".fixture-marquee")).toBeNull();
+		expect(server.selectionReplace).toHaveBeenCalledExactlyOnceWith({ resolvedFixtures: ["left", "right"] });
+		expect(server.selectionGesture).not.toHaveBeenCalled();
+
+		fireEvent.pointerDown(right, start);
+		fireEvent.pointerMove(window, { ...start, clientY: 162 });
+		fireEvent.pointerUp(window, start);
+		fireEvent.click(right, { detail: 1 });
+		expect(server.selectionGesture).toHaveBeenCalledOnce();
+	});
+
+	it("clips pen drags to visible rows and omits the row behind the sticky header", async () => {
+		server.selectedFixtures = ["elsewhere", "left"];
+		const { viewport } = await mountSheet();
+		const rows = viewport.querySelectorAll<HTMLElement>("[data-fixture-id]");
+		rows.forEach((row, i) => {
+			vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20 + i * 40, 280, 40));
+		});
+		const pen = { ...start, pointerType: "pen", clientY: 115, metaKey: true };
+		const outside = { ...pen, clientX: -50, clientY: -10 };
+		fireEvent.pointerDown(rows[2], pen);
+		fireEvent.pointerMove(window, outside);
+		fireEvent.lostPointerCapture(rows[2], pen);
+		expect(document.querySelector(".fixture-marquee")).toHaveStyle({ top: "20px", left: "10px" });
+		fireEvent.pointerUp(window, outside);
+		expect(server.selectionReplace).toHaveBeenCalledExactlyOnceWith({
+			resolvedFixtures: ["elsewhere", "left", "right"],
+		});
+	});
+
+	it("cancels the drag on Escape, scroll, blur, pointer cancellation or unmount", async () => {
+		const { right, viewport, unmount } = await mountSheet();
+		for (const cancel of [
+			() => fireEvent.keyDown(window, { key: "Escape" }),
+			() => fireEvent.scroll(viewport),
+			() => fireEvent.blur(window),
+			() => fireEvent.pointerCancel(window, end),
+			unmount,
+		]) {
+			fireEvent.pointerDown(right, start);
+			fireEvent.pointerMove(window, end);
+			expect(document.querySelector(".fixture-marquee")).toBeInTheDocument();
+			cancel();
+			fireEvent.pointerUp(window, end);
+			expect(document.querySelector(".fixture-marquee")).toBeNull();
+		}
+		expect(server.selectionReplace).not.toHaveBeenCalled();
+	});
+
+	it.each([true, false])("preserves native touch scrolling and view-only mode (viewOnly %s)", async (viewOnly) => {
+		const { right } = await mountSheet(viewOnly);
+		fireEvent.pointerDown(right, { ...start, pointerType: viewOnly ? "mouse" : "touch" });
+		fireEvent.pointerMove(window, end);
+		expect(document.querySelector(".fixture-marquee")).toBeNull();
+		fireEvent.pointerUp(window, end);
+		expect(server.selectionReplace).not.toHaveBeenCalled();
 	});
 });

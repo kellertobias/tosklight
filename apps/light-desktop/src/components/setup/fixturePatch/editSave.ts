@@ -1,3 +1,4 @@
+import { selectedPatchFixtures } from "./selection";
 import {
 	SCENERY_AXES,
 	placedSceneryMetres,
@@ -15,7 +16,7 @@ import {
 	combinedPolicyValues,
 } from "./combinedPolicy";
 import type { PatchController } from "./controller";
-import { applyEdit, completeEdit } from "./editSession";
+import { applyEdit, completeEdit, finishEdit } from "./editSession";
 import { parseFixtureNumber, parseVirtualFixtureNumber } from "./fixtureIds";
 import {
 	definitionSplits,
@@ -31,7 +32,7 @@ export function saveEdit(
 	const { selected, all, definition } = controller.data;
 	const { edit, vector, editAxis } = controller.ui;
 	if (!selected) return;
-	if (edit === "number") saveFixtureNumber(controller, value);
+	if (edit === "number") return void saveFixtureNumber(controller, value);
 	if (edit === "name")
 		void applyEdit(controller, { name: value.trim() || selected.name });
 	if (edit === "address") saveSingleAddress(controller, value);
@@ -264,22 +265,9 @@ export async function saveVectorSpread(
 	axis: "x" | "y" | "z",
 	points: number[],
 ) {
-	const fixturesBySelectionId = new Map<string, string>();
-	for (const fixture of controller.data.visible) {
-		const logicalIds = fixture.logical_heads.length
-			? fixture.logical_heads.map((head) => head.fixture_id)
-			: [fixture.fixture_id];
-		for (const id of logicalIds)
-			fixturesBySelectionId.set(id, fixture.fixture_id);
-	}
-	const fixtureIds: string[] = [];
-	const seen = new Set<string>();
-	for (const selectedId of controller.selection.orderedFixtureIds ?? []) {
-		const fixtureId = fixturesBySelectionId.get(selectedId);
-		if (!fixtureId || seen.has(fixtureId)) continue;
-		seen.add(fixtureId);
-		fixtureIds.push(fixtureId);
-	}
+	const fixtureIds = selectedPatchFixtures(
+		controller.data.visible, controller.selection.orderedFixtureIds ?? [],
+	).map((fixture) => fixture.fixture_id);
 	if (fixtureIds.length < 2) {
 		controller.ui.setEditError(
 			"Select at least two fixtures to spread a value.",
@@ -372,38 +360,30 @@ export function parseMibInput(value: string):
 	};
 }
 
-function saveFixtureNumber(controller: PatchController, value: string) {
+async function saveFixtureNumber(controller: PatchController, value: string) {
 	const { selected, all } = controller.data;
-	if (!selected) return;
-	if (!isVisualOnly(selected.definition)) {
-		const number = parseFixtureNumber(value);
-		if (
-			number != null &&
-			!all.some(
-				(fixture) =>
-					fixture.fixture_id !== selected.fixture_id &&
-					fixture.fixture_number === number,
-			)
-		)
-			void applyEdit(controller, {
-				fixture_number: number,
-				virtual_fixture_number: null,
-			});
+	if (!selected || controller.patch.pendingFixtureIds.has(selected.fixture_id)) return;
+	const visual = isVisualOnly(selected.definition);
+	const number = visual ? parseVirtualFixtureNumber(value) : parseFixtureNumber(value);
+	if (number == null) {
+		controller.ui.setEditError(visual
+			? "Enter a visual fixture ID such as 0.1."
+			: "Enter a positive whole number for the fixture ID.");
 		return;
 	}
-	const number = parseVirtualFixtureNumber(value);
-	if (
-		number != null &&
-		!all.some(
-			(fixture) =>
-				fixture.fixture_id !== selected.fixture_id &&
-				fixture.virtual_fixture_number === number,
-		)
-	)
-		void applyEdit(controller, {
-			fixture_number: null,
-			virtual_fixture_number: number,
-		});
+	const field = visual ? "virtual_fixture_number" : "fixture_number";
+	const owner = all.find((item) => item.fixture_id !== selected.fixture_id && item[field] === number);
+	if (owner) {
+		controller.ui.setEditError(`Fixture ID ${value} is already in use by ${owner.name || owner.definition.name}.`);
+		return;
+	}
+	if (selected[field] === number) return completeEdit(controller);
+	controller.ui.setEditError("");
+	const saved = await finishEdit(controller, {
+		fixture_number: visual ? null : number,
+		virtual_fixture_number: visual ? number : null,
+	});
+	if (!saved) controller.ui.setEditError("Could not save this ID. Check the current patch and try again.");
 }
 
 function saveSingleAddress(controller: PatchController, value: string) {

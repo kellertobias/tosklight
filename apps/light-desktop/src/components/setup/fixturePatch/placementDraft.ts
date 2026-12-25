@@ -175,17 +175,19 @@ export function updatePlacementPatch(
 	ui.setPlacementEmpty(false);
 	if (!definition) return;
 	const parsed = parsePatchAddress(patch);
-	if (parsed) {
-		ui.setPlacementOverrides({});
-		ui.setBatchPatches(
-			contiguousBatchPatches(
-				parsed.universe,
-				parsed.address,
-				placementBatchCount(ui.draft.count),
-				definitionSplits(definition)[0]?.footprint ?? definition.footprint,
-			),
-		);
+	ui.setPlacementOverrides({});
+	if (!parsed) {
+		ui.setBatchPatches([]);
+		return;
 	}
+	ui.setBatchPatches(
+		contiguousBatchPatches(
+			parsed.universe,
+			parsed.address,
+			placementBatchCount(ui.draft.count),
+			definitionSplits(definition)[0]?.footprint ?? definition.footprint,
+		),
+	);
 }
 
 export function updateSplitPlacementPatch(
@@ -197,18 +199,7 @@ export function updateSplitPlacementPatch(
 	const { definition } = controller.data;
 	ui.setSplitDrafts((current) => ({ ...current, [split]: value }));
 	if (!definition || split !== definitionSplits(definition)[0]?.number) return;
-	const parsed = parsePatchAddress(value);
-	if (!parsed) return;
-	ui.setDraft((current) => ({ ...current, patch: value }));
-	ui.setPlacementOverrides({});
-	ui.setBatchPatches(
-		contiguousBatchPatches(
-			parsed.universe,
-			parsed.address,
-			placementBatchCount(ui.draft.count),
-			definitionSplits(definition)[0].footprint,
-		),
-	);
+	updatePlacementPatch(controller, value);
 }
 
 export function updateBatchPatch(

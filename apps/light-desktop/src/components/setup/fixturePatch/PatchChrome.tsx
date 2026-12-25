@@ -3,7 +3,8 @@ import { WindowHeader } from "@tosklight/ui/window-kit";
 import { useState } from "react";
 import { isVisualOnly } from "../patchUtils";
 import { usePatchController } from "./controller";
-import { selectLayer, setFixtureNumber } from "./fixtureActions";
+import { beginFixtureEdit } from "./editSession";
+import { selectLayer } from "./fixtureActions";
 import { addMultipatch } from "./multipatchActions";
 import { ShowPatchSettings } from "./ShowPatchSettings";
 import { SHOW_PATCH_VIEWS, showPatchViewGroup } from "./showPatchHeader";
@@ -61,7 +62,7 @@ export function PatchHeader() {
 											id: "fixture-number",
 											label: "Set fixture ID",
 											onPress: () =>
-												void setFixtureNumber(controller, selected),
+												beginFixtureEdit(controller, selected, "number"),
 										},
 									]
 								: []),

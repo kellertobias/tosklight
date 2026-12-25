@@ -52,6 +52,7 @@ export {
 	type UniverseMapProposal,
 	unpatchFixtureChanges,
 } from "./sheet/FixturePatchSetup";
+export { usePlacementSubmit } from "./sheet/fixturePatch/placementSubmit";
 export type { FixturePatchSetupProps } from "./sheet/fixturePatch/controller";
 export {
 	fixtureSelectionIds,

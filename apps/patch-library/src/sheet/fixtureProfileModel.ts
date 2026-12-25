@@ -12,3 +12,4 @@ export * from "./fixtureProfileModel/virtualDimmer";
 export * from "./fixtureProfileModel/wheelColors";
 
 export { nativeColorFunctionAllowed } from "./fixtureProfileModel/colorPhysical";
+export * from "./fixtureProfileModel/familyOrder";

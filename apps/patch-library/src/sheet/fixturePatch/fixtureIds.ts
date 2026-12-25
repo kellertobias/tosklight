@@ -56,8 +56,10 @@ export function nextAvailableFixtureNumber(
 	return number <= MAX_FIXTURE_NUMBER ? number : null;
 }
 
+/** Bound the preview to the patch service's MAX_PATCH_FIXTURES before allocating slots. */
 export function placementBatchCount(value: string) {
-	return Math.max(1, Math.floor(Number(value) || 1));
+	const count = Number(value);
+	return Number.isInteger(count) && count >= 1 && count <= 10_000 ? count : 0;
 }
 
 export function contiguousBatchPatches(

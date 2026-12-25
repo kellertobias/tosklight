@@ -31,6 +31,7 @@ import {
 	saveMultipatchEdit,
 	saveMultipatchVectorInput,
 } from "./multipatchActions";
+import { LocationGridAction } from "./LocationGridAction";
 import { PositionCalibrationButton } from "./PositionCalibration";
 import { definitionSplits, fixturePolicyApplicability } from "./patchModel";
 import { positionPointLabel, positionPoints } from "./positionReference";
@@ -138,6 +139,27 @@ export function MultipatchAddressDialog() {
 	);
 }
 
+function FixtureNumberDialog({ close }: { close(): void }) {
+	const controller = usePatchController();
+	const { selected } = controller.data;
+	if (!selected) return null;
+	return (
+		<ModalNumberEditor
+			title="Fixture ID"
+			ariaLabel="Fixture ID"
+			value={controller.ui.editText}
+			onChange={(value) => {
+				controller.ui.setEditError("");
+				controller.ui.setEditText(value);
+			}}
+			allowDecimal={isVisualOnly(selected.definition)}
+			onSubmit={(value) => saveEdit(controller, value ?? controller.ui.editText)}
+			onClose={close}
+			error={controller.ui.editError}
+		/>
+	);
+}
+
 export function FixtureEditDialog() {
 	const controller = usePatchController();
 	const { edit } = controller.ui;
@@ -148,6 +170,7 @@ export function FixtureEditDialog() {
 	const close = () => {
 		if (!replacingPending) requestFixtureEditClose(controller);
 	};
+	if (edit === "number") return <FixtureNumberDialog close={close} />;
 	if ((edit === "location" || edit === "rotation") && controller.ui.editAxis) {
 		const axis = controller.ui.editAxis;
 		const label = `${edit === "location" ? "Location" : "Rotation"} ${axis.toUpperCase()} (${edit === "location" ? "meter" : "degree"})`;
@@ -167,6 +190,8 @@ export function FixtureEditDialog() {
 				}
 				onClose={close}
 				allowDecimal
+				error={controller.ui.editError}
+				beforeTitle={edit === "location" ? <LocationGridAction /> : undefined}
 				allowThrough={(controller.selection.orderedFixtureIds?.length ?? 0) > 1}
 				unit={edit === "location" ? "meter" : "degree"}
 			/>
@@ -236,6 +261,7 @@ export function FixtureEditDialog() {
 			<div className="stacked-modal-layer">
 				<section className="nested-modal patch-edit-modal">
 					<ModalTitleBar
+						toolbar={edit === "location" ? <LocationGridAction /> : undefined}
 						title={`Set fixture ${
 							edit === "location" || edit === "rotation"
 								? vectorEditTitle(edit, controller.ui.editAxis ?? undefined)

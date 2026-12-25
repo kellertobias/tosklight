@@ -1,7 +1,7 @@
 import { Button } from "@tosklight/ui";
 import type { MultiPatchInstance, PatchedFixture } from "../../../api/types";
 import { usePatchController } from "./controller";
-import { armEdit, beginFixtureEditFromContextMenu } from "./editSession";
+import { armEdit, beginFixtureEdit } from "./editSession";
 import { fixtureDisplayId } from "./fixtureIds";
 import {
 	beginMultipatchEdit,
@@ -38,7 +38,7 @@ export function FixtureModeCell({
 				onContextMenu={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					beginFixtureEditFromContextMenu(controller, fixture, "mode");
+					beginFixtureEdit(controller, fixture, "mode");
 				}}
 			>
 				<span className="patch-stacked-line">{product}</span>
@@ -108,7 +108,7 @@ export function MastersCell({
 				onContextMenu={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					beginFixtureEditFromContextMenu(controller, fixture, "masters");
+					beginFixtureEdit(controller, fixture, "masters");
 				}}
 			>
 				{summary}
@@ -160,7 +160,7 @@ export function PanTiltCell({
 							"pan_tilt",
 						);
 					else
-						beginFixtureEditFromContextMenu(
+						beginFixtureEdit(
 							controller,
 							fixture,
 							"pan_tilt",
@@ -203,7 +203,7 @@ export function MibCell({
 				onContextMenu={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					beginFixtureEditFromContextMenu(controller, fixture, "mib");
+					beginFixtureEdit(controller, fixture, "mib");
 				}}
 			>
 				{value}

@@ -1736,6 +1736,93 @@ describe("fixture batch IDs and title actions", () => {
 });
 
 describe("fixture batch DMX placement", () => {
+	it.each([
+		["Fixture name", "Wash 7", { name: "Wash 7" }],
+		["Start fixture ID", "121", { fixture_number: 121 }],
+		["Count", "3", { fixture_number: 1 }],
+		["Address (universe.address)", "4.21", { universe: 4, address: 21 }],
+	] as const)("adds once on Enter from %s with its latest text", async (name, value, expected) => {
+		const placement = openDimmerPlacement();
+		const input = within(placement).getByRole("textbox", { name });
+		input.focus();
+		fireEvent.change(input, { target: { value } });
+		const deskKey = vi.fn();
+		window.addEventListener("keydown", deskKey);
+		try {
+			expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+			fireEvent.keyDown(input, { key: "Enter", repeat: true });
+			fireEvent.keyDown(input, { key: "Enter" });
+			expect(deskKey).not.toHaveBeenCalled();
+		} finally {
+			window.removeEventListener("keydown", deskKey);
+		}
+		await waitFor(() => expect(placement).not.toBeInTheDocument());
+		expect(patchFeature.patchFixtures).toHaveBeenCalledOnce();
+		const candidates = patchFeature.patchFixtures.mock.calls[0][0];
+		expect(candidates).toHaveLength(name === "Count" ? 3 : 1);
+		expect(candidates[0].fixture).toMatchObject(expected);
+	});
+
+	it("rejects incomplete placement on Enter and ignores repeats and IME confirmation", () => {
+		const placement = openDimmerPlacement();
+		const input = within(placement).getByRole("textbox", { name: "Address (universe.address)" });
+		fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+		fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+		fireEvent.keyDown(input, { key: "Enter", repeat: true });
+		const add = within(placement).getByRole("button", { name: "Add 1 fixtures" });
+		expect(add).toBeEnabled();
+		fireEvent.change(input, { target: { value: "1." } });
+		expect(add).toBeDisabled();
+		fireEvent.keyDown(input, { key: "Enter" });
+		fireEvent.change(input, { target: { value: "1.1" } });
+		const count = within(placement).getByRole("textbox", { name: "Count" });
+		for (const value of ["", "0", "10001"]) {
+			fireEvent.change(count, { target: { value } });
+			expect(add).toBeDisabled();
+			fireEvent.keyDown(count, { key: "Enter" });
+		}
+		expect(patchFeature.patchFixtures).not.toHaveBeenCalled();
+		expect(placement).toBeInTheDocument();
+	});
+
+	it("keeps Enter inside a nested keyboard and lets the placement field submit separately", async () => {
+		const placement = openDimmerPlacement();
+		const name = within(placement).getByRole("textbox", { name: "Fixture name" });
+		fireEvent.click(within(name.parentElement!).getByRole("button", { name: "Open keyboard" }));
+		const confirm = screen.getByRole("button", { name: "Enter · Confirm" });
+		fireEvent.keyDown(confirm, { key: "Enter" });
+		expect(confirm).not.toBeInTheDocument();
+		expect(patchFeature.patchFixtures).not.toHaveBeenCalled();
+		fireEvent.keyDown(name, { key: "Enter" });
+		await waitFor(() => expect(placement).not.toBeInTheDocument());
+		expect(patchFeature.patchFixtures).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		{ value: "5.10", split: 1 },
+		{ value: "", split: 1 },
+		{ value: "5.10", split: 3 },
+	])("submits from split $split with primary address '$value' on Enter", async ({ value, split }) => {
+		server.fixtureProfiles = [splitFixture().definition.profile_snapshot!];
+		render(<FixturePatchSetup />);
+		fireEvent.click(screen.getByRole("button", { name: "+ Add fixture" }));
+		fireEvent.click(screen.getByRole("button", { name: /^Add fixture$/ }));
+		const first = screen.getByRole("textbox", { name: "Split 1 address" });
+		const second = screen.getByRole("textbox", { name: "Split 3 address" });
+		fireEvent.change(first, { target: { value } });
+		fireEvent.change(second, { target: { value: "6.17" } });
+		fireEvent.keyDown(split === 1 ? first : second, { key: "Enter", code: "NumpadEnter" });
+		await waitFor(() => expect(first).not.toBeInTheDocument());
+		expect(patchFeature.patchFixtures).toHaveBeenCalledOnce();
+		const [candidates, placements] = patchFeature.patchFixtures.mock.calls[0];
+		const splits = [
+			{ split: 1, universe: value ? 5 : null, address: value ? 10 : null },
+			{ split: 3, universe: 6, address: 17 },
+		];
+		expect(candidates[0].fixture.split_patches).toMatchObject(splits);
+		expect(placements[0].splits).toMatchObject(splits);
+	});
+
 	it("opens the Universe menu above the placement modal and switches universes", () => {
 		const placement = openDimmerPlacement();
 		const modal = placement.closest(
@@ -3804,4 +3891,84 @@ describe("fixture name physical confirmation", () => {
 		expect(screen.queryByRole("heading", { name: "Set fixture name" })).not.toBeInTheDocument();
 	});
 
+});
+
+describe("Show Patch marquee", () => {
+	const start = { pointerId: 2, button: 0, pointerType: "mouse", clientX: 25, clientY: 50 };
+	const end = { ...start, clientX: 350, clientY: 130 };
+
+	function mountPatch() {
+		server.patch.fixtures = [17, 18, 19].map((n) => ({
+			...splitFixture(), fixture_id: "f" + n, fixture_number: n, name: "Lamp " + n,
+		}));
+		server.patch.fixtures[1].logical_heads = [
+			{ head_index: 1, fixture_id: "left" },
+			{ head_index: 2, fixture_id: "right" },
+		];
+		const { container } = render(<FixturePatchSetup />);
+		const viewport = container.querySelector<HTMLElement>(".patch-table-wrap")!;
+		vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, 240));
+		const rows = viewport.querySelectorAll<HTMLElement>("tr[data-fixture-id]");
+		rows.forEach((row, i) => {
+			vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40 + i * 50, 500, 50));
+		});
+		return { target: rows[0].querySelector("button")!, rows };
+	}
+
+	it.each([
+		[{}, ["f17", "left", "right"]],
+		[{ ctrlKey: true }, ["f19", "left", "f17", "right"]],
+		[{ metaKey: true }, ["f19", "left", "f17", "right"]],
+	] as const)("selects rows and expands heads, with modifiers %j", (modifiers, expected) => {
+		programming.selection.selected = ["f19", "left"];
+		const { target, rows } = mountPatch();
+		fireEvent.pointerDown(target, { ...start, ...modifiers });
+		fireEvent.pointerMove(window, end);
+		expect(document.querySelector(".fixture-marquee")).toBeInTheDocument();
+		expect(programming.actions.replace).not.toHaveBeenCalled();
+		fireEvent.pointerUp(window, end);
+		fireEvent.click(target, { detail: 1 });
+		expect(programming.actions.replace).toHaveBeenCalledExactlyOnceWith({ resolvedFixtures: expected });
+		expect(programming.actions.gesture).not.toHaveBeenCalled();
+		expect(patchFeature.selectPatchInstance).toHaveBeenLastCalledWith({
+			fixtureId: "f18", multipatchInstanceId: null,
+		});
+
+		fireEvent.click(rows[2], { shiftKey: true });
+		expect(programming.actions.replace).toHaveBeenLastCalledWith({
+			resolvedFixtures: ["left", "right", "f19"],
+		});
+	});
+
+	it("counts a physical copy only once and keeps unpatched fixtures selectable", () => {
+		const unpatched = {
+			...splitFixture(), fixture_id: "unpatched", fixture_number: 18,
+			address: null, universe: null, split_patches: [],
+		};
+		server.patch.fixtures = [policyFixture(), unpatched];
+		const { container } = render(<FixturePatchSetup />);
+		const viewport = container.querySelector<HTMLElement>(".patch-table-wrap")!;
+		vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, 240));
+		const rows = viewport.querySelectorAll<HTMLElement>("tbody tr");
+		rows.forEach((row, i) => {
+			vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40 + i * 50, 500, 50));
+		});
+		expect(rows[1]).toHaveAttribute("data-multipatch-owner", "fixture-split");
+		fireEvent.pointerDown(rows[1], { ...start, clientY: 120 });
+		fireEvent.pointerMove(window, { ...end, clientY: 160 });
+		fireEvent.pointerUp(window, { ...end, clientY: 160 });
+		expect(programming.actions.replace).toHaveBeenCalledExactlyOnceWith({
+			resolvedFixtures: ["fixture-split", "unpatched"],
+		});
+	});
+
+	it("leaves SET editing armed", () => {
+		state.patchSetArmed = true;
+		const { target } = mountPatch();
+		fireEvent.pointerDown(target, start);
+		fireEvent.pointerMove(window, end);
+		expect(document.querySelector(".fixture-marquee")).toBeNull();
+		fireEvent.pointerUp(window, end);
+		expect(programming.actions.replace).not.toHaveBeenCalled();
+	});
 });

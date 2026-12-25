@@ -56,9 +56,7 @@ export function nextAvailableFixtureNumber(
 	return number <= MAX_FIXTURE_NUMBER ? number : null;
 }
 
-export function placementBatchCount(value: string) {
-	return Math.max(1, Math.floor(Number(value) || 1));
-}
+export { placementBatchCount } from "@tosklight/patch";
 
 export function contiguousBatchPatches(
 	universe: number,

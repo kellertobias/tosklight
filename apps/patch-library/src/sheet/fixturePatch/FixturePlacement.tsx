@@ -23,12 +23,18 @@ import {
 	updateBatchPatch,
 	updatePlacementCount,
 	updatePlacementPatch,
+	updateSplitPlacementPatch,
 } from "./placementDraft";
+import { usePlacementSubmit } from "./placementSubmit";
 import { UniverseMap } from "./UniverseMap";
 
 export function FixturePlacement() {
 	const controller = usePatchController();
 	const definition = controller.data.definition;
+	const placement = usePlacementSubmit(
+		!controller.ui.placementOpen || placementIsDisabled(controller),
+		() => addPlacementBatch(controller),
+	);
 	if (!controller.ui.placementOpen || !definition) return null;
 	const close = () => requestPlacementClose(controller);
 	const title = `${isDmxPatchable(definition) ? "Patch" : "Add"} ${controller.data.family?.name ?? "fixture"}`;
@@ -48,8 +54,8 @@ export function FixturePlacement() {
 								? "Adding…"
 								: `Add ${controller.ui.draft.count || 1} fixtures`,
 							variant: "primary",
-							disabled: placementIsDisabled(controller),
-							onPress: () => void addPlacementBatch(controller),
+							disabled: placement.disabled,
+							onPress: placement.submit,
 						},
 					],
 				},
@@ -57,7 +63,7 @@ export function FixturePlacement() {
 			closeLabel="Close Add Fixture"
 			onClose={close}
 		>
-			<div className="placement-grid">
+			<div className="placement-grid" onKeyDown={placement.onKeyDown}>
 				<PlacementFields controller={controller} />
 				{isDmxPatchable(definition) && !controller.ui.placementEmpty && (
 					<PlacementUniverseMap controller={controller} />
@@ -199,10 +205,7 @@ function PlacementPatchFields({ controller }: { controller: PatchController }) {
 								label={`Split ${split.number} address`}
 								value={ui.splitDrafts[split.number] ?? ""}
 								onChange={(value) =>
-									ui.setSplitDrafts((current) => ({
-										...current,
-										[split.number]: value,
-									}))
+									updateSplitPlacementPatch(controller, split.number, value)
 								}
 							/>
 							<small>Clear to leave this split unpatched.</small>
@@ -259,12 +262,13 @@ function placementProposals(controller: PatchController, footprint: number) {
 function placementIsDisabled(controller: PatchController) {
 	const { definition, all } = controller.data;
 	const { ui } = controller;
-	if (!definition || ui.busy) return true;
+	if (!definition || ui.busy || !placementBatchCount(ui.draft.count)) return true;
 	if (isDmxPatchable(definition)) {
 		if (parseFixtureNumber(ui.draft.fixtureNumber) == null) return true;
 		if (ui.placementEmpty) return false;
 		if (definitionSplits(definition).length === 1)
 			return (
+				!parsePatchAddress(ui.draft.patch) ||
 				batchPatchError(
 					ui.batchPatches
 						.slice(0, placementBatchCount(ui.draft.count))

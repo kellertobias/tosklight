@@ -1,0 +1,16 @@
+.fixture-location-grid {
+	display: grid;
+	gap: 12px;
+}
+.fixture-location-grid > [role="group"] {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 6px;
+}
+.fixture-location-grid .ui-button {
+	min-height: 44px;
+}
+.fixture-location-grid > .ui-button {
+	justify-content: space-between;
+	font-variant-numeric: tabular-nums;
+}

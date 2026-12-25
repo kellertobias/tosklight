@@ -16,10 +16,13 @@ import { PATCH_COLUMNS, type PatchColumn } from "../../../types";
 import type { MultiPatchInstance, PatchedFixture } from "../../../api/types";
 import { isDmxPatchable, isInternal } from "../patchUtils";
 import { isPositionPoint, positionReferenceLabel } from "./positionReference";
-import { usePatchController } from "./controller";
+import { type PatchController, usePatchController } from "./controller";
+import { useFixtureMarquee } from "../../shared/useFixtureMarquee";
+import { applyMarqueeSelection } from "../../../windows/stageSelection";
+import { orderedFixtureSelectionIds } from "./selection";
 import {
 	armEdit,
-	beginFixtureEditFromContextMenu,
+	beginFixtureEdit,
 	beginSplitAddressEditFromContextMenu,
 	selectSplitAddress,
 } from "./editSession";
@@ -79,10 +82,38 @@ function PatchColumnHeader({ column }: { column: string }) {
 	);
 }
 
+function selectPatchRows(controller: PatchController, ids: string[], additive: boolean) {
+	const { selection, ui } = controller;
+	if (!selection.actions || !selection.orderedFixtureIds) return;
+	const hits = new Set(ids);
+	const fixtures = controller.data.visible.filter((fixture) => hits.has(fixture.fixture_id));
+	if (additive && !fixtures.length) return;
+	const last = fixtures.at(-1)?.fixture_id ?? null;
+	ui.setSelectedFixture(last);
+	ui.selectionAnchor.current = last;
+	ui.setEditingSplit(null);
+	ui.physicalSelectionAnchor.current = last ? PRIMARY_PHYSICAL_PATCH : null;
+	ui.setPhysicalSelectionFixture(last);
+	ui.setPhysicalSelectionIds(last ? [PRIMARY_PHYSICAL_PATCH] : []);
+	controller.patch.selectPatchInstance(last ? { fixtureId: last, multipatchInstanceId: null } : null);
+	void selection.actions.replace({
+		resolvedFixtures: applyMarqueeSelection(
+			[...selection.orderedFixtureIds], orderedFixtureSelectionIds(fixtures), additive,
+		),
+	});
+}
+
 export function PatchTable() {
 	const controller = usePatchController();
+	const marquee = useFixtureMarquee(
+		".patch-table-wrap",
+		controller.selection.actions && !controller.appState.patchSetArmed && !controller.deleteTarget.armed
+			? (ids, additive) => selectPatchRows(controller, ids, additive)
+			: null,
+	);
 	return (
 		<section
+			{...marquee}
 			className={`patch-table-wrap ${
 				controller.appState.patchSetArmed ? "patch-set-targets" : ""
 			}`}
@@ -200,7 +231,20 @@ function FixtureIdentityCells({ fixture }: { fixture: PatchedFixture }) {
 				</td>
 			</Shown>
 			<Shown column="fixture_id">
-				<td>{fixtureDisplayId(fixture)}</td>
+				<td>
+					<Button
+						className="patch-value"
+						aria-label={`Fixture ID ${fixtureDisplayId(fixture)}`}
+						onClick={() => armEdit(controller, fixture, "number")}
+						onContextMenu={(event) => {
+							event.preventDefault();
+							event.stopPropagation();
+							beginFixtureEdit(controller, fixture, "number");
+						}}
+					>
+						{fixtureDisplayId(fixture)}
+					</Button>
+				</td>
 			</Shown>
 			<Shown column="name">
 			<td>
@@ -210,7 +254,7 @@ function FixtureIdentityCells({ fixture }: { fixture: PatchedFixture }) {
 					onContextMenu={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
-						beginFixtureEditFromContextMenu(controller, fixture, "name");
+						beginFixtureEdit(controller, fixture, "name");
 					}}
 				>
 					{fixture.name || fixture.definition.name}
@@ -237,7 +281,7 @@ function FixturePatchCell({ fixture }: { fixture: PatchedFixture }) {
 					onContextMenu={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
-						beginFixtureEditFromContextMenu(
+						beginFixtureEdit(
 							controller,
 							fixture,
 							"internal_bindings",
@@ -264,7 +308,7 @@ function FixturePatchCell({ fixture }: { fixture: PatchedFixture }) {
 					onContextMenu={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
-						beginFixtureEditFromContextMenu(controller, fixture, "address");
+						beginFixtureEdit(controller, fixture, "address");
 					}}
 				>
 					{formatFixturePatch(fixture)}
@@ -332,7 +376,7 @@ function FixtureTransformCells({ fixture }: { fixture: PatchedFixture }) {
 						onContextMenu={(event) => {
 							event.preventDefault();
 							event.stopPropagation();
-							beginFixtureEditFromContextMenu(
+							beginFixtureEdit(
 								controller,
 								fixture,
 								"location",
@@ -355,7 +399,7 @@ function FixtureTransformCells({ fixture }: { fixture: PatchedFixture }) {
 						onContextMenu={(event) => {
 							event.preventDefault();
 							event.stopPropagation();
-							beginFixtureEditFromContextMenu(
+							beginFixtureEdit(
 								controller,
 								fixture,
 								"rotation",
@@ -396,7 +440,7 @@ function PositionReferenceCell({ fixture }: { fixture: PatchedFixture }) {
 						onContextMenu={(event) => {
 							event.preventDefault();
 							event.stopPropagation();
-							beginFixtureEditFromContextMenu(
+							beginFixtureEdit(
 								controller,
 								fixture,
 								"position_reference",
@@ -428,7 +472,7 @@ function ModelScaleCell({ fixture }: { fixture: PatchedFixture }) {
 						onContextMenu={(event) => {
 							event.preventDefault();
 							event.stopPropagation();
-							beginFixtureEditFromContextMenu(controller, fixture, "model_scale");
+							beginFixtureEdit(controller, fixture, "model_scale");
 						}}
 					>
 						{formatModelScale(modelScaleOf(fixture))}
@@ -463,7 +507,7 @@ function MeasurementCell({
 				onContextMenu={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					beginFixtureEditFromContextMenu(controller, fixture, edit);
+					beginFixtureEdit(controller, fixture, edit);
 				}}
 			>
 				{metres.toFixed(2)} m
@@ -560,7 +604,7 @@ function SceneryOptionCells({ fixture }: { fixture: PatchedFixture }) {
 				onContextMenu={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					beginFixtureEditFromContextMenu(controller, fixture, kind);
+					beginFixtureEdit(controller, fixture, kind);
 				}}
 			>
 				{value}
@@ -647,6 +691,7 @@ function MultiPatchRow({
 		controller.patch.selectedPatchInstance.multipatchInstanceId === instance.id;
 	return (
 		<tr
+			data-multipatch-owner={fixture.fixture_id}
 			className={`multipatch-row${selected ? " selected" : ""}`}
 			aria-label={`Multi-patch ${instance.name || instance.id}`}
 			tabIndex={-1}

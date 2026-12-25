@@ -1,13 +1,7 @@
 import type { MultiPatchInstance, PatchedFixture } from "../../../api/types";
 import { changedPatchFixtureCandidate } from "../../../features/patch/PatchContext";
-import { isVisualOnly } from "../patchUtils";
 import type { PatchController, PatchRowMouseEvent } from "./controller";
 import { cancelEdit, completeEdit } from "./editSession";
-import {
-	fixtureDisplayId,
-	parseFixtureNumber,
-	parseVirtualFixtureNumber,
-} from "./fixtureIds";
 import { unpatchFixtureChanges } from "./patchModel";
 import {
 	fixtureSelectionIds,
@@ -126,70 +120,6 @@ export async function unpatchConflictsAndApply(controller: PatchController) {
 		return;
 	}
 	completeEdit(controller);
-}
-
-export async function setFixtureNumber(
-	controller: PatchController,
-	fixture: PatchedFixture,
-) {
-	const visualOnly = isVisualOnly(fixture.definition);
-	const value = window.prompt("Fixture ID", String(fixtureDisplayId(fixture)));
-	if (value == null) return;
-	if (visualOnly) {
-		await setVirtualFixtureNumber(controller, fixture, value);
-		return;
-	}
-	const number = parseFixtureNumber(value);
-	if (number == null) {
-		window.alert("Fixture IDs must be positive whole numbers.");
-		return;
-	}
-	if (
-		controller.data.all.some(
-			(candidate) =>
-				candidate.fixture_id !== fixture.fixture_id &&
-				candidate.fixture_number === number,
-		)
-	) {
-		window.alert(`Fixture ID ${number} is already in use.`);
-		return;
-	}
-	if (
-		await controller.patch.updateFixture(fixture.fixture_id, {
-			fixture_number: number,
-			virtual_fixture_number: null,
-		})
-	)
-		controller.dispatch({ type: "SET_PATCH_ARMED", value: false });
-}
-
-async function setVirtualFixtureNumber(
-	controller: PatchController,
-	fixture: PatchedFixture,
-	value: string,
-) {
-	const number = parseVirtualFixtureNumber(value);
-	if (number == null) {
-		window.alert("Visual fixture IDs must start at 0.1.");
-		return;
-	}
-	if (
-		controller.data.all.some(
-			(candidate) =>
-				candidate.fixture_id !== fixture.fixture_id &&
-				candidate.virtual_fixture_number === number,
-		)
-	) {
-		window.alert(`Fixture ID 0.${number} is already in use.`);
-		return;
-	}
-	if (
-		await controller.patch.updateFixture(fixture.fixture_id, {
-			fixture_number: null,
-			virtual_fixture_number: number,
-		})
-	)
-		controller.dispatch({ type: "SET_PATCH_ARMED", value: false });
 }
 
 export function selectPatchFixture(

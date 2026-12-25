@@ -1640,6 +1640,23 @@ describe("fixture batch IDs and title actions", () => {
 });
 
 describe("fixture batch DMX placement", () => {
+	it("submits the placement once with physical Enter and rejects a stale address", async () => {
+		const placement = openDimmerPlacement();
+		const address = within(placement).getByRole("textbox", { name: "Address (universe.address)" });
+		fireEvent.change(address, { target: { value: "3." } });
+		fireEvent.keyDown(address, { key: "Enter" });
+		expect(patchFeature.patchFixtures).not.toHaveBeenCalled();
+		fireEvent.change(address, { target: { value: "3.25" } });
+		fireEvent.keyDown(address, { key: "Enter" });
+		fireEvent.keyDown(address, { key: "Enter", repeat: true });
+		await waitFor(() => expect(placement).not.toBeInTheDocument());
+		expect(patchFeature.patchFixtures).toHaveBeenCalledOnce();
+		expect(patchFeature.patchFixtures.mock.calls[0][0][0].fixture).toMatchObject({
+			universe: 3,
+			address: 25,
+		});
+	});
+
 	it("opens the Universe menu above the placement modal and switches universes", () => {
 		const placement = openDimmerPlacement();
 		const modal = placement.closest(

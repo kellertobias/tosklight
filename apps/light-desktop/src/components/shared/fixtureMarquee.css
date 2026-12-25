@@ -1,0 +1,20 @@
+.fixture-marquee {
+	position: fixed;
+	z-index: 1090;
+	pointer-events: none;
+	box-sizing: border-box;
+	border: 1px solid var(--cyan, #5fe4ff);
+	background: rgb(95 228 255 / 16%);
+}
+
+.patch-table-wrap tbody,
+.fixture-table .ui-data-table-row {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.patch-table-wrap tbody img,
+.fixture-table .ui-data-table-row img {
+	-webkit-user-drag: none;
+	pointer-events: none;
+}
