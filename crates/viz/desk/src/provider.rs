@@ -1,13 +1,5 @@
-//! The lighting-desk scene provider.
-//!
-//! Two deliberately separate input planes meet here and nowhere else:
-//!
-//! - the desk API supplies scene and configuration over authenticated HTTP plus the existing
-//!   event WebSocket; and
-//! - the lighting network supplies every live output value as real Art-Net or sACN UDP.
-//!
-//! Network renderers never ask the API for live values. An embedded desk pane explicitly
-//! opts into the desk's native output snapshots; the event socket remains configuration-only.
+//! The desk supplies scene and configuration over authenticated HTTP and WebSocket.
+//! Standalone renderers listen for network DMX. Desk-owned views read native output snapshots.
 
 use crate::client::DeskClient;
 use crate::routes;
@@ -25,7 +17,24 @@ use viz_scene::{
     ProviderKind, SceneProvider, SceneValues,
 };
 
-/// How the operator configured this connection.
+/// Value transport and camera ownership for this renderer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DeskInput {
+    /// An independent renderer receives Art-Net or sACN.
+    #[default]
+    Network,
+    /// Control opened a dedicated Visualizer with its own programmable camera.
+    DeskWindow,
+    /// A Stage pane uses Control's output and keeps its local camera.
+    Embedded,
+}
+
+impl DeskInput {
+    fn follows_camera(self) -> bool {
+        self != Self::Embedded
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct DeskConnection {
     pub host: String,
@@ -41,17 +50,7 @@ pub struct DeskConnection {
     /// Which renderer this window is, for a desk driving more than one. The desk keeps a view per
     /// target, so two renderers side by side can show two different things.
     pub target: String,
-    /// Read live values from the desk's own output rather than from the network.
-    ///
-    /// Off for every renderer on a network, where the two-plane rule holds: a desk's live values
-    /// arrive as real Art-Net or sACN, and a visualizer that invented a second path would be
-    /// showing something no lighting rig would.
-    ///
-    /// On for a renderer drawing the desk's Stage inside the desk's own window, where the rule has
-    /// nothing to protect: the two processes are one product on one machine, the desk already
-    /// knows the values, and a desk with no output routes configured still has a Stage its
-    /// operator expects to see lit.
-    pub values_from_desk_output: bool,
+    pub input: DeskInput,
 }
 
 impl Default for DeskConnection {
@@ -64,8 +63,7 @@ impl Default for DeskConnection {
             input_overrides: Vec::new(),
             listen_interfaces: viz_dmx::ListenInterfaces::default(),
             target: "main".into(),
-            // The network rule is the default; the desk's own window opts out deliberately.
-            values_from_desk_output: false,
+            input: DeskInput::Network,
         }
     }
 }
@@ -297,7 +295,9 @@ impl DeskProvider {
         }
         let decoder = Decoder::with_external_camera(
             bindings,
-            (!self.connection.values_from_desk_output)
+            self.connection
+                .input
+                .follows_camera()
                 .then_some(external_camera)
                 .flatten(),
         )
@@ -355,7 +355,9 @@ impl DeskProvider {
         self.discard_pending_desk_output();
         let decoder = Decoder::with_external_camera(
             bindings,
-            (!self.connection.values_from_desk_output)
+            self.connection
+                .input
+                .follows_camera()
                 .then_some(external_camera)
                 .flatten(),
         )
@@ -436,15 +438,8 @@ impl DeskProvider {
         }
     }
 
-    /// Whether this renderer binds sockets and waits for real packets.
-    ///
-    /// A renderer running on its own does: a desk's live values arrive as Art-Net or sACN, and
-    /// that is the whole of the two-plane rule. One inside the desk's own window does not — it is
-    /// handed the same numbers directly — and binding anyway would mean two processes on one
-    /// machine competing for the same multicast groups to learn something one of them already
-    /// knows.
     fn listens_on_the_network(&self) -> bool {
-        !self.connection.values_from_desk_output
+        self.connection.input == DeskInput::Network
     }
 
     /// Where this show's universes are received, and anything the operator should hear about it.
@@ -454,6 +449,9 @@ impl DeskProvider {
         decoder: &Decoder,
         diagnostics: &mut ProviderDiagnostics,
     ) -> Vec<viz_dmx::InputMapping> {
+        if !self.listens_on_the_network() {
+            return Vec::new();
+        }
         let mappings = if mappings.is_empty() {
             routes::default_mappings(
                 &decoder.required_universes(),
@@ -614,7 +612,7 @@ impl SceneProvider for DeskProvider {
             unavailable_reason: None,
             default_host: "127.0.0.1".into(),
             default_port: 5000,
-            uses_network_input: true,
+            uses_network_input: self.listens_on_the_network(),
         }
     }
 
@@ -940,19 +938,7 @@ async fn read_scene(
     ProviderError,
 > {
     let models = read_models(client, endpoint).await?;
-    // Output routes are stored as show objects of kind `route`.
-    let route_objects = client.objects("route").await?.objects;
-    let input_objects = client
-        .objects(viz_document::LIVE_DMX_INPUT_KIND)
-        .await
-        .map(|collection| collection.objects)
-        .unwrap_or_default();
     let plan = scene_build::build(&models);
-    let (mappings, input_warnings) = routes::apply_document_inputs(
-        routes::mappings(&route_objects, connection.bind_interface),
-        &input_objects,
-        connection.bind_interface,
-    );
     let mut diagnostics = ProviderDiagnostics {
         endpoint: endpoint.to_owned(),
         resolved_address: endpoint.to_owned(),
@@ -969,6 +955,21 @@ async fn read_scene(
         preview_universes: Vec::new(),
         warnings: plan.warnings.clone(),
     };
+    if connection.input != DeskInput::Network {
+        diagnostics.interface = "Internal output".into();
+        return Ok((plan, Vec::new(), diagnostics));
+    }
+    let route_objects = client.objects("route").await?.objects;
+    let input_objects = client
+        .objects(viz_document::LIVE_DMX_INPUT_KIND)
+        .await
+        .map(|collection| collection.objects)
+        .unwrap_or_default();
+    let (mappings, input_warnings) = routes::apply_document_inputs(
+        routes::mappings(&route_objects, connection.bind_interface),
+        &input_objects,
+        connection.bind_interface,
+    );
     diagnostics.warnings.extend(input_warnings);
     if mappings.is_empty() {
         diagnostics.warnings.push(

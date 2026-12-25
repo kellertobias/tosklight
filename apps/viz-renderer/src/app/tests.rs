@@ -505,3 +505,25 @@ fn native_exit_cleanup_stops_retained_preview_without_stopping_unrelated_process
     assert!(unrelated.0.try_wait().unwrap().is_none());
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn desk_window_uses_internal_values_only_for_its_launching_desk() {
+    use viz_desk::DeskInput;
+    let options = Options::from_arguments(
+        ["--server", "127.0.0.1", "--port", "51234"]
+            .into_iter()
+            .map(str::to_owned),
+    )
+    .unwrap();
+    let mut app = Application::new(options);
+    let (host, port) = app.connection_endpoint(None, None);
+    assert_eq!(app.desk_input(true, &host, port), DeskInput::DeskWindow);
+    assert_eq!(app.desk_input(false, &host, port), DeskInput::Network);
+    assert_eq!(app.desk_input(true, "10.0.0.7", port), DeskInput::Network);
+    assert_eq!(app.desk_input(true, &host, port + 1), DeskInput::Network);
+    app.preferences.source = ProviderKind::PlanningSoftware;
+    assert_eq!(app.desk_input(true, &host, port), DeskInput::Network);
+    app.preferences.source = ProviderKind::LightingDesk;
+    app.source_authority = SourceAuthority::LocalShow;
+    assert_eq!(app.desk_input(true, &host, port), DeskInput::Network);
+}

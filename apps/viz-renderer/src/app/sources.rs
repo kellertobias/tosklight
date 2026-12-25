@@ -3,7 +3,7 @@
 use super::{Application, SourceAuthority};
 use crate::session::Session;
 use std::time::{Duration, Instant};
-use viz_desk::{DeskConnection, DeskProvider};
+use viz_desk::{DeskConnection, DeskInput, DeskProvider};
 use viz_scene::{ConnectionState, ProviderKind};
 
 pub(super) fn canonical_demo_show_path() -> Result<std::path::PathBuf, String> {
@@ -55,6 +55,20 @@ impl Application {
             || (self.preferences.host.clone(), self.preferences.port),
             |port| ("127.0.0.1".into(), port),
         )
+    }
+
+    /// Reconnecting to a different source must never inherit the launching desk's feed.
+    pub(super) fn desk_input(&self, launched_by_desk: bool, host: &str, port: u16) -> DeskInput {
+        if launched_by_desk
+            && self.source_authority == SourceAuthority::External
+            && self.preferences.source == ProviderKind::LightingDesk
+            && host == self.options.host
+            && port == self.options.port
+        {
+            DeskInput::DeskWindow
+        } else {
+            DeskInput::Network
+        }
     }
 
     pub(super) fn start_session(&mut self) {
@@ -109,6 +123,7 @@ impl Application {
         (
             Box::new(DeskProvider::start(
                 DeskConnection {
+                    input: self.desk_input(crate::settings::desk_launched(), &host, port),
                     host,
                     port,
                     input_overrides: self.preferences.applied_input_overrides(

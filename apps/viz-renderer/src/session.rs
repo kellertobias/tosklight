@@ -16,6 +16,7 @@ const LATENCY_SAMPLES: usize = 240;
 
 pub struct Session {
     provider: Box<dyn SceneProvider>,
+    uses_network_input: bool,
     input_monitor: Option<crate::input_monitor::InputMonitor>,
     child_input_monitor: Option<crate::input_monitor::InputMonitor>,
     pub kind: ProviderKind,
@@ -62,6 +63,7 @@ impl Session {
         Self {
             input_monitor,
             child_input_monitor: None,
+            uses_network_input: provider.capabilities().uses_network_input,
             provider,
             kind,
             scene: Scene::default(),
@@ -90,6 +92,7 @@ impl Session {
             self.input_monitor.is_some() || self.child_input_monitor.is_some(),
         );
         self.provider.shutdown();
+        self.uses_network_input = provider.capabilities().uses_network_input;
         self.provider = provider;
         self.scene_epoch += 1;
         self.kind = kind;
@@ -336,9 +339,11 @@ impl Session {
         if mean <= 0.0 { 0.0 } else { 1.0 / mean }
     }
 
-    /// True while a scene is displayed but no input frame has arrived.
+    /// Only a network receiver can be waiting for DMX, even before the first internal frame.
     pub fn waiting_for_dmx(&self) -> bool {
-        !self.scene.emitters.is_empty() && self.values.newest_input_micros == 0
+        self.uses_network_input
+            && !self.scene.emitters.is_empty()
+            && self.values.newest_input_micros == 0
     }
 
     /// Apply the operator's local view settings on top of the source's view.
@@ -634,6 +639,21 @@ mod tests {
             });
         }
         scene
+    }
+
+    #[test]
+    fn waiting_for_dmx_follows_the_active_transport_before_its_first_frame() {
+        let kind = ProviderKind::LightingDesk;
+        let mut session = Session::new(Box::new(DemoProvider::new()), kind, Instant::now());
+        session.scene = one_fixture_scene(&[1]);
+        assert!(!session.waiting_for_dmx());
+        session.replace_provider(Box::new(ScriptedProvider { events: Vec::new() }), kind);
+        assert!(session.waiting_for_dmx());
+        session.values.newest_input_micros = 1;
+        assert!(!session.waiting_for_dmx());
+        session.replace_provider(Box::new(DemoProvider::new()), kind);
+        assert_eq!(session.values.newest_input_micros, 0);
+        assert!(!session.waiting_for_dmx());
     }
 
     /// A fixture patched while the desk holds a look must not black out the rest of the rig.

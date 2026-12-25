@@ -98,7 +98,7 @@ async fn slow_source_http_does_not_block_configuration_or_resync_and_never_overl
     let watching = tokio::spawn(async move {
         let connection = DeskConnection {
             port,
-            values_from_desk_output: true,
+            input: crate::DeskInput::Embedded,
             ..Default::default()
         };
         let stop = AtomicBool::new(false);

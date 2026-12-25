@@ -8,6 +8,10 @@ In 2D, choose a view from above, front, back, or either wing in Stage settings. 
 
 Choose **Select fixtures** to work on the Programmer selection, or **Navigate** to orbit and inspect. Navigation leaves fixture positions unchanged. **Open Stage Renderer** under **Show Patch > Settings > Actions** opens the dedicated Visualizer beside the patch.
 
+When opened from Control, including from **Tools**, the dedicated Visualizer follows Control’s
+internal output bus. You can watch Programmer and playback changes without enabling external
+DMX output or configuring a network route. The window keeps its own camera.
+
 ![Stage selection and view controls](../../assets/screenshots/workflows/stage-window-2d.png)
 
 ## Place fixtures in a grid

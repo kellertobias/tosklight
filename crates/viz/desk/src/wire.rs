@@ -378,11 +378,7 @@ pub struct PreviewSnapshot {
     pub universes: Vec<PreviewUniverse>,
 }
 
-/// The desk's own live output, as universes.
-///
-/// Read only by a renderer the desk is running inside its own window. A renderer on the network
-/// gets its values as real Art-Net or sACN and this is none of its business — see
-/// [`crate::DeskConnection::values_from_desk_output`] for why the distinction is not a loophole.
+/// Desk-owned windows and panes read native fixture values and universe slots together.
 pub use light_wire::v2::output_control::{OutputDmxSnapshot, OutputPointPose};
 
 #[derive(Clone, Debug, Deserialize)]

@@ -27,7 +27,7 @@ fn actual_demo_scene() -> Scene {
     let provider = DeskProvider::start(
         DeskConnection {
             port: hosted.port(),
-            values_from_desk_output: true,
+            input: viz_desk::DeskInput::Embedded,
             ..Default::default()
         },
         Instant::now(),

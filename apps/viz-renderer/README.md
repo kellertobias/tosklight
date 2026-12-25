@@ -197,16 +197,18 @@ Only a change of show goes the long way round. Its values belong to fixtures tha
 and its universes may now mean something else, so the new show is staged whole and replaces the
 old one when it is complete.
 
-## The two input planes
+## Scene and live values
 
-Scene and configuration come from the desk API. **Every live value comes from real Art-Net or sACN
-packets.** The visualizer never asks the desk for output values, so changing the programmer or a
-playback with no output route configured correctly shows nothing: the fixtures stay at their
-defaults and the status line says **Waiting for DMX**.
+All desk connections read scene and configuration from the desk API. A dedicated window launched
+by Control uses that desk's native output snapshots, just like an embedded Stage pane. No Art-Net or
+sACN route is required. The dedicated window still follows the Visualizer Camera.
+
+Standalone connections and explicit connections to another desk use network DMX. The receiver
+displays **Waiting for DMX** until the first packet arrives.
 
 ## Network setup
 
-The visualizer listens on the destinations the show's own output routes describe.
+In network mode the visualizer listens on the destinations the show's own output routes describe.
 
 - **Art-Net** listens on UDP `6454`; **sACN** listens on UDP `5568`.
 - **Same computer.** The portable default is explicit loopback unicast: point the desk's output
@@ -238,7 +240,7 @@ latency beside them. A badge is
 - **red** once the rate falls below 20 Hz, or more than 20% of one second's frames were broken
   inside the last thirty seconds.
 
-The second row names the connection and its address, and says **Waiting for DMX** when the scene
+The second row names the connection and its address, and says **Waiting for DMX** in network mode when the scene
 has loaded but nothing is arriving. A snapshot or 4K image written is confirmed here
 and gone again in a few seconds. When the bar is too narrow for everything, the latency shortens
 and the badges shrink before any of them is dropped.

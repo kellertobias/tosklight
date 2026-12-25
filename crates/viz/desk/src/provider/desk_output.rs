@@ -1,4 +1,4 @@
-//! The desk's own output, for a renderer drawing the Stage inside the desk's window.
+//! Control's internal output for embedded Stage panes and dedicated desk-owned windows.
 //!
 //! Universes are decoded through exactly the path a real packet takes, and the desk's word on
 //! where its 3D Points are is laid over the result, so a point with no address still moves what

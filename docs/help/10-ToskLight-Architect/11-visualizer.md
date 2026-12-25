@@ -4,9 +4,14 @@ Choose **Open Viz** in Architect to launch the renderer against the open plannin
 
 ## Scene sources
 
-The dedicated Visualizer can follow an Architect document, a running Control show, an opened portable show, or the Demo Show. Its scene source supplies the rig; live Art-Net or sACN supplies fixture values. Preview values from Architect apply before a universe has received live DMX.
+When Control opens the dedicated Visualizer, it supplies the rig and live fixture values through
+its internal output bus. Programmer edits and running cues appear even when external DMX output is
+disabled or no output routes exist. The window follows the active show without opening DMX receivers.
 
-A Visualizer following a Control desk needs a real output route. When both applications run on one computer, use an explicit loopback unicast route. See [DMX output](../20-ToskLight-Control/10-Show-Setup/04-dmx-output.md) for Control's output configuration.
+An independently launched Visualizer connected to a network desk receives live values through
+Art-Net or sACN. Configure a [DMX output route](../20-ToskLight-Control/10-Show-Setup/04-dmx-output.md)
+for that connection. A network receiver shows **Waiting for DMX** until the first packet arrives.
+When following an Architect document, preview values apply until the universe receives live DMX.
 
 ## Lighting the rig without a desk
 

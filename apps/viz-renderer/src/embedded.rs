@@ -157,7 +157,7 @@ fn embedded_desk_provider(embedding: &Embedding, epoch: Instant) -> Option<Box<D
                 port: desk.port,
                 target: desk.target.clone(),
                 // Embedded rendering reads the desk's output instead of waiting for network DMX.
-                values_from_desk_output: true,
+                input: viz_desk::DeskInput::Embedded,
                 ..DeskConnection::default()
             },
             epoch,

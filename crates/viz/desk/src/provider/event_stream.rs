@@ -62,7 +62,7 @@ pub(super) async fn watch(
                 continue;
             }
             _ = tokio::time::sleep_until(tokio::time::Instant::from_std(pacing.deadline())),
-                if connection.values_from_desk_output && source_read.is_none() => {
+                if connection.input != crate::DeskInput::Network && source_read.is_none() => {
                 source_read_matches_scene = true;
                 source_read = Some(Box::pin(async {
                     // This instant is captured on the future's FIRST poll, not its creation:

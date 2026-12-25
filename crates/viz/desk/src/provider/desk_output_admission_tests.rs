@@ -134,9 +134,13 @@ struct Desk {
 
 impl Desk {
     fn new(patched: bool) -> Self {
+        Self::with_input(patched, crate::DeskInput::Embedded)
+    }
+
+    fn with_input(patched: bool, input: crate::DeskInput) -> Self {
         let (provider, outbox) = DeskProvider::detached(
             DeskConnection {
-                values_from_desk_output: true,
+                input,
                 ..DeskConnection::default()
             },
             Instant::now(),
@@ -246,6 +250,24 @@ impl Desk {
     fn admission(&self) -> &super::DeskOutputAdmission {
         &self.provider.desk_output_admission
     }
+}
+
+#[test]
+fn desk_window_renders_native_changes_without_network_routes_or_universes() {
+    let mut desk = Desk::with_input(false, crate::DeskInput::DeskWindow);
+    assert!(!desk.provider.capabilities().uses_network_input);
+    assert!(desk.provider.receivers.is_none());
+    assert!(desk.provider.mappings.is_empty());
+    let mut first = desk.output(Some(stamp(5, 2)), A);
+    first.universes.clear();
+    assert_eq!(desk.deliver([first]), 1);
+    let colour = desk.colour();
+    let mut second = desk.output(Some(stamp(6, 2)), B);
+    second.universes.clear();
+    assert_eq!(desk.deliver([second]), 1);
+    assert_ne!(desk.colour(), colour);
+    assert_eq!(desk.point_height(), -1.5);
+    assert!(desk.provider.receivers.is_none());
 }
 
 /// The newer picture, whichever lane put it there, survives a replay of an older frame from the

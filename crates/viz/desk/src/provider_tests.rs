@@ -54,31 +54,24 @@ mod network_rule_tests {
     use super::*;
     use crate::desk_output_frame::{desk_output_signature, stamp_desk_output_frame};
 
-    /// The rule the embedded pane turns off, stated where it can be checked.
-    ///
-    /// A renderer on a network waits for real packets, because that is what a lighting rig sends.
-    /// One inside the desk's own window is handed the same numbers and must not bind sockets as
-    /// well: two processes on one machine competing for the same multicast groups, to learn
-    /// something one of them already knows, is a way to lose packets rather than gain values.
     #[test]
     fn only_a_renderer_on_its_own_waits_for_packets() {
-        let on_a_network = DeskProvider::start(DeskConnection::default(), Instant::now());
-        assert!(
-            on_a_network.listens_on_the_network(),
-            "a renderer on its own keeps the two-plane rule"
-        );
-
-        let in_the_desk = DeskProvider::start(
-            DeskConnection {
-                values_from_desk_output: true,
-                ..DeskConnection::default()
-            },
-            Instant::now(),
-        );
-        assert!(
-            !in_the_desk.listens_on_the_network(),
-            "one in the desk's window is handed its values instead"
-        );
+        for (input, network, camera) in [
+            (DeskInput::Network, true, true),
+            (DeskInput::DeskWindow, false, true),
+            (DeskInput::Embedded, false, false),
+        ] {
+            let (provider, _) = DeskProvider::detached(
+                DeskConnection {
+                    input,
+                    ..DeskConnection::default()
+                },
+                Instant::now(),
+            );
+            assert_eq!(provider.listens_on_the_network(), network);
+            assert_eq!(provider.capabilities().uses_network_input, network);
+            assert_eq!(input.follows_camera(), camera);
+        }
     }
 
     /// The desk serves its output at a fixed rate. Only a read that would change the picture is

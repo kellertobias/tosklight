@@ -30,7 +30,7 @@ impl Visualizer {
         let program = helper_binary()?;
         let address = crate::server::address();
         // The renderer's desk provider is the authoritative scene path: it reads the active show and
-        // follows show events itself, while its normal DMX receivers keep live values current.
+        // follows show events and internal output even with no DMX routes.
         let mut helper = crate::portable::renderer(program, desk_arguments(address))
             .with_environment("TOSKLIGHT_VIZ_LAUNCHED_BY", "desk");
         helper.start()?;

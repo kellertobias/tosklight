@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 //! The lighting-desk scene provider.
 //!
-//! Scene and configuration come from the desk API; every live output value comes from real
-//! Art-Net or sACN packets on the lighting network. Those planes never cross.
+//! Scene and configuration come from the desk API. Desk-owned views follow internal output.
+//! Independent renderers listen for Art-Net or sACN.
 
 mod client;
 mod desk_output_frame;
@@ -20,7 +20,7 @@ pub mod wire;
 #[cfg(test)]
 mod tests;
 
-pub use provider::{DeskConnection, DeskProvider};
+pub use provider::{DeskConnection, DeskInput, DeskProvider};
 pub use routes::{apply_document_inputs, default_mappings, mappings};
 pub use scene_build::{DeskReadModels, build};
 pub use transform::{
