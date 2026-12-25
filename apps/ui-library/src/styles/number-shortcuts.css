@@ -1,0 +1,84 @@
+.ui-modal-titlebar:has(.ui-number-shortcuts) > .ui-modal-title-copy {
+	flex: 0 1 auto;
+	max-width: none;
+}
+
+.ui-number-help .ui-modal-title-heading,
+.ui-modal-titlebar:has(.ui-number-shortcuts) .ui-modal-title-heading {
+	display: block;
+	max-width: none;
+	padding-inline: 0;
+}
+
+.ui-modal-titlebar:has(.ui-number-shortcuts) > .ui-title-chrome {
+	flex: none;
+	max-width: calc(100% - 48px);
+}
+
+.ui-modal-titlebar:has(.ui-number-shortcuts) .ui-title-chrome-terminals {
+	min-width: 104px;
+}
+
+.ui-modal-titlebar:has(.ui-number-shortcuts) .ui-modal-title-actions,
+.ui-modal-titlebar:has(.ui-number-shortcuts) .ui-title-chrome-groups {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ui-modal-titlebar:has(.ui-number-shortcuts) .ui-title-chrome-action {
+	flex: none;
+}
+
+.ui-modal-title-terminals .ui-button.ui-number-shortcuts {
+	width: 48px;
+	padding: 0;
+}
+
+.ui-modal-title-terminals .ui-button.ui-number-shortcuts:focus-visible {
+	outline-offset: -4px;
+}
+
+.ui-modal-stack-layer > .ui-number-help[role="dialog"] {
+	width: min(390px, 100%);
+}
+
+.ui-number-help .ui-modal-title-copy {
+	max-width: none;
+	flex: 0 1 auto;
+}
+
+.ui-number-help-body dl {
+	margin: 0;
+}
+
+.ui-number-help-body dl > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 34px;
+	border-bottom: 1px solid var(--line);
+	overflow-wrap: anywhere;
+}
+
+.ui-number-help-body dt {
+	font-weight: 600;
+}
+
+.ui-number-help-body dd {
+	margin: 0;
+	color: var(--muted);
+}
+
+.ui-number-help-body kbd {
+	display: inline-block;
+	border: 1px solid var(--line2);
+	border-bottom-width: 2px;
+	border-radius: 5px;
+	padding: 2px 6px;
+	background: var(--panel2);
+	color: var(--cyan);
+	font:
+		600 14px ui-monospace,
+		monospace;
+}

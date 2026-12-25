@@ -14,6 +14,7 @@ import type { TitleActionGroup } from "../common/TitleChrome";
 import { VerticalTouchFaderControl } from "../faders/VerticalTouchFaderControl";
 import { ModalLayer } from "../modals/ModalStack";
 import { ModalNumberInput, ModalNumberValue } from "./ModalInputControls";
+import { useNumberShortcuts } from "./NumberShortcuts";
 import { UnsavedInputCloseConfirmation } from "./UnsavedInputCloseConfirmation";
 
 export interface ModalNumberFaderConfig {
@@ -90,6 +91,7 @@ export function ModalNumberEditor({
 	onRelease,
 	releaseLabel = "Release",
 }: ModalNumberEditorProps) {
+	const shortcuts = useNumberShortcuts();
 	const [initialValue] = useState(value);
 	const [caret, setCaret] = useState(value.length);
 	const [mode, setMode] = useState<"value" | "presets">(
@@ -133,19 +135,14 @@ export function ModalNumberEditor({
 		<>
 			<ModalLayer
 				ariaLabel={ariaLabel}
-				dialogClassName={[
-					dialogClassName,
-					fader && "with-value-fader",
-					hasPresets && "with-value-presets",
-				]
-					.filter(Boolean)
-					.join(" ")}
+				dialogClassName={numberDialogClasses(dialogClassName, Boolean(fader), hasPresets)}
 				onClose={requestClose}
 			>
 				<ModalTitleBar
 					title={title}
 					toolbar={beforeTitle}
 					groups={titleGroups}
+					accept={mode === "value" ? shortcuts.action : undefined}
 					closeLabel={`Close ${ariaLabel}`}
 					onClose={requestClose}
 				/>
@@ -208,6 +205,7 @@ export function ModalNumberEditor({
 					</div>
 				)}
 			</ModalLayer>
+			{shortcuts.help}
 			{confirmClose && (
 				<UnsavedInputCloseConfirmation
 					ariaLabel={`Unsaved ${ariaLabel} changes`}
@@ -218,6 +216,12 @@ export function ModalNumberEditor({
 			)}
 		</>
 	);
+}
+
+function numberDialogClasses(base: string, fader: boolean, presets: boolean) {
+	return [base, fader && "with-value-fader", presets && "with-value-presets"]
+		.filter(Boolean)
+		.join(" ");
 }
 
 function modalNumberTitleGroups({

@@ -6,6 +6,7 @@ import {
 	ModalNumberValue,
 	ModalTextKeyboard,
 } from "../../input/ModalInputControls";
+import { useNumberShortcuts } from "../../input/NumberShortcuts";
 import { UnsavedInputCloseConfirmation } from "../../input/UnsavedInputCloseConfirmation";
 import { ModalLayer } from "../../modals/ModalStack";
 import { ModalTitleBar } from "../ModalTitleBar";
@@ -93,6 +94,7 @@ export function InputModal({
 	onDraftChange,
 	onCancel,
 }: InputModalProps) {
+	const shortcuts = useNumberShortcuts();
 	const [initialValue] = useState(value);
 	const [draft, setDraft] = useState(value);
 	const [caret, setCaret] = useState(() =>
@@ -144,7 +146,7 @@ export function InputModal({
 									className: "ui-input-modal-done",
 									onPress: commit,
 								}
-							: undefined
+							: kind === "number" ? shortcuts.action : undefined
 					}
 				/>
 				<ValuePreview
@@ -185,6 +187,7 @@ export function InputModal({
 					/>
 				)}
 			</ModalLayer>
+			{shortcuts.help}
 			{confirmClose && (
 				<UnsavedInputCloseConfirmation
 					ariaLabel="Unsaved multiline text changes"

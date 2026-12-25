@@ -26,6 +26,14 @@ function useModalInput(onKey: (key: string) => void) {
 			if (topLayer && root.current && !topLayer.contains(root.current)) return;
 			const key = event.key;
 			if (
+				(key === "Enter" || key === " ") &&
+				event.target instanceof HTMLButtonElement &&
+				event.target.classList.contains("ui-number-shortcuts")
+			) {
+				event.stopImmediatePropagation();
+				return;
+			}
+			if (
 				key !== "Escape" &&
 				key !== "Enter" &&
 				key !== "Backspace" &&
@@ -38,7 +46,7 @@ function useModalInput(onKey: (key: string) => void) {
 				return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			handler.current(key);
+			if (!(key === "Escape" && event.repeat)) handler.current(key);
 		};
 		window.addEventListener("keydown", keydown, true);
 		return () => {
@@ -108,6 +116,7 @@ function moveCaretByLine(value: string, caret: number, direction: -1 | 1) {
 }
 
 interface ModalCaretValueProps {
+	initialFocus?: boolean;
 	value: string;
 	caret: number;
 	placeholder?: string;
@@ -311,6 +320,7 @@ function MultilineCaretValue({
 }
 
 function SingleLineCaretValue({
+	initialFocus,
 	value,
 	caret,
 	placeholder,
@@ -346,6 +356,7 @@ function SingleLineCaretValue({
 		<output
 			className={`modal-caret-value ${!value ? "is-empty" : ""}`}
 			role="textbox"
+			data-modal-initial-focus={initialFocus || undefined}
 			aria-label={ariaLabel ?? `Input value ${value || placeholder || "empty"}`}
 			aria-placeholder={placeholder}
 			tabIndex={0}
@@ -393,6 +404,7 @@ export function ModalNumberValue({
 	return (
 		<div className="modal-number-value">
 			<ModalCaretValue
+				initialFocus
 				value={value}
 				caret={caret}
 				placeholder={placeholder}
@@ -404,6 +416,7 @@ export function ModalNumberValue({
 				<Button
 					className="action cursor-left"
 					aria-label="Move cursor left"
+					aria-keyshortcuts="ArrowLeft"
 					data-keyboard-pressed={pressedKey === "ArrowLeft" || undefined}
 					onClick={() => moveCaret(-1)}
 				>
@@ -412,6 +425,7 @@ export function ModalNumberValue({
 				<Button
 					className="action cursor-right"
 					aria-label="Move cursor right"
+					aria-keyshortcuts="ArrowRight"
 					data-keyboard-pressed={pressedKey === "ArrowRight" || undefined}
 					onClick={() => moveCaret(1)}
 				>
@@ -429,6 +443,24 @@ const numberPadRows = [
 	["−", ".", "0", "AT"],
 ];
 
+// One mapping for the on-screen keys, their pressed state and their help.
+function numberKeyShortcut(label: string): string | undefined {
+	switch (label) {
+		case "ENTER":
+			return "Enter";
+		case "ESC":
+			return "Escape";
+		case "⌫":
+			return "Backspace";
+		case "THRU":
+			return "ß";
+		case "−":
+			return "-";
+		default:
+			return label.length === 1 ? label : undefined;
+	}
+}
+
 function NumberPadView({
 	root,
 	press,
@@ -442,19 +474,6 @@ function NumberPadView({
 	allowThrough: boolean;
 	pressedKey: string | null;
 }) {
-	const pressed = (key: string) => {
-		const physicalKey =
-			key === "ENTER"
-				? "Enter"
-				: key === "ESC"
-					? "Escape"
-					: key === "⌫"
-						? "Backspace"
-						: key === "−"
-							? "-"
-							: key;
-		return pressedKey?.toLocaleLowerCase() === physicalKey.toLocaleLowerCase();
-	};
 	return (
 		<div
 			ref={root}
@@ -468,24 +487,22 @@ function NumberPadView({
 						(key === "THRU" && !allowThrough)
 					)
 						return null;
+					const shortcut = numberKeyShortcut(key);
 					const action = ["ESC", "THRU", "DIV", "AT", "+", "−", "⌫"].includes(
 						key,
 					);
 					return (
 						<Button
 							data-keypad-key={key}
-							data-keyboard-pressed={pressed(key) || undefined}
+							aria-keyshortcuts={shortcut}
+							data-keyboard-pressed={pressedKey === (shortcut ?? key) || undefined}
 							key={key}
 							style={{
 								gridColumn: columnIndex + 1,
 								gridRow:
 									key === "ENTER" ? `${rowIndex + 1} / span 2` : rowIndex + 1,
 							}}
-							onClick={() =>
-								press(
-									key === "ENTER" ? "Enter" : key === "ESC" ? "Escape" : key,
-								)
-							}
+							onClick={() => press(shortcut ?? key)}
 							className={
 								key === "ENTER"
 									? "enter modal-number-input-enter"
