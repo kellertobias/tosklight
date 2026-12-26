@@ -1,6 +1,15 @@
 //! Capture the runtime as a portable checkpoint or as the lean projection the output path reads.
 use super::*;
 
+impl DynamicInstanceSnapshot {
+    /// Editor auditions are isolated from the singleton shared by ordinary bound owners.
+    pub fn is_editor_preview(&self) -> bool {
+        self.controllers
+            .first()
+            .is_some_and(|controller| controller.source.is_editor_preview())
+    }
+}
+
 impl DynamicRuntime {
     pub fn snapshot(&self) -> DynamicRuntimeSnapshot {
         let mut instances = self

@@ -1,5 +1,6 @@
 import type {
 	DynamicControllerActionOutcome,
+	DynamicPreviewOperation,
 	DynamicControllerValueActionRequest,
 	DynamicFixAtActionRequest,
 	DynamicInstanceActionOutcome,
@@ -28,6 +29,21 @@ const DEFAULT_OVERRIDES: DynamicInstanceOverridesProjection = {
 
 export class DynamicsApiClient {
 	constructor(private readonly transport: LiveClientTransport) {}
+
+	async preview(
+		showId: string,
+		dynamicId: string,
+		previewId: string,
+		operation: DynamicPreviewOperation,
+	): Promise<boolean> {
+		const result = await this.transport.sendAction({
+			type: "dynamic_preview",
+			request: { show_id: showId, dynamic_id: dynamicId, preview_id: previewId, operation },
+		});
+		if (typeof result !== "boolean")
+			throw new WireValidationError("$", "a Dynamic preview status", result);
+		return result;
+	}
 
 	runtime(showId: string): Promise<DynamicRuntimeSnapshotProjection> {
 		return this.transport

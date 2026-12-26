@@ -134,7 +134,7 @@ pub(super) fn fully_controlled_dynamic_playbacks_from<'a>(
                                         ),
                                         light_dynamics::DynamicControllerSource::Programmer {
                                             ..
-                                        } => true,
+                                        } => !source.is_editor_preview(),
                                         light_dynamics::DynamicControllerSource::Cue { .. } => {
                                             !temporary_cue_controllers
                                                 .contains(&candidate.controller_id)

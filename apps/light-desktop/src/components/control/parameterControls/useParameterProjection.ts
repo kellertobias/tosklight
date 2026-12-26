@@ -23,6 +23,7 @@ import {
 	projectPushTurnPlacements,
 	resolveAnchoredEncoderPage,
 } from "./attributeEncoderPages";
+import { dynamicCenters } from "./dynamicCenters";
 import { type ParameterFamily, parameterFamilies } from "./model";
 import {
 	positionAxisRepresentation,
@@ -50,6 +51,7 @@ function useVisualization(
 		enabled: active && selectedFixtureIds.length > 0,
 		intervalMillis: 400,
 		consumerId: "parameter-controls",
+		includeDynamicStack: true,
 	});
 }
 
@@ -100,13 +102,14 @@ export function fixtureParameterTargets(
 	return result;
 }
 
-function useResolvedValues(
+export function useResolvedValues(
 	visualization: VisualizationSnapshot | null,
 	selectedFixtureIds: readonly string[],
 	fixtures: ReturnType<typeof useSelectedPatchedFixtures>,
 ) {
 	return useMemo(() => {
 		const selected = new Set(selectedFixtureIds);
+		const centers = dynamicCenters(visualization?.dynamic_stack, selected);
 		const normalized = new Map<string, number>();
 		const normalizedByFixture = new Map<string, Map<string, number>>();
 		const discrete = new Map<string, string>();
@@ -117,8 +120,9 @@ function useResolvedValues(
 			if (!defaults) continue;
 			normalizedByFixture.set(fixtureId, new Map(defaults));
 		}
-		for (const entry of visualization?.values ?? []) {
-			if (!selected.has(entry.fixture_id)) continue;
+		// Animated attributes read their ordinary base even when two heads have
+		// different phases. A missing base leaves the profile default in place.
+		const apply = (entry: VisualizationSnapshot["values"][number]) => {
 			if (entry.value.kind === "normalized") {
 				const values = normalizedByFixture.get(entry.fixture_id) ?? new Map();
 				values.set(entry.attribute, entry.value.value);
@@ -130,11 +134,28 @@ function useResolvedValues(
 				values.set(entry.attribute, entry.value.value);
 				discreteByFixture.set(entry.fixture_id, values);
 			}
+		};
+		for (const entry of visualization?.values ?? []) {
+			if (
+				!selected.has(entry.fixture_id) ||
+				centers.get(entry.fixture_id)?.has(entry.attribute)
+			)
+				continue;
+			apply(entry);
 		}
+		for (const [fixture_id, row] of centers)
+			for (const [attribute, value] of row)
+				if (value) apply({ fixture_id, attribute, value });
 		for (const fixtureId of selectedFixtureIds)
 			for (const [attribute, value] of normalizedByFixture.get(fixtureId) ?? [])
 				if (!normalized.has(attribute)) normalized.set(attribute, value);
-		return { normalized, normalizedByFixture, discrete, discreteByFixture };
+		return {
+			normalized,
+			normalizedByFixture,
+			discrete,
+			discreteByFixture,
+			centers,
+		};
 	}, [visualization, selectedFixtureIds, fixtures]);
 }
 
@@ -292,7 +313,10 @@ export function useParameterProjection(
 		pageAnchor,
 	);
 	const configuredPage = configuredGroup?.pages[resolvedPage - 1];
-	const fallbackAttributes = useFallbackAttributes(family, supported.attributes);
+	const fallbackAttributes = useFallbackAttributes(
+		family,
+		supported.attributes,
+	);
 	const hasConfiguredFamily = Boolean(configuredGroup?.pages.length);
 	const encoderSlots = hasConfiguredFamily
 		? (configuredPage?.slots.map((descriptor) => descriptor?.id ?? null) ??

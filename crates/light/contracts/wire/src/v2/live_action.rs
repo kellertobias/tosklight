@@ -69,6 +69,7 @@ pub enum LiveAction {
     ProgrammingAlign(ProgrammingAlignLiveActionRequest),
     FixtureControl(FixtureControlLiveActionRequest),
     FixtureControls(FixtureControlsLiveActionRequest),
+    DynamicPreview(super::dynamics::DynamicPreviewRequest),
     DynamicToggle(DynamicStartLiveActionRequest),
     DynamicStart(DynamicStartLiveActionRequest),
     DynamicOff(DynamicOffLiveActionRequest),
@@ -381,7 +382,7 @@ impl LiveAction {
             | Self::DynamicSpeed(request)
             | Self::DynamicPhase(request) => Some(&request.request.request_id),
             Self::DynamicFixAt(request) => Some(&request.request_id),
-            Self::Timecode(_) => None,
+            Self::DynamicPreview(_) | Self::Timecode(_) => None,
         }
     }
 }

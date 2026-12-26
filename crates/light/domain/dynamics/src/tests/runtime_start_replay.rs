@@ -348,3 +348,95 @@ fn derived_instance_ids_repeat_between_runtimes_and_reproduce_random_lanes() {
         other.start(request(1001)).unwrap()
     );
 }
+
+fn editor_preview(id: u128) -> DynamicController {
+    let mut preview = controller(id, 50, false);
+    preview.source = DynamicControllerSource::Programmer {
+        programmer_id: EDITOR_PREVIEW_PROGRAMMER_ID,
+        instance_link: Some(Uuid::from_u128(id)),
+    };
+    preview
+}
+
+#[test]
+fn editor_preview_never_restarts_a_bound_one_shot_or_steals_its_clock() {
+    let target = FixtureId::new();
+    let mut def = definition(lane());
+    def.target_binding = DynamicTargetBinding::FrozenTargets {
+        targets: vec![target],
+    };
+    def.run_mode = DynamicRunMode::OneShot;
+    let mut runtime = installed(&def);
+    let mut playback = controller(3001, 1, false);
+    playback.source = DynamicControllerSource::playback(1, 2).unwrap();
+    let original = runtime
+        .start(start_request(def.id, playback.clone(), target, 0, false))
+        .unwrap();
+    runtime
+        .sample(original, 1000, 1000, 10, &Sources { current: 0.0 })
+        .unwrap();
+    let completed = runtime.snapshot();
+    assert!(completed.instances[0].completed);
+    let audition = editor_preview(3002);
+    let preview = runtime
+        .start(start_request(def.id, audition.clone(), target, 1500, true))
+        .unwrap();
+    assert_ne!(preview, original);
+    assert!(
+        !runtime
+            .sample(preview, 1700, 1000, 10, &Sources { current: 0.0 })
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        runtime
+            .sample(original, 1700, 1000, 10, &Sources { current: 0.0 })
+            .unwrap()
+            .is_empty()
+    );
+    // Observers restore the unfiltered snapshot containing both clocks.
+    let mut observer = installed(&def);
+    observer.restore_snapshot(runtime.snapshot()).unwrap();
+    for branch in [&mut runtime, &mut observer] {
+        assert!(branch.is_definition_running(def.id));
+        branch
+            .off_controller(preview, audition.id, 1800, 0, 0)
+            .unwrap();
+        assert_eq!(branch.snapshot(), completed);
+        let retrigger = start_request(def.id, playback.clone(), target, 1900, false);
+        assert_eq!(branch.start(retrigger).unwrap(), original);
+    }
+}
+
+#[test]
+fn editor_preview_uses_its_own_scope_even_when_matching_a_targetless_programmer() {
+    let target = FixtureId::new();
+    let def = definition(lane());
+    let mut runtime = installed(&def);
+    let preview = start_request(def.id, editor_preview(3003), target, 0, true);
+    let id = runtime.start(preview.clone()).unwrap();
+    assert!(!runtime.is_definition_running(def.id));
+    assert_eq!(id, runtime.start(preview).unwrap());
+    let other = runtime
+        .start(start_request(
+            def.id,
+            editor_preview(3004),
+            target,
+            10,
+            true,
+        ))
+        .unwrap();
+    assert_ne!(other, id);
+    let normal = runtime
+        .start(start_request(
+            def.id,
+            controller(3005, 1, false),
+            target,
+            20,
+            true,
+        ))
+        .unwrap();
+    assert_ne!(normal, id);
+    assert_ne!(normal, other);
+    assert!(runtime.is_definition_running(def.id));
+}

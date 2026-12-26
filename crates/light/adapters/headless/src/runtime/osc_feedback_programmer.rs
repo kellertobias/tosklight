@@ -149,7 +149,7 @@ fn send_runtime_dynamic_feedback(state: &AppState, subscriber: &OscSubscriber, p
     let active_instances = runtime
         .instances
         .iter()
-        .filter(|instance| !instance.completed)
+        .filter(|instance| !instance.completed && !instance.is_editor_preview())
         .collect::<Vec<_>>();
     send_osc(
         state,

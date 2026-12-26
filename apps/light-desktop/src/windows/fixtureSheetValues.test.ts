@@ -393,7 +393,7 @@ describe("Fixture Sheet attribute-group values", () => {
 				values: fixtureSheetValueIndex(current).get("fixture-1"),
 				preloadValues: undefined,
 				programmerAttributes,
-				dynamicStack: [],
+				dynamicStack: current?.dynamic_stack ?? [],
 				preloadDynamicStack: [],
 			}).position.members[0];
 
@@ -438,6 +438,38 @@ describe("Fixture Sheet attribute-group values", () => {
 				{ fixture_id: "fixture-1", pan_degrees: 29.5, tilt_degrees: 10 },
 			]);
 			expect(pan(shown, programmed).text).toBe("29.5°");
+		});
+
+		it("keeps a Position Dynamic's center and identity while its commanded pose sweeps", () => {
+			const base = empty();
+			base.values = [
+				{
+					fixture_id: "fixture-1",
+					attribute: "position",
+					value: {
+						kind: "position",
+						value: {
+							kind: "angles",
+							pan_degrees: { kind: "value", value: 30 },
+							tilt_degrees: { kind: "value", value: 10 },
+						},
+					},
+				},
+			];
+			base.dynamic_stack = [
+				{ ...snapshot("now").dynamic_stack![0], attribute: "position" },
+			];
+			const phase = (degrees: number) =>
+				commanded(base, [
+					{ fixture_id: "fixture-1", pan_degrees: degrees, tilt_degrees: 10 },
+				]);
+			const first = phase(-60);
+			const second = phase(80);
+			expect(fixtureSheetSnapshotsEqual(first, second)).toBe(true);
+			expect(pan(first)).toMatchObject({ text: "30°", dynamics: [{ poolNumber: 7 }] });
+			expect(pan(second).text).toBe("30°");
+			base.dynamic_stack = [];
+			expect(pan(phase(80)).text).toBe("80°");
 		});
 
 		it("adds nothing when the server lists no common pose or there is no snapshot", () => {

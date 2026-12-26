@@ -5,6 +5,7 @@ import type {
 	ProgrammingColorComponent,
 	ProgrammingScalarIntent,
 } from "../../../../api/familyEncoderModels";
+import type { DynamicCenters } from "../dynamicCenters";
 import { MIXED_LABEL, presentScalarSelection } from "../familyValuePresentation";
 import {
 	type FamilySlotDisplay,
@@ -129,6 +130,7 @@ export function colorSlotDisplay(
 		groupId?: string | null;
 		/** The displayed frame's readouts of the slot's fixtures (TL-657), when read. */
 		readouts?: OutputReadoutSnapshot | null;
+		centers?: DynamicCenters;
 	},
 ): ColorSlotDisplay | null {
 	const component = slot.component;
@@ -139,7 +141,11 @@ export function colorSlotDisplay(
 			)
 		: undefined;
 	const held = heldColor(slot.fixture_ids, input.programmerValues, group);
-	for (const entry of frameColors(input.readouts, slot.fixture_ids, (id) => held.has(id)))
+	for (const id of slot.fixture_ids) {
+		const base = input.centers?.get(id)?.get(COLOR);
+		if (base && !held.has(id)) held.set(id, base);
+	}
+	for (const entry of frameColors(input.readouts, slot.fixture_ids, (id) => held.has(id) || Boolean(input.centers?.get(id)?.has(COLOR))))
 		held.set(entry.fixtureId, entry.value);
 	const start = OPEN_WHITE_START[component.component];
 	const intents: ProgrammingScalarIntent[] = [];

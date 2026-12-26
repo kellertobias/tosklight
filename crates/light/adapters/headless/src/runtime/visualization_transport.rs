@@ -1,6 +1,8 @@
 //! Dedicated Stage visualization WebSocket. Projection and serialization run in this
 //! visualization-owned task, never on the output scheduler.
 
+mod static_centers;
+
 use super::{
     ApiError, AppState, Session, ShowContext, event_transport,
     visualization_snapshot_for_session_content_from_resolved,
@@ -920,7 +922,7 @@ async fn enqueue<'a>(
     outgoing.replace(messages, replacement).await
 }
 
-fn lane_snapshot(
+pub(super) fn lane_snapshot(
     state: &AppState,
     session: &Session,
     lane: VisualizationLane,
@@ -948,6 +950,9 @@ fn lane_snapshot(
     let mut snapshot: VisualizationLaneSnapshot =
         serde_json::from_value(content).map_err(|error| ApiError::internal(error.to_string()))?;
     if !preload {
+        if include_dynamic_stack {
+            static_centers::append(state, source, &mut snapshot.dynamic_stack);
+        }
         snapshot.scope = source.scope;
         snapshot.revision = source.show_revision;
         snapshot.generated_at =
@@ -978,14 +983,12 @@ fn trim_lane_snapshot(
     claim: super::visualization_frame::VisualizationProjectionKey,
 ) {
     if claim.includes_dynamic_stack() {
-        // Fixture Sheet consumes Dynamic identity and state; live sampled and
-        // resolved values belong to the DMX/output view. Do not make every
-        // Stage publication carry ordinary static entries or duplicate values.
-        snapshot
-            .dynamic_stack
-            .retain(|entry| entry.entry_type != VisualizationStackEntryType::OrdinaryStatic);
+        // A programming surface needs the ordinary center alongside each Dynamic.
+        // Never duplicate a lane's moving samples in this slower projection.
         for entry in &mut snapshot.dynamic_stack {
-            entry.value = None;
+            if entry.entry_type != VisualizationStackEntryType::OrdinaryStatic {
+                entry.value = None;
+            }
             entry.resolved_value = None;
             entry.activation_mix = None;
         }

@@ -322,10 +322,7 @@ impl OutputResource {
         if !origins.shares_storage(&published) {
             self.dynamic_source_origins.store(Arc::new(origins.clone()));
         }
-        Ok(DynamicRuntimeSourceCheckpoint {
-            runtime,
-            origins: Some(origins.snapshot()),
-        })
+        DynamicRuntimeSourceCheckpoint::for_persistence(runtime, origins)
     }
 
     /// Validate both sides before changing either. A failed runtime restore leaves the

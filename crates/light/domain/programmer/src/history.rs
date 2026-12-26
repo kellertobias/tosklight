@@ -128,6 +128,9 @@ impl ProgrammerRegistry {
             let queue_changed = state.preload_playback_pending != previous.preload_playback_pending;
             state.redo.push(Arc::new(state.snapshot()));
             state.restore_snapshot(Arc::unwrap_or_clone(previous), self.clock.now());
+            if state.blind || state.preview {
+                self.cancel_editor_preview(None);
+            }
             (
                 state.selected.clone(),
                 state.selection_expression.clone(),
@@ -178,6 +181,9 @@ impl ProgrammerRegistry {
             let queue_changed = state.preload_playback_pending != next.preload_playback_pending;
             state.undo.push(Arc::new(state.snapshot()));
             state.restore_snapshot(Arc::unwrap_or_clone(next), self.clock.now());
+            if state.blind || state.preview {
+                self.cancel_editor_preview(None);
+            }
             (
                 state.selected.clone(),
                 state.selection_expression.clone(),

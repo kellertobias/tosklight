@@ -118,6 +118,7 @@ impl ProgrammerRegistry {
     pub fn clear_normal_values(&self, session: SessionId) -> bool {
         let mutation_gate = self.mutation_gate();
         let _mutation_guard = mutation_gate.lock();
+        self.cancel_editor_preview(None);
         self.close_selection_gesture(session);
         let mut states = self.state.write();
         let Some(state) = states.as_mut() else {

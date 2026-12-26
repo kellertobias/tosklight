@@ -52,7 +52,8 @@ interface DynamicEditorSurfaceProps {
 	projectionContent: ReactNode;
 	onBack(): void;
 	onChangeView(view: DynamicEditorView): void;
-	onPreviewing(update: (current: boolean) => boolean): void;
+	onPreviewing(): void;
+	livePreview: boolean;
 	onPreviewPhase(value: number): void;
 	onSettingsAnchor(anchor: DOMRect | null): void;
 	onAddingLane(value: boolean): void;
@@ -99,6 +100,7 @@ function DynamicEditorHeader({
 	dynamic,
 	view,
 	previewing,
+	livePreview,
 	onBack,
 	onChangeView,
 	onPreviewing,
@@ -157,15 +159,14 @@ function DynamicEditorHeader({
 					actions: [
 						{
 							id: "preview",
-							label: previewing ? "■ Stop" : "▶ Preview",
+							label: previewing ? (livePreview ? "■ Stop live" : "■ Stop") : livePreview ? "▶ Preview live" : "▶ Preview",
 							active: previewing,
 							variant: previewing ? "danger" : "success",
 							className: "dynamic-preview-toggle",
-							onPress: () =>
-								onPreviewing((current) => {
-									if (current) onPreviewPhase(0);
-									return !current;
-								}),
+							onPress: () => {
+								if (previewing) onPreviewPhase(0);
+								onPreviewing();
+							},
 						},
 					],
 				},

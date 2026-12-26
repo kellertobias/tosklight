@@ -687,3 +687,48 @@ mod operation_witnesses {
         }
     }
 }
+
+#[test]
+fn editor_preview_checkpoint_preserves_live_bindings_but_excludes_audition_and_held_history() {
+    let mut origins = DynamicSourceOrigins::default();
+    let target = FixtureId::new();
+    let (id, key) = authored(&mut origins, target);
+    let expected = runtime(key, leaf(Some(id)));
+    let expected_origins = origins.snapshot();
+    let programmer_id = ProgrammerId(light_dynamics::EDITOR_PREVIEW_PROGRAMMER_ID);
+    let link = Uuid::new_v4();
+    let preview_key = DynamicSourceBinding::Authored {
+        instance_id: Uuid::new_v4(),
+        controller_id: light_dynamics::programmer_dynamic_controller_id(programmer_id, link),
+        target,
+        lane_id: Uuid::new_v4(),
+    };
+    let preview_id = origins
+        .bind(
+            preview_key,
+            DynamicSourceOrigin::Programmer {
+                programmer_id,
+                lane: DynamicProgrammerSourceLane::Live,
+                instance_link: link,
+                changed_at_millis: 110,
+                programmer_order: 4,
+            },
+        )
+        .unwrap();
+    let mut preview = runtime(preview_key, leaf(Some(preview_id)));
+    preview.instances[0].controllers[0].source = DynamicControllerSource::Programmer {
+        programmer_id: programmer_id.0,
+        instance_link: Some(link),
+    };
+    pack(&mut preview);
+    let mut combined = expected.clone();
+    combined.instances.extend(preview.instances);
+    let before = origins.snapshot();
+    let checkpoint =
+        DynamicRuntimeSourceCheckpoint::for_persistence(combined.clone(), origins.clone()).unwrap();
+    let (saved, catalogue) = checkpoint.restore().unwrap();
+    assert_eq!(saved, expected);
+    assert_eq!(catalogue.snapshot(), expected_origins);
+    assert_eq!(origins.snapshot(), before);
+    origins.validate_runtime(&combined).unwrap();
+}

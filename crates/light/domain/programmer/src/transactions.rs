@@ -187,6 +187,7 @@ impl ProgrammerRegistry {
             priority_revisions: crate::desk_stamp::DeskStamp::seeded(priority_revision),
             priority_changed_at: Arc::new(RwLock::new(Some(priority_changed_at))),
             mutation_gate: Arc::new(ReentrantMutex::new(())),
+            editor_preview: Arc::new(parking_lot::Mutex::new(self.editor_preview.lock().clone())),
             pending_output_cache: Arc::new(parking_lot::Mutex::new(None)),
             // A detached command suppresses command-line writes for the whole execution, staged
             // Programmer included: the staged command line is committed back over the live one.
@@ -228,6 +229,9 @@ impl ProgrammerRegistry {
         let mut live_command = self.command_state.write();
         let mut live_selection = self.selection_context.write();
         let mut live_alignment = self.alignment_context.write();
+        if state.blind || state.preview || staged.editor_preview.lock().is_none() {
+            self.cancel_editor_preview(None);
+        }
         *live_state = Some(state);
         *live_command = command;
         *live_selection = selection;

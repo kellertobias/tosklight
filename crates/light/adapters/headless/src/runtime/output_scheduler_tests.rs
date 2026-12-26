@@ -190,6 +190,56 @@ fn dynamic_playback_full_control_requires_complete_persistent_coverage_and_honor
 }
 
 #[test]
+fn editor_preview_never_triggers_playback_full_control_auto_off() {
+    let engine = Engine::new(ProgrammerRegistry::default());
+    let playing = Uuid::new_v4();
+    let preview = Uuid::new_v4();
+    let target = FixtureId::new();
+    let samples = vec![
+        dynamic_sample(playing, target, "intensity", 10, 100),
+        dynamic_sample(preview, target, "intensity", 11, 101),
+    ];
+    let mut runtime = runtime_with_controllers(vec![
+        dynamic_controller(
+            playing,
+            DynamicControllerSource::playback(1, 1).unwrap(),
+            10,
+            100,
+        ),
+        dynamic_controller(
+            preview,
+            DynamicControllerSource::Programmer {
+                programmer_id: light_dynamics::EDITOR_PREVIEW_PROGRAMMER_ID,
+                instance_link: Some(Uuid::new_v4()),
+            },
+            11,
+            101,
+        ),
+    ]);
+    let mut preview_instance = runtime.instances[0].clone();
+    preview_instance.id = Uuid::new_v4();
+    preview_instance.controllers.remove(0);
+    runtime.instances[0].controllers.truncate(1);
+    let initial = runtime.clone();
+    runtime.instances.push(preview_instance);
+    assert!(dynamic_transition_events(&initial, &runtime, 120).is_empty());
+    assert!(dynamic_transition_events(&runtime, &initial, 140).is_empty());
+    let controls = HashMap::from([(playing, dynamic_playback_control(1, true, false))]);
+    assert!(
+        fully_controlled_dynamic_playbacks(
+            &engine,
+            &samples,
+            &controls,
+            &runtime,
+            &[],
+            &[],
+            engine.application_time()
+        )
+        .is_empty()
+    );
+}
+
+#[test]
 fn temporary_dynamic_playback_coverage_never_triggers_full_control_auto_off() {
     let engine = Engine::new(ProgrammerRegistry::default());
     let source_controller = Uuid::new_v4();

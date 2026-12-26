@@ -103,9 +103,11 @@ scenario(
 				});
 			}
 		};
+		await t.builtIn.open(PaneType.Fixtures);
 		for (const phase of [0.25, 0.5, 0.75]) {
 			await t.clock.advanceBy(`${CYCLE_MILLIS / 4}ms`);
 			await expectCircle(phase);
+			await t.dynamic.editor.expect.positionCenters();
 		}
 	},
 );
@@ -133,6 +135,41 @@ scenario(
 			{ family: "color", component: "white_blend" },
 			{ family: "zoom" },
 		]);
+		await t.dynamic.editor.expect.noError();
+	},
+);
+
+scenario(
+	"BENCH-DYNAMIC-EDITOR-003",
+	"Preview follows edits on live DMX and stays local in Preload",
+	async (t) => {
+		await t.show.use(Show.Empty);
+		await t.app.open();
+		await t.app.expect.ready();
+		await t.timing.programmerFade.via.api.set("0s");
+		await t.patch.via.api.add({number: 1, name: "Preview", address: "1.1", ...MOVER});
+		await t.selection.fixtures.via.api.items(1);
+		await t.builtIn.open(PaneType.Dynamics);
+		await t.dynamic.editor.create(1, {group: "position", attribute: "Pan"});
+		const expectPan = (degrees: number) => t.expectFixtureDMX(fixture(1), {
+			"Pan coarse": angle("pan", degrees),
+		});
+		await t.dynamic.editor.preview(true);
+		await t.clock.advanceBy("1000ms");
+		await expectPan(45);
+		await t.dynamic.editor.setEncoder("Amplitude", "90");
+		await t.dynamic.editor.expect.encoder("Amplitude", "90°");
+		await t.clock.advanceBy("2000ms");
+		await expectPan(-90);
+		await t.dynamic.editor.stopPreview();
+		await t.clock.advanceStep();
+		await expectPan(0);
+		await t.preload.start();
+		await t.preload.expect.active();
+		await t.dynamic.editor.preview(false);
+		await t.clock.advanceBy("1000ms");
+		await expectPan(0);
+		await t.dynamic.editor.stopPreview();
 		await t.dynamic.editor.expect.noError();
 	},
 );

@@ -65,6 +65,7 @@ pub struct ProgrammerRegistry {
     /// because public mutation helpers compose other public helpers (for example,
     /// `activate_preload` calls `activate_preload_at`).
     pub(crate) mutation_gate: Arc<ReentrantMutex<()>>,
+    pub(crate) editor_preview: Arc<Mutex<Option<crate::editor_preview::EditorPreview>>>,
     /// Immutable pending values for output readers, reused until the pending edit stamp moves.
     pub(crate) pending_output_cache: Arc<Mutex<Option<PendingOutputCache>>>,
     /// Nesting depth of the detached-command scopes currently open on this desk. While it is
@@ -104,6 +105,7 @@ impl ProgrammerRegistry {
             priority_revisions: crate::desk_stamp::DeskStamp::default(),
             priority_changed_at: Arc::default(),
             mutation_gate: Arc::new(ReentrantMutex::new(())),
+            editor_preview: Arc::default(),
             pending_output_cache: Arc::new(Mutex::new(None)),
             command_line_writes_suppressed: Arc::default(),
             desk: crate::DeskAuthority::default(),
@@ -221,6 +223,7 @@ impl ProgrammerRegistry {
     /// revisions so an old client cursor can never become current again.
     pub fn reset_all(&self) {
         self.with_all_mutation_gates(|| {
+            self.cancel_editor_preview(None);
             *self.state.write() = None;
             self.sessions.write().clear();
             self.desk.release();
@@ -393,6 +396,9 @@ impl ProgrammerRegistry {
         if let Some(value) = preview {
             state.preview = value;
         }
+        if state.blind || state.preview {
+            self.cancel_editor_preview(None);
+        }
         let _ = highlight;
         state.highlight = false;
         if let Some(value) = active_context {
@@ -405,6 +411,7 @@ impl ProgrammerRegistry {
     pub fn clear_values(&self, session: SessionId) -> bool {
         let mutation_gate = self.mutation_gate();
         let _mutation_guard = mutation_gate.lock();
+        self.cancel_editor_preview(None);
         self.close_selection_gesture(session);
         let mut states = self.state.write();
         let Some(state) = states.as_mut() else {
@@ -429,6 +436,7 @@ impl ProgrammerRegistry {
     pub fn disconnect(&self, session: SessionId) {
         let mutation_gate = self.mutation_gate();
         let _mutation_guard = mutation_gate.lock();
+        self.cancel_editor_preview(Some(session));
         self.sessions.write().remove(&session);
         let still_connected = !self.sessions.read().is_empty();
         if let Some(state) = self.state.write().as_mut() {
@@ -447,6 +455,7 @@ impl ProgrammerRegistry {
         let mutation_gate = self.mutation_gate();
         let _mutation_guard = mutation_gate.lock();
         self.sessions.write().clear();
+        self.cancel_editor_preview(None);
         let Some(state) = self.state.write().take() else {
             return false;
         };
@@ -592,17 +601,11 @@ impl ProgrammerRegistry {
             preload_playback_actions,
             priority: Some(state.priority),
             output_states: vec![output_state],
-            normal_dynamics: has_sessions
-                .then(|| {
-                    (
-                        state.id.0,
-                        state.priority,
-                        Arc::clone(&state.dynamic_values),
-                        Arc::clone(&state.preload_dynamic_active),
-                    )
-                })
-                .into_iter()
-                .collect(),
+            normal_dynamics: if has_sessions {
+                self.output_dynamic_sources(state)
+            } else {
+                Vec::new()
+            },
             preload: Some(ProgrammerPreloadOutputSource {
                 pending,
                 active_values: Arc::clone(&state.preload_active),
@@ -618,16 +621,9 @@ impl ProgrammerRegistry {
         }
         self.state
             .read()
-            .iter()
-            .map(|state| {
-                (
-                    state.id.0,
-                    state.priority,
-                    Arc::clone(&state.dynamic_values),
-                    Arc::clone(&state.preload_dynamic_active),
-                )
-            })
-            .collect()
+            .as_ref()
+            .map(|state| self.output_dynamic_sources(state))
+            .unwrap_or_default()
     }
 
     /// The desk's Programmer as each connected surface sees it.

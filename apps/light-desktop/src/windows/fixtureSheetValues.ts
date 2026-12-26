@@ -67,7 +67,7 @@ export type FixtureSheetGroupValues = Record<
 export const FIXTURE_SHEET_COMMANDED_POSITION = "position:commanded";
 
 /**
- * The Position cell shows the pose the fixture is actually commanded to, the same readout the
+ * Outside a Position Dynamic, the cell reads the commanded pose, the same readout the
  * Pan/Tilt encoders show: an idle mover at its declared default pose, a programmed one at its
  * achieved Angles. The server lists each requested owner with one common commanded pair in
  * `commanded_positions`; it is indexed here under {@link FIXTURE_SHEET_COMMANDED_POSITION}.
@@ -78,11 +78,18 @@ export function withCommandedPositions(
 ): VisualizationSnapshot | null {
 	const owners = snapshot?.commanded_positions;
 	if (!snapshot || !owners?.length) return snapshot;
+	// A moving commanded pose is the sampled output of the Dynamic. The sheet
+	// already has this owner's ordinary Position (or its declared default).
+	const animated = new Set(
+		(snapshot.dynamic_stack ?? [])
+			.filter((entry) => entry.entry_type === "dynamic" && entry.attribute === "position")
+			.map((entry) => entry.fixture_id),
+	);
 	return {
 		...snapshot,
 		values: [
 			...snapshot.values,
-			...owners.map((owner) => ({
+			...owners.filter((owner) => !animated.has(owner.fixture_id)).map((owner) => ({
 				fixture_id: owner.fixture_id,
 				attribute: FIXTURE_SHEET_COMMANDED_POSITION,
 				value: {
@@ -257,10 +264,10 @@ export function fixtureSheetGroupValues({
 							: formatFixtureSheetValue(preloadValue, descriptor, target),
 					source,
 					dynamics: [
-						...(group === "color" && index === 0
+						...((group === "color" || group === "position") && index === 0 && descriptor.id !== group
 							? [
-									...dynamicIdentities(dynamicStack, "color", "normal"),
-									...dynamicIdentities(preloadDynamicStack, "color", "preload"),
+									...dynamicIdentities(dynamicStack, group, "normal"),
+									...dynamicIdentities(preloadDynamicStack, group, "preload"),
 								]
 							: []),
 						...dynamicIdentities(

@@ -43,7 +43,10 @@ impl DynamicRuntime {
                 .get(&request.definition_id)
                 .ok_or(DynamicRuntimeError::MissingDefinition)?,
         );
-        let bound = !matches!(definition.target_binding, DynamicTargetBinding::Targetless);
+        // An audition owns a separate clock even when the real Dynamic uses the singleton
+        // for its Group. Sharing could restart a completed one-shot or unpause a playback.
+        let bound = !request.controller.source.is_editor_preview()
+            && !matches!(definition.target_binding, DynamicTargetBinding::Targetless);
         let existing = self.existing_start_instance(&request, &definition, bound, resolved_id)?;
         if let Some(instance_id) = existing {
             self.restart_existing_instance(instance_id, &request);
@@ -142,6 +145,8 @@ impl DynamicRuntime {
                     controller
                         .source
                         .same_runtime_owner(&request.controller.source)
+                        && (!controller.source.is_editor_preview()
+                            || controller.id == request.controller.id)
                 })
         };
         let existing = if let Some(expected) = resolved_id {

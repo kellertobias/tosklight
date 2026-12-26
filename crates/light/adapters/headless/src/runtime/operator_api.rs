@@ -328,7 +328,10 @@ pub(super) async fn visualization_snapshot(
                 fixture_ids.as_ref(),
             ))
             .map_err(|error| ApiError::internal(error.to_string()))?;
-        // TL-552: the sheet's Pan/Tilt read the commanded pose, as the encoders do.
+        // Only a pose without modulation can stand in for the ordinary Position.
+        // Include declared defaults when an animated mover has no stored center.
+        add_dynamic_position_defaults(&state, &mut snapshot, &ordinary);
+        // TL-552: unmodulated Pan/Tilt read the commanded pose, as the encoders do.
         if !query.preload
             && let Some(ids) = &fixture_ids
             && let Some(object) = snapshot.as_object_mut()
@@ -491,6 +494,43 @@ fn project_fixture_sheet_snapshot(
     }
     if let Some(fixture_ids) = fixture_ids {
         retain_visualization_fixtures(snapshot, fixture_ids);
+    }
+}
+
+fn add_dynamic_position_defaults(
+    state: &AppState,
+    snapshot: &mut serde_json::Value,
+    ordinary: &light_engine::ResolvedValues,
+) {
+    use light_core::programming::ProgrammingOwner;
+    let Some(stack) = snapshot["dynamic_stack"].as_array() else {
+        return;
+    };
+    let owners = stack
+        .iter()
+        .filter(|entry| entry["entry_type"] == "dynamic" && entry["attribute"] == "position")
+        .filter_map(|entry| Uuid::parse_str(entry["fixture_id"].as_str()?).ok())
+        .map(light_core::FixtureId)
+        .filter(|id| !ordinary.contains_key(&(*id, ProgrammingOwner::Position.key())))
+        .collect::<HashSet<_>>();
+    if owners.is_empty() {
+        return;
+    }
+    let Some(values) = snapshot["values"].as_array_mut() else {
+        return;
+    };
+    let patch = state.output.snapshot();
+    for owner in owners {
+        if let Some(value) =
+            state
+                .output
+                .engine()
+                .declared_default_family(&patch, owner, ProgrammingOwner::Position)
+        {
+            values.push(
+                serde_json::json!({"fixture_id": owner.0, "attribute": "position", "value": value}),
+            );
+        }
     }
 }
 

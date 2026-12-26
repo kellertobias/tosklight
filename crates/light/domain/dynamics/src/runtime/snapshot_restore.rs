@@ -64,6 +64,7 @@ impl DynamicRuntime {
         {
             Arc::make_mut(tape).restore_operation_emissions();
         }
+        let preview = stored.is_editor_preview();
         let retained_lanes = self.compile_programming_lanes(&stored.definition)?;
         // Validate the historical owner first, even when the current pool has changed.
         let retained_presets = preset_values::PresetValues::compile(
@@ -85,7 +86,17 @@ impl DynamicRuntime {
         let definition = installed
             .cloned()
             .unwrap_or_else(|| Arc::clone(&stored.definition));
-        let bound = !matches!(definition.target_binding, DynamicTargetBinding::Targetless);
+        if stored
+            .controllers
+            .iter()
+            .any(|controller| controller.source.is_editor_preview() != preview)
+        {
+            return Err(DynamicRuntimeError::InvalidSnapshot(
+                "Editor preview cannot share a Dynamic clock with other owners".into(),
+            ));
+        }
+        let bound =
+            !preview && !matches!(definition.target_binding, DynamicTargetBinding::Targetless);
         let programming_lanes = if installed.is_some() {
             self.compiled_lanes[&definition.id].clone()
         } else {

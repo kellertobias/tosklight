@@ -332,6 +332,8 @@ fn dynamics(config: &Config) -> Vec<String> {
         DynamicRuntimeInstanceProjection::decl(config),
         DynamicRuntimeStopOwner::decl(config),
         DynamicRuntimeControllerProjection::decl(config),
+        DynamicPreviewOperation::decl(config),
+        DynamicPreviewRequest::decl(config),
         DynamicStartLiveActionRequest::decl(config),
         DynamicOffLiveActionRequest::decl(config),
         DynamicControllerLiveActionRequest::decl(config),

@@ -850,7 +850,9 @@ impl DynamicRuntime {
                 );
             }
             self.instances.remove(&instance_id);
-            self.bound_instances.remove(&definition_id);
+            if self.bound_instances.get(&definition_id) == Some(&instance_id) {
+                self.bound_instances.remove(&definition_id);
+            }
             return Ok(true);
         }
         reconcile_pause(instance, self.global_paused, now_millis);
@@ -1115,9 +1117,14 @@ impl DynamicRuntime {
         self.instances.len()
     }
 
+    /// Only persistent owners lock target editing. An audition follows editor changes.
     pub fn is_definition_running(&self, definition_id: Uuid) -> bool {
-        self.instances
-            .values()
-            .any(|instance| instance.definition.id == definition_id)
+        self.instances.values().any(|instance| {
+            instance.definition.id == definition_id
+                && instance
+                    .controllers
+                    .values()
+                    .any(|controller| !controller.source.is_editor_preview())
+        })
     }
 }

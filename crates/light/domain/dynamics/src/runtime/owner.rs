@@ -6,6 +6,10 @@
 use super::*;
 
 impl DynamicControllerSource {
+    pub fn is_editor_preview(&self) -> bool {
+        matches!(self, Self::Programmer { programmer_id, .. } if *programmer_id == crate::EDITOR_PREVIEW_PROGRAMMER_ID)
+    }
+
     pub fn playback(page: u8, position: u16) -> Result<Self, DynamicRuntimeError> {
         if !(1..=99).contains(&page) || !(1..=1000).contains(&position) {
             return Err(DynamicRuntimeError::InvalidController);

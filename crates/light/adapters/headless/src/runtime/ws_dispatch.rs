@@ -196,7 +196,8 @@ fn live_action_timing(action: &LiveAction) -> Option<(&'static str, bool)> {
         LiveAction::ProgrammingAlign(_) => Some(("align", true)),
         LiveAction::FixtureControl(_) => Some(("fixture_control", true)),
         LiveAction::FixtureControls(_) => Some(("fixture_controls", true)),
-        LiveAction::DynamicToggle(_)
+        LiveAction::DynamicPreview(_)
+        | LiveAction::DynamicToggle(_)
         | LiveAction::DynamicStart(_)
         | LiveAction::DynamicOff(_)
         | LiveAction::DynamicSize(_)
@@ -568,6 +569,10 @@ fn dispatch_dynamic_action(
 ) -> ActionOutput {
     run_interaction_with_activation(state, session, context, dynamic_activation_held, || {
         let result = match action {
+            LiveAction::DynamicPreview(request) => {
+                super::dynamics_http::preview_action(state, session, context, request)
+                    .map(serde_json::Value::Bool)
+            }
             LiveAction::DynamicToggle(request) => {
                 dispatch_dynamic_toggle(state, session, context, request)
             }
@@ -613,7 +618,8 @@ fn dispatch_timecode(
 fn is_dynamic_action(action: &LiveAction) -> bool {
     matches!(
         action,
-        LiveAction::DynamicToggle(_)
+        LiveAction::DynamicPreview(_)
+            | LiveAction::DynamicToggle(_)
             | LiveAction::DynamicStart(_)
             | LiveAction::DynamicOff(_)
             | LiveAction::DynamicSize(_)

@@ -365,6 +365,37 @@ fn untrimmed_lane(dynamic_stack: bool) -> VisualizationLaneSnapshot {
 }
 
 #[test]
+fn programming_stack_keeps_one_static_center_per_owner_and_separate_live_samples() {
+    use light_wire::v2::preload_values::ProgrammingPreloadAttributeValue::Normalized;
+    let mut snapshot = untrimmed_lane(true);
+    let mut second = snapshot.dynamic_stack[0].clone();
+    second.value = Some(Normalized(0.9));
+    second.resolved_value = Some(Normalized(0.2));
+    snapshot.dynamic_stack.push(second.clone());
+    second.fixture_id = uuid::Uuid::new_v4();
+    snapshot.dynamic_stack.push(second);
+    static_centers::append_centers(&mut snapshot.dynamic_stack, |_, _| {
+        Some(light_core::AttributeValue::Normalized(0.35))
+    });
+    trim_lane_snapshot(&mut snapshot, claim(true, false));
+    assert_eq!(snapshot.dynamic_stack.len(), 5);
+    assert!(
+        snapshot.dynamic_stack[..3]
+            .iter()
+            .all(|entry| entry.value.is_none() && entry.resolved_value.is_none())
+    );
+    for center in &snapshot.dynamic_stack[3..] {
+        assert_eq!(
+            center.entry_type,
+            VisualizationStackEntryType::OrdinaryStatic
+        );
+        assert_eq!(center.value, Some(Normalized(0.35)));
+        assert_eq!(center.resolved_value, None);
+    }
+    assert_eq!(snapshot.values[0].value, Normalized(0.5));
+}
+
+#[test]
 fn a_dynamic_stack_claim_receives_the_same_values_on_refresh_and_reuse_frames() {
     for (complete, expected) in [
         (false, &["intensity"][..]),

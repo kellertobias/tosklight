@@ -33,6 +33,7 @@ function projection(
 		dynamicProgrammerValues: [],
 		normalized: new Map(),
 		normalizedByFixture: new Map(),
+		centers: new Map(),
 		discrete: new Map(),
 		discreteByFixture: new Map(),
 		encoderGroups: [],

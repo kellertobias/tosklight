@@ -6,6 +6,7 @@ import type {
 	ProgrammingTargetReference,
 } from "../../../../api/familyEncoderModels";
 import type { PositionRepresentation } from "../../../../features/programmerValues/positionGestureSession";
+import type { DynamicCenters } from "../dynamicCenters";
 import {
 	MIXED_LABEL,
 	presentNumber,
@@ -21,7 +22,8 @@ import {
 /**
  * Encoder readouts of semantic slots (TL-549/550/551 UI foundation).
  *
- * - Pan/Tilt read the resolved commanded angles of the displayed source (TL-594 readouts) and
+ * - While Position is animated, Pan/Tilt read its ordinary center.
+ * - Otherwise Pan/Tilt read the resolved commanded angles of the displayed source (TL-594) and
  *   say so, naming a Target as their provenance (TL-652: From XYZ / From Point); divergent
  *   copies read their real minimum...maximum, never an average. Without a readout they fall
  *   back to the requested Angles, labelled requested.
@@ -125,10 +127,16 @@ function resolvedAngles(
 	slot: FamilyEncoderComponentSlot,
 	readouts: OutputReadoutSnapshot | null,
 	programmerValues: readonly ProgrammerValueEntry[],
+	centers?: DynamicCenters,
 ): FamilySlotDisplay | null {
 	const axis = slot.component.kind;
 	if ((axis !== "pan" && axis !== "tilt") || !readouts) return null;
+	const animated: string[] = [];
 	const owners = slot.fixture_ids.flatMap((id) => {
+		if (centers?.get(id)?.has("position")) {
+			animated.push(id);
+			return [];
+		}
 		const owner = readouts.owners.find((entry) => entry.fixture_id === id);
 		return owner?.position.available ? [owner.position] : [];
 	});
@@ -139,8 +147,17 @@ function resolvedAngles(
 	const values = owners.flatMap((position) =>
 		position.common ? [pick(position.common)] : position.commands.map(pick),
 	);
+	// In a mixed selection the unmodulated fixtures still contribute their commanded
+	// pose, including divergent copies. Animated fixtures contribute their centers.
+	if (animated.length) {
+		const intents = requestedSlotIntents({ ...slot, fixture_ids: animated }, programmerValues);
+		const numbers = scalarValues(intents);
+		if (!numbers || numbers.length !== animated.length) return null;
+		values.push(...numbers);
+	}
+	const source = animated.length ? "requested" : "resolved";
 	const provenance = positionTargetProvenance(
-		withFrameRequests(programmerValues, readouts, slot.fixture_ids),
+		withFrameRequests(programmerValues, readouts, slot.fixture_ids, centers),
 		slot.fixture_ids,
 	);
 	const tagged = provenance ? { provenance } : {};
@@ -153,7 +170,7 @@ function resolvedAngles(
 		return {
 			value: first,
 			text: presentNumber(first, slot.descriptor).text,
-			source: "resolved",
+			source,
 			...tagged,
 		};
 	// An owner that reports neither a common pose nor its copies cannot bound the range.
@@ -161,7 +178,7 @@ function resolvedAngles(
 	return {
 		value: null,
 		text: (complete && presentNumericRange(values, slot.descriptor)) || MIXED_LABEL,
-		source: "resolved",
+		source,
 		...tagged,
 	};
 }
@@ -198,15 +215,16 @@ export function familySlotDisplay(
 	input: {
 		programmerValues: readonly ProgrammerValueEntry[];
 		readouts: OutputReadoutSnapshot | null;
+		centers?: DynamicCenters;
 	},
 ): FamilySlotDisplay {
-	const resolved = resolvedAngles(slot, input.readouts, input.programmerValues);
-	if (resolved) return resolved;
 	const position = slot.descriptor.owner === "position";
+	const resolved = resolvedAngles(slot, input.readouts, input.programmerValues, input.centers);
+	if (resolved) return resolved;
 	const intents = requestedSlotIntents(
 		slot,
 		position
-			? withFrameRequests(input.programmerValues, input.readouts, slot.fixture_ids)
+			? withFrameRequests(input.programmerValues, input.readouts, slot.fixture_ids, input.centers)
 			: input.programmerValues,
 	);
 	const presented = presentScalarSelection(intents, slot.descriptor);

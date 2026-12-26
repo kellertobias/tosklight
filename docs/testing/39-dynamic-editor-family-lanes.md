@@ -39,7 +39,8 @@ Pan 450° and Tilt 300° of travel, centred on home.
    stored Tilt lane swings 30 degrees around Current on a cosine. No error is shown.
 6. In **Settings → Targets**, tap **Take Selection**, go back to the pool and tap tile 1.
 7. Each quarter cycle, mover 1 sits at Pan 90° sin(phase) and Tilt 30° cos(phase) around home,
-   and mover 2 half a cycle further on: the beams draw circles.
+   and mover 2 half a cycle further on: the beams draw circles. In Fixtures, both Position cells keep their home angles,
+   the Dynamic indicators remain visible and the Pan encoder shows a single 0° center.
 
 ## BENCH-DYNAMIC-EDITOR-002 — Color and Zoom lanes
 
@@ -49,3 +50,12 @@ Pan 450° and Tilt 300° of travel, centred on home.
    **Bottom · 10°** and **Top · 40°** of beam opening.
 3. The stored Dynamic holds a semantic Red recipe lane, a White Blend lane and a Zoom lane in
    degrees, and no error is shown.
+
+## BENCH-DYNAMIC-EDITOR-003 — Live Preview and Preload
+
+1. Select the first mover, create a Pan Dynamic and press **Preview live**.
+2. After one second the Pan channel reaches 45°. Enter 90° for Amplitude. At three seconds
+   the Pan channel reaches −90° on the same cycle.
+3. Press **Stop live**. The Pan channel returns to home.
+4. Enter Preload and press **Preview**. The animation runs in the editor while Pan stays at home.
+   Stop the preview and verify the editor shows no error.

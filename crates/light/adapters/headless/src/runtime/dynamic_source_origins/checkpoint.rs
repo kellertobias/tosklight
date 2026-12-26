@@ -27,6 +27,30 @@ impl DynamicRuntimeSourceCheckpoint {
         })
     }
 
+    /// Remove transient editor ownership from the checkpoint copy only. Live sampling still
+    /// needs the corresponding bindings and retained expression history after a save.
+    pub fn for_persistence(
+        mut runtime: DynamicRuntimeSnapshot,
+        mut origins: DynamicSourceOrigins,
+    ) -> Result<Self, IntentError> {
+        let count = runtime.instances.len();
+        runtime
+            .instances
+            .retain(|instance| !instance.is_editor_preview());
+        if runtime.instances.len() != count {
+            origins.retain_bindings(|record| {
+                !matches!(record.origin,
+                    DynamicSourceOrigin::Programmer { programmer_id, .. }
+                        if programmer_id.0 == light_dynamics::EDITOR_PREVIEW_PROGRAMMER_ID)
+            });
+            origins.prune_runtime(&runtime)?;
+        }
+        Ok(Self {
+            runtime,
+            origins: Some(origins.snapshot()),
+        })
+    }
+
     /// This constructs a candidate pair only. The caller validates/restores the runtime before
     /// atomically publishing either side, preserving the previous pair if either check fails.
     pub fn restore(self) -> Result<(DynamicRuntimeSnapshot, DynamicSourceOrigins), IntentError> {

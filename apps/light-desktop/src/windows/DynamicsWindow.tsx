@@ -35,6 +35,7 @@ import { useDynamicEditorSession } from "../features/dynamics/DynamicEditorSessi
 import { DynamicMutationWriter } from "../features/dynamics/DynamicMutationWriter";
 import { DynamicLaneSymbol } from "../features/dynamics/DynamicLaneSymbol";
 import { dynamicLaneChoices } from "../features/dynamics/laneDomain";
+import { useProgrammerCaptureModeView } from "../features/programmerCaptureMode/ProgrammerCaptureModeView";
 import { useDynamicsActions } from "../features/dynamics/DynamicsActionsContext";
 import {
 	useProgrammingCommandLineActions,
@@ -134,6 +135,7 @@ export function DynamicsWindow({
 	if (selected)
 		return (
 			<ConnectedDynamicEditor
+				active={active}
 				selected={selected}
 				compact={compact}
 				busy={busy}
@@ -187,13 +189,7 @@ export function DynamicsWindow({
 			}}
 			onCreate={create}
 			onOpen={(dynamic) => {
-				openEditor({
-					dynamicId: dynamic.id,
-					task: "curves",
-					encoderPage: 1,
-					primaryLaneId: dynamic.body.lanes[0]?.id ?? null,
-					primaryKeyframeIndex: 0,
-				});
+				openEditor(initialEditorSession(dynamic));
 				setSelectedId(dynamic.id);
 			}}
 			onDelete={(dynamic) =>
@@ -222,6 +218,16 @@ export function DynamicsWindow({
 			onClearShift={() => dispatch({ type: "SET_SHIFT_ARMED", value: false })}
 		/>
 	);
+}
+
+function initialEditorSession(dynamic: DynamicObject) {
+	return {
+		dynamicId: dynamic.id,
+		task: "curves" as const,
+		encoderPage: 1 as const,
+		primaryLaneId: dynamic.body.lanes[0]?.id ?? null,
+		primaryKeyframeIndex: 0,
+	};
 }
 
 function manualSpeedGroupBpms(speedGroups: SpeedGroupRuntimeView["projection"]) {
@@ -350,6 +356,7 @@ type ConnectedDynamicEditorProps = Omit<
 	DynamicEditorProps,
 	"dynamic" | "onBack" | "onDelete" | "onMove" | "onCopy" | "onSpeedGroupTap"
 > & {
+	active: boolean;
 	selected: DynamicObject;
 	showId: ReturnType<typeof useActiveShowId>;
 	api: NonNullable<ReturnType<typeof useDynamicsActions>>;
@@ -458,6 +465,7 @@ function useDynamicSpatialCallbacks({
 }
 
 function ConnectedDynamicEditor({
+	active,
 	selected,
 	showId,
 	api,
@@ -470,6 +478,7 @@ function ConnectedDynamicEditor({
 	onMutate,
 	...view
 }: ConnectedDynamicEditorProps) {
+	const capture = useProgrammerCaptureModeView(active);
 	const { loadSpatialPreview, applySpatialMapping } =
 		useDynamicSpatialCallbacks({
 			selected,
@@ -479,6 +488,13 @@ function ConnectedDynamicEditor({
 	return (
 		<DynamicEditor
 			{...view}
+			key={JSON.stringify([showId, selected.id])}
+			previewOutput={showId ? {
+				api: api.dynamics,
+				showId,
+				enabled: active,
+				live: Boolean(capture && !capture.blind && !capture.preview),
+			} : undefined}
 			dynamic={selected}
 			onBack={onBack}
 			onMutate={onMutate}

@@ -80,6 +80,7 @@ struct DynamicControllerHttpActionOutcome {
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v2/dynamics/runtime", get(runtime_snapshot))
+        .route("/api/v2/dynamics/preview", post(preview))
         .route("/api/v2/dynamics/{dynamic_id}/toggle", post(toggle))
         .route("/api/v2/dynamics/{dynamic_id}/start", post(start))
         .route("/api/v2/dynamic-instances/{instance_id}/off", post(off))
@@ -115,7 +116,7 @@ async fn runtime_snapshot(
     let instances = snapshot
         .instances
         .into_iter()
-        .filter(|instance| !instance.completed)
+        .filter(|instance| !instance.completed && !instance.is_editor_preview())
         .map(|instance| {
             runtime_instance_projection(
                 instance,
@@ -498,6 +499,54 @@ fn runtime_ungated_transition_mix(
         .saturating_sub(transition.activation_delay_millis) as f32
         / transition.activation_duration_millis as f32)
         .clamp(0.0, 1.0)
+}
+
+async fn preview(
+    State(state): State<AppState>,
+    show: ShowContext,
+    desk: DeskContext,
+    headers: HeaderMap,
+    TolerantJson(request): TolerantJson<light_wire::v2::dynamics::DynamicPreviewRequest>,
+) -> Result<Json<bool>, ApiError> {
+    let session = session_for_desk(&state, &headers, &desk)?;
+    show.verify(&state)?;
+    run_fire_and_forget_http_programming_action(state, session, move |state, session| {
+        preview_action(state, session, &context(session), request)
+    })
+    .await
+    .map(Json)
+}
+
+pub(super) fn preview_action(
+    state: &AppState,
+    session: &super::Session,
+    context: &ActionContext,
+    request: light_wire::v2::dynamics::DynamicPreviewRequest,
+) -> Result<bool, String> {
+    use light_wire::v2::dynamics::DynamicPreviewOperation;
+    if !state
+        .active_show
+        .current()
+        .is_some_and(|show| show.id.0 == request.show_id)
+    {
+        return Err("The active show changed. Reopen the Dynamic.".into());
+    }
+    let ports = ServerDynamicsPorts { state, session };
+    match request.operation {
+        DynamicPreviewOperation::Stop => {
+            state
+                .dynamics
+                .stop_preview(context, request.preview_id, &ports)
+        }
+        operation => state.dynamics.preview(
+            context,
+            request.dynamic_id,
+            request.preview_id,
+            operation == DynamicPreviewOperation::Start,
+            &ports,
+        ),
+    }
+    .map_err(|error| error.message)
 }
 
 async fn start(

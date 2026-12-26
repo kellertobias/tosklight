@@ -585,3 +585,64 @@ fn contract_zero_with_the_opt_in_set_keeps_the_legacy_path() {
     assert!(bench.family.take_published().is_none());
     assert_eq!(bench.last_accepted(), [None, None, None, None]);
 }
+
+#[test]
+fn editor_preview_changes_real_slots_without_recording_or_leaking_through_preload() {
+    for opted_in in [false, true] {
+        let (show, definition) = (Show::new(), definition());
+        let bench = Bench::new(&show, &definition, PROGRAMMING_CONTRACT_VERSION, opted_in);
+        let token = Uuid::new_v4();
+        let level = || bench.frame().rendered.universes[&6][0];
+        let underlay = level();
+        let undo = bench.programmers.undo_depth(bench.session);
+        let preview = |start| {
+            bench.programmers.update_editor_preview(
+                bench.session,
+                token,
+                &definition,
+                vec![show.dimmer],
+                start,
+            )
+        };
+        assert!(preview(true));
+        let first = level();
+        bench.clock.advance_millis(220);
+        assert!(preview(false));
+        assert_ne!(first, level());
+        assert_eq!(bench.programmers.undo_depth(bench.session), undo);
+        assert!(
+            bench
+                .programmers
+                .get(bench.session)
+                .unwrap()
+                .dynamic_values
+                .is_empty()
+        );
+        bench
+            .programmers
+            .stop_editor_preview(bench.session, Uuid::new_v4());
+        assert!(preview(false));
+        bench.programmers.stop_editor_preview(bench.session, token);
+        assert_eq!(level(), underlay);
+        for capture in [false, true] {
+            assert!(preview(true));
+            bench.clock.advance_millis(200);
+            assert_ne!(level(), underlay);
+            assert!(bench.programmers.arm_preload(bench.session, capture));
+            assert_eq!(level(), underlay);
+            assert!(!preview(true));
+            assert_eq!(level(), underlay);
+            assert!(
+                bench
+                    .programmers
+                    .get(bench.session)
+                    .unwrap()
+                    .preload_dynamic_pending
+                    .is_empty()
+            );
+            bench.programmers.release_preload(bench.session);
+            assert!(!preview(false));
+            assert_eq!(level(), underlay);
+        }
+    }
+}

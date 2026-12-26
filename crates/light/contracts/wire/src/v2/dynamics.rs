@@ -737,3 +737,20 @@ impl Default for DynamicPwmShapeProjection {
         }
     }
 }
+
+/// A preview is owned by one open editor. Only Start can create it.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DynamicPreviewOperation {
+    Start,
+    Renew,
+    Stop,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct DynamicPreviewRequest {
+    pub show_id: Uuid,
+    pub dynamic_id: Uuid,
+    pub preview_id: Uuid,
+    pub operation: DynamicPreviewOperation,
+}

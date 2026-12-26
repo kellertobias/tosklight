@@ -12,6 +12,7 @@ pub use helpers::{
 pub use programmer_checkpoint::normalize_programmer_dynamic_checkpoint;
 #[cfg(test)]
 mod controller_tests;
+mod editor_preview;
 mod preset_sources;
 pub use fix_at::{DynamicFixAtCaptureCommand, DynamicFixAtEnvironment};
 pub use preset_sources::{

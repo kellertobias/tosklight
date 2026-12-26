@@ -9,6 +9,7 @@ mod cue_recording;
 mod desk_authority;
 mod desk_stamp;
 mod dynamic_values;
+mod editor_preview;
 mod family_alignment;
 mod fixture_value_batch;
 mod group_recording;

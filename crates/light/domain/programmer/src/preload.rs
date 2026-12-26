@@ -425,6 +425,7 @@ impl ProgrammerRegistry {
             return false;
         };
         state.checkpoint();
+        self.cancel_editor_preview(None);
         state.blind = true;
         state.preload_capture_programmer = capture_programmer;
         state.last_activity = self.clock.now();

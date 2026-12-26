@@ -1635,3 +1635,58 @@ fn fat_logical_head_rejections_are_atomic_and_do_not_borrow_other_heads() {
     }
     let _ = std::fs::remove_dir_all(data_dir);
 }
+
+#[test]
+fn websocket_editor_preview_is_owned_by_the_editor_and_never_arms_the_show() {
+    use light_wire::v2::dynamics::{DynamicPreviewOperation as Op, DynamicPreviewRequest};
+    let (state, data_dir) = test_state();
+    let session = Session {
+        capability: light_core::SurfaceCapability::Programming,
+        id: SessionId::new(),
+        token: "editor-preview".into(),
+        connected: true,
+        desk: test_control_desk(),
+    };
+    state.programming.start(session.id);
+    state.sessions.insert_session(session.clone());
+    let fixture = light_core::FixtureId::new();
+    let dynamic_id = uuid::Uuid::new_v4();
+    state.output.replace_snapshot(light_engine::EngineSnapshot {
+        fixtures: vec![operational_fixture(fixture)].into(),
+        dynamics: vec![command_test_dynamic(dynamic_id, 1)].into(),
+        ..Default::default()
+    }).unwrap();
+    let show = state.installation.upsert_show("Editor", &data_dir.join("shows/preview.show").display().to_string(),false).unwrap();
+    let show_id = show.id.0;
+    state.active_show.replace_current(Some(show));
+    let preview = |operation, preview_id| {
+        let response = dispatch_live_action(&state, &session,
+            live_action_frame(&session, uuid::Uuid::new_v4().to_string(),
+                light_wire::v2::live_action::LiveAction::DynamicPreview(DynamicPreviewRequest {
+                    show_id, dynamic_id, preview_id, operation
+                })));
+        assert!(response.ok, "{:?}", response.error);
+        response.payload.unwrap().as_bool().unwrap()
+    };
+    let token = uuid::Uuid::new_v4();
+    let registry = state.programming.programmers();
+    assert!(!preview(Op::Start, token));
+    assert!(registry.selection(session.id).unwrap().selected.is_empty());
+    state.programming.select(session.id, [fixture]);
+    assert!(preview(Op::Start, token));
+    assert!(!preview(Op::Stop, uuid::Uuid::new_v4()));
+    assert!(preview(Op::Renew, token));
+    assert!(registry.get(session.id).unwrap().dynamic_values.is_empty());
+    assert_eq!(registry.capture_output_sources().normal_dynamics.len(), 2);
+    registry.clear_values(session.id);
+    assert!(!preview(Op::Renew, token));
+    assert_eq!(registry.capture_output_sources().normal_dynamics.len(), 1);
+    registry.arm_preload(session.id, false);
+    assert!(!preview(Op::Start, token));
+    registry.release_preload(session.id);
+    assert!(!preview(Op::Renew, token));
+    assert!(preview(Op::Start, token));
+    registry.disconnect(session.id);
+    assert!(registry.capture_output_sources().normal_dynamics.is_empty());
+    let _ = std::fs::remove_dir_all(data_dir);
+}

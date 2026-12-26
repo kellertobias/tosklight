@@ -122,6 +122,19 @@ export class BrowserDynamicEditor {
 		await expect(dialog).toBeHidden();
 	}
 
+	async preview(live: boolean): Promise<void> {
+		const button = this.editor.locator(".dynamic-preview-toggle");
+		await expect(button).toHaveText(live ? "▶ Preview live" : "▶ Preview");
+		await this.desk.click(button);
+		await expect(button).toHaveText(live ? "■ Stop live" : "■ Stop");
+	}
+
+	async stopPreview(): Promise<void> {
+		const button = this.editor.locator(".dynamic-preview-toggle");
+		await this.desk.click(button);
+		await expect(button).toHaveText(/Preview/);
+	}
+
 	/** Settings → Targets → Take Selection, then back to the pool. */
 	async takeSelectionAndClose(): Promise<void> {
 		await this.desk.click(
@@ -151,6 +164,20 @@ export class BrowserDynamicEditor {
 	}
 
 	readonly expect = {
+		/** Inspect the static centers while the two moving heads are out of phase. */
+		positionCenters: async () => {
+			const pan = this.page.getByRole("group", { name: /^Enc \d+ · Pan( · .+)?$/ });
+			if (!(await pan.isVisible()))
+				await this.desk.click(this.page.getByRole("button", { name: /^Position( \d+ of \d+)?$/ }));
+			const rows = this.page.locator(".fixture-window .ui-data-table-row:not(.header)");
+			for (const number of [1, 2]) {
+				const row = rows.filter({ hasText: "Mover " + number });
+				await expect(row.locator(".fixture-dynamic-stack").first()).toBeVisible();
+				await expect(row.locator(".fixture-sheet-group-presentation:has(.position-glyph) .fixture-sheet-value-text"))
+					.toHaveText(/^[-−]?0(?:\.0+)?°\s*\/\s*[-−]?0(?:\.0+)?°(?:\s*\/\s*0%)?$/);
+			}
+			await expect(pan.locator(".touch-encoder-value")).toHaveText(/^[-−]?0(?:\.0+)?°$/);
+		},
 		/** A lane encoder reads `display`, in the lane's own units. */
 		encoder: async (label: string, display: string) =>
 			expect(this.encoder(label)).toHaveText(display),

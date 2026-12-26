@@ -1,3 +1,4 @@
+import { useEditorPreview, type PreviewOutput } from "./useEditorPreview";
 import { ErrorAlert } from "@tosklight/ui";
 import { type ScalarDynamicLane } from "../../features/dynamics/laneModel";
 import { createDynamicLane } from "../../features/dynamics/editableLane";
@@ -51,6 +52,7 @@ export const curveComposerMethods = [
 ] as const;
 
 export interface DynamicEditorProps {
+	previewOutput?: PreviewOutput;
 	dynamic: DynamicObject;
 	compact: boolean;
 	busy: boolean;
@@ -105,6 +107,7 @@ function activeEditorLane(dynamic: DynamicObject, primaryLane: string | null) {
  * values and callbacks without creating a second version of the editor UI.
  */
 export function DynamicEditor({
+	previewOutput,
 	dynamic,
 	compact,
 	busy,
@@ -138,7 +141,8 @@ export function DynamicEditor({
 	);
 	const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
 	const [addingLane, setAddingLane] = useState(false);
-	const [previewing, setPreviewing] = useState(false);
+	const preview = useEditorPreview(dynamic, selection, previewOutput);
+	const { previewing } = preview;
 	const [previewPhase, setPreviewPhase] = useState(0);
 	const encoderPage =
 		session?.dynamicId === dynamic.id ? session.encoderPage : 1;
@@ -206,7 +210,7 @@ export function DynamicEditor({
 			dynamic={dynamic}
 			compact={compact}
 			busy={busy}
-			error={error}
+			error={error ?? preview.error}
 			attributes={attributes}
 			runtime={runtime}
 			speedGroupBpms={speedGroupBpms}
@@ -236,7 +240,8 @@ export function DynamicEditor({
 			}
 			onBack={onBack}
 			onChangeView={changeView}
-			onPreviewing={setPreviewing}
+			livePreview={preview.live}
+			onPreviewing={preview.toggle}
 			onPreviewPhase={setPreviewPhase}
 			onSettingsAnchor={setSettingsAnchor}
 			onAddingLane={setAddingLane}

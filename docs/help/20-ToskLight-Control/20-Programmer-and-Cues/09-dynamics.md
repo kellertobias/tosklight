@@ -13,6 +13,23 @@ its lanes drives) and starts nothing; the second tap starts it on that selection
 
 ![Dynamics editor](../../assets/screenshots/panes/dynamics.png)
 
+## Preview while editing
+
+**Preview live** sends the Dynamic to the rig. Check the stored target or, for a targetless
+Dynamic, the current selection before pressing it. Changes to the lanes take effect as you edit.
+**Stop live** or leaving the editor removes the temporary effect and reveals the underlying look.
+Preview adds nothing to the Programmer or a recorded Cue. Edits to the Dynamic itself are saved
+as usual and also affect any existing playback using it.
+
+Entering **Preload** ends a live preview, even if Programmer capture is off. In Preload,
+**Preview** animates only the editor. It queues nothing for Preload GO. A targetless Dynamic
+with no selection also previews locally on virtual fixtures. To send a local preview to the rig,
+stop it, leave Preload, check the target and press **Preview live**.
+
+During a Dynamic, read the static base in the Fixture Sheet and on the fixture encoders.
+Two movers swinging around the same Pan center show one Pan value even at opposite phases.
+Use Stage or the DMX view to inspect their motion.
+
 ## Speed and run mode
 
 In the Dynamics Speed view, the large tempo button taps the chosen Speed Group. While the Dynamic follows a Speed Group, the circle in the button's upper-right corner lights at the start of every beat of that group as the desk runs it, so it follows taps, tempo changes, and changes made on another surface or over OSC. It stays amber while the group is paused, and turns to a dashed outline when the desk is not answering. The Programmer's Dynamics Speed page shows no lane chooser, because Speed applies to every lane of the Dynamic alike.

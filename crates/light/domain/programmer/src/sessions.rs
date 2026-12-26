@@ -148,6 +148,7 @@ impl ProgrammerRegistry {
             shared.session_id = existing;
         }
         shared.command_line.clear();
+        self.cancel_editor_preview(None);
         *self.state.write() = Some(shared);
         self.invalidate_pending_output_cache();
     }

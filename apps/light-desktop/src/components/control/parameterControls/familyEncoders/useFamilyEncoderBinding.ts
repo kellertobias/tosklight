@@ -14,6 +14,7 @@ import { usePatchedFixtures } from "../../../../features/patch/PatchState";
 import type { FamilyGestureWriter } from "../../../../features/programmerValues/familyGestureSession";
 import { useProgrammerPreloadValuesActions } from "../../../../features/programmerPreloadValues/ProgrammerPreloadValuesView";
 import { useProgrammerValuesActions } from "../../../../features/programmerValues/ProgrammerValuesView";
+import { withDynamicCenters } from "../dynamicCenters";
 import type { ParameterFamily } from "../model";
 import {
 	immediateParameterTiming,
@@ -310,6 +311,10 @@ export function useFamilyEncoderBinding(
 			positionFixtures,
 		],
 	);
+	// Leases and edit targets keep the actual accepted frame. Only presentation
+	// uses ordinary centers, and Pending never borrows a Live frame.
+	const centers = projection.programmerValuesRoute === "normal" ? projection.centers : undefined;
+	const displayValues = useMemo(() => withDynamicCenters(values, centers), [values, centers]);
 	const target = () => editTarget(projection, values, positionFixtures);
 	const withSlot = (
 		index: number,
@@ -357,12 +362,12 @@ export function useFamilyEncoderBinding(
 		display: (index) => {
 			const slot = componentSlot(index);
 			if (isNativeSlot(slot) && slot) return native.display(slot);
-			const color = slot && colorSlotDisplay(slot, colorValues(projection, colorReadouts));
+			const color = slot && colorSlotDisplay(slot, { ...colorValues(projection, colorReadouts), centers });
 			if (color) return color;
 			if (slot?.edit === "target_reference") {
 				const shown = pointSlotDisplay(
 					slot,
-					withFrameRequests(values, readouts.snapshot, slot.fixture_ids),
+					withFrameRequests(displayValues, readouts.snapshot, slot.fixture_ids, centers),
 					points,
 				);
 				const unsupported =
@@ -371,7 +376,7 @@ export function useFamilyEncoderBinding(
 				return unsupported ? { ...shown, unsupported: true } : shown;
 			}
 			return slot
-				? familySlotDisplay(slot, { programmerValues: values, readouts: readouts.snapshot })
+				? familySlotDisplay(slot, { programmerValues: displayValues, readouts: readouts.snapshot, centers })
 				: { value: null, text: "—", source: "none" };
 		},
 		overrides:

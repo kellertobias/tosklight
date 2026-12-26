@@ -441,7 +441,7 @@
 }
 
 .dynamic-preview-toggle {
-	width: 6.75rem;
+	width: max-content;
 	min-width: 6.75rem;
 }
 

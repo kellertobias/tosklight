@@ -361,3 +361,126 @@ async fn accepted_pending_and_activation_state_uses_its_captured_sample_time() {
     }
     let _ = std::fs::remove_dir_all(directory);
 }
+
+#[tokio::test]
+async fn editor_preview_preserves_the_same_centers_in_the_sheet_and_encoder_stream() {
+    use light_wire::v2::{
+        preload_values::ProgrammingPreloadAttributeValue::Normalized,
+        visualization::{VisualizationLane, VisualizationStackEntryType},
+    };
+
+    let clock = Arc::new(ManualClock::new(fixed_test_time()));
+    let (state, directory) = test_state_with_clock(clock.clone());
+    let session = session(&state).await;
+    let fixtures = [FixtureId::new(), FixtureId::new()];
+    let definition = command_test_dynamic(Uuid::new_v4(), 1);
+    let mut second = operational_fixture(fixtures[1]);
+    second.address = Some(2);
+    state
+        .output
+        .replace_snapshot(EngineSnapshot {
+            fixtures: vec![operational_fixture(fixtures[0]), second].into(),
+            dynamics: vec![definition.clone()].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let center = AttributeValue::Normalized(0.35);
+    state.programming.set_many_immediate_with_delay(
+        session.id,
+        fixtures.map(|fixture| (fixture, AttributeKey::intensity(), center.clone())),
+        Some(0),
+    );
+    // Even in the same clock tick the explicit Preview press follows the static edit.
+    assert!(state.programming.programmers().update_editor_preview(
+        session.id,
+        Uuid::new_v4(),
+        &definition,
+        fixtures.to_vec(),
+        true,
+    ));
+
+    let mut samples = Vec::new();
+    for _ in 0..2 {
+        let completed = state
+            .output
+            .render_with_playback_events(
+                &state.active_show.output_projection(),
+                &state.playback.render_capability(),
+                RenderOptions::default(),
+            )
+            .unwrap();
+        state
+            .output
+            .render_frames_and_publish(&completed, VisualizationScope { show_id: None });
+        let source = state.output.latest_visualization_frame().unwrap();
+        assert!(
+            source
+                .dynamics
+                .as_ref()
+                .unwrap()
+                .runtime
+                .instances
+                .iter()
+                .any(|i| i.is_editor_preview())
+        );
+        let frame = super::super::visualization_transport::lane_snapshot(
+            &state,
+            &session,
+            VisualizationLane::Normal,
+            &source,
+            true,
+        )
+        .unwrap();
+        let response = router(state.clone())
+            .oneshot(
+                Request::get(format!(
+                    "/api/v2/output/visualization?dynamic_stack_only=true&fixture_ids={},{}",
+                    fixtures[0].0, fixtures[1].0
+                ))
+                .header(header::AUTHORIZATION, format!("Bearer {}", session.token))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let sheet = json(response).await;
+        for fixture in fixtures {
+            let row = frame.dynamic_stack.iter().find(|row| {
+                row.fixture_id == fixture.0
+                    && row.entry_type == VisualizationStackEntryType::OrdinaryStatic
+                    && row.attribute == "intensity"
+            });
+            assert_eq!(row.unwrap().value, Some(Normalized(0.35)));
+            assert!(
+                sheet["dynamic_stack"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["fixture_id"] == fixture.0.to_string()
+                        && row["entry_type"] == "dynamic")
+            );
+            assert!(
+                sheet["values"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["fixture_id"] == fixture.0.to_string()
+                        && row["attribute"] == "intensity"
+                        && row["value"] == serde_json::json!(center))
+            );
+        }
+        let levels = fixtures.map(|fixture| {
+            source
+                .values
+                .value(fixture, &AttributeKey::intensity())
+                .unwrap()
+                .clone()
+        });
+        assert_ne!(levels[0], levels[1]);
+        samples.push(levels);
+        clock.advance_millis(220);
+    }
+    assert_ne!(samples[0], samples[1]);
+    let _ = std::fs::remove_dir_all(directory);
+}

@@ -3,6 +3,7 @@ import type {
 	ProgrammingComponentDescriptor,
 	ProgrammingScalarIntent,
 } from "../../../../api/familyEncoderModels";
+import type { DynamicCenters } from "../dynamicCenters";
 import { presentNumber } from "../familyValuePresentation";
 import type { ProgrammerValueEntry } from "./familyEncoderDisplay";
 
@@ -73,6 +74,7 @@ export function withFrameRequests(
 	entries: readonly ProgrammerValueEntry[],
 	readouts: OutputReadoutSnapshot | null,
 	fixtureIds: readonly string[],
+	centers?: DynamicCenters,
 ): readonly ProgrammerValueEntry[] {
 	if (!readouts?.owners.length) return entries;
 	const held = new Set(
@@ -80,7 +82,8 @@ export function withFrameRequests(
 	);
 	const added: ProgrammerValueEntry[] = [];
 	for (const id of fixtureIds) {
-		if (held.has(id)) continue;
+		// Animated frame requests carry a sample even if the owner has no ordinary value.
+		if (held.has(id) || centers?.get(id)?.has(POSITION)) continue;
 		const requested = readouts.owners.find((owner) => owner.fixture_id === id)?.requested;
 		if (requested?.kind === "position")
 			added.push({ fixtureId: id, attribute: POSITION, value: requested });

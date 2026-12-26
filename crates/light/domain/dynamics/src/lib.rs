@@ -19,6 +19,10 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
+/// Runtime-only owner of the Dynamics editor's live audition. It never names a desk
+/// Programmer or a persisted show object.
+pub const EDITOR_PREVIEW_PROGRAMMER_ID: uuid::Uuid = uuid::Uuid::from_bytes(*b"ToskLightPreview");
+
 pub use canonical_migration::migrate_canonical_attributes;
 pub use evaluate::{DynamicEvaluationContext, DynamicEvaluator, ScalarSourceResolver};
 pub use lane::*;

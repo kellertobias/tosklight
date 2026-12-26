@@ -197,7 +197,10 @@ const supportedCallPaths = new Set([
 	"dynamic.editor.expect.encoder",
 	"dynamic.editor.expect.laneConfiguration",
 	"dynamic.editor.expect.lanes",
+	"dynamic.editor.expect.positionCenters",
 	"dynamic.editor.expect.noError",
+	"dynamic.editor.preview",
+	"dynamic.editor.stopPreview",
 	"dynamic.editor.selectLane",
 	"dynamic.editor.setEncoder",
 	"dynamic.editor.takeSelectionAndClose",
@@ -510,8 +513,22 @@ const exactNarrations = new Map([
 		([dynamic, lanes]) => `${dynamic} stores the lanes ${lanes}.`,
 	],
 	[
+		"dynamic.editor.expect.positionCenters",
+		() => "Both Fixture Sheet rows retain their home angles and the Pan encoder shows a single center.",
+	],
+	[
 		"dynamic.editor.expect.noError",
 		() => "The Dynamics editor shows no error.",
+	],
+	[
+		"dynamic.editor.preview",
+		([live]) => live === "true"
+			? "Tap Preview live in the Dynamics editor."
+			: "Tap Preview in Preload to animate the editor only.",
+	],
+	[
+		"dynamic.editor.stopPreview",
+		() => "Stop the preview in the Dynamics editor.",
 	],
 	[
 		"dynamic.editor.takeSelectionAndClose",

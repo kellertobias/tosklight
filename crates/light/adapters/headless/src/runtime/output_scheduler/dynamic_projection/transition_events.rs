@@ -38,6 +38,9 @@ pub(in crate::runtime) fn dynamic_transition_events(
         .collect::<HashMap<_, _>>();
     append_current_instance_events(&mut events, after, &before_instances, now_millis);
     for instance in &before.instances {
+        if instance.is_editor_preview() {
+            continue;
+        }
         let after_instance = after_instances.get(&instance.id).copied();
         let after_controllers = after_instance
             .map(|instance| {
@@ -116,6 +119,9 @@ fn append_current_instance_events(
     now_millis: u64,
 ) {
     for instance in &after.instances {
+        if instance.is_editor_preview() {
+            continue;
+        }
         let previous = before_instances.get(&instance.id).copied();
         if instance.completed && !previous.is_some_and(|previous| previous.completed) {
             events.push(light_application::EventDraft::dynamic_runtime_changed(
