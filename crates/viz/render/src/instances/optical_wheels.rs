@@ -86,14 +86,20 @@ pub(super) fn pack(emitter: &EmitterInstance, value: &EmitterValues, half_angle:
             },
             |wheel| rotation(wheel.rotation, &wheel.rotation_motion),
         );
+        // Slot zero is the open beam. Its normalized centre is positive (1/6 on a
+        // three-position wheel), so it must never enter the generic facet estimator.
+        let visible = selected.wheel_motion.visible_slot();
+        if visible == Some(0) {
+            continue;
+        }
         let declared = emitter
             .optics
             .prism_wheels
             .get(index)
             .filter(|slots| !slots.is_empty());
         if let Some(slots) = declared {
-            let slot = selected.slot(slots.len() as u32);
-            if let Some(prism) = slots.get(slot as usize) {
+            let slot = visible.unwrap_or_else(|| selected.slot(slots.len() as u32) as usize);
+            if let Some(prism) = slots.get(slot) {
                 out.prisms[index] = [
                     prism.facets as f32,
                     angle,
@@ -108,7 +114,14 @@ pub(super) fn pack(emitter: &EmitterInstance, value: &EmitterValues, half_angle:
                 prism: selected.position,
                 ..Default::default()
             };
-            out.prisms[index] = [generic.prism_facets() as f32, angle, 0.0, 0.62];
+            // The generic channel dead band only applies to unindexed raw controls.
+            // A real inserted slot can fall inside it on wheels with many functions.
+            let facets = if visible.is_some() {
+                generic.prism_facets().max(3)
+            } else {
+                generic.prism_facets()
+            };
+            out.prisms[index] = [facets as f32, angle, 0.0, 0.62];
         }
     }
     out
@@ -187,5 +200,49 @@ mod tests {
         assert_eq!(packed.gobos[1][1], std::f32::consts::PI);
         assert_eq!(&packed.prisms[0][..3], &[8.0, 0.0, 0.0]);
         assert_eq!(&packed.prisms[1][..3], &[5.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn declared_prism_uses_the_physical_slot_even_when_artwork_is_sparse() {
+        let mut emitter = super::super::tests::head();
+        let mut slots = vec![PrismSlot::default(); 6];
+        slots[1] = PrismSlot {
+            facets: 4,
+            linear: true,
+            spread_degrees: 2.,
+        };
+        emitter.optics.prism_wheels = vec![slots];
+        let mut values = viz_scene::SceneValues::default();
+        values.resize(1);
+        values.emitters[0]
+            .prism_wheels
+            .push(OpticalWheelValues::default());
+        for (slot, facets) in [(0, 0.), (1, 4.), (2, 0.), (0, 0.)] {
+            values.emitters[0].prism_wheels[0]
+                .wheel_motion
+                .set_target(slot, 3, 540., 1080., 1080.);
+            for _ in 0..100 {
+                values.apply_physical_motion(0.02);
+            }
+            let packed = pack(&emitter, &values.emitters[0], 0.2);
+            assert_eq!(packed.prisms[0][0], facets);
+        }
+    }
+
+    #[test]
+    fn generic_prism_off_keeps_a_single_beam_after_physical_motion() {
+        let emitter = super::super::tests::head();
+        let mut values = viz_scene::SceneValues::default();
+        values.resize(1);
+        values.emitters[0].prism_wheels = vec![OpticalWheelValues::default(); 2];
+        for (wheel, slot) in values.emitters[0].prism_wheels.iter_mut().zip([0, 1]) {
+            wheel.wheel_motion.set_target(slot, 3, 540., 1080., 1080.);
+        }
+        for _ in 0..100 {
+            values.apply_physical_motion(0.02);
+        }
+        let packed = pack(&emitter, &values.emitters[0], 0.2);
+        assert_eq!(packed.prisms[0][0], 0.);
+        assert!(packed.prisms[1][0] >= 2.);
     }
 }

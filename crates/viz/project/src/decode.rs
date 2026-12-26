@@ -220,7 +220,12 @@ impl Decoder {
                         &mut wheel.rotation_motion,
                         binding.rotation.as_ref(),
                     );
-                    set_wheel_default(&mut wheel.wheel_motion, binding.selection.as_ref());
+                    if let (Some(slots), Some(channel)) = (&binding.prism_slots, &binding.selection)
+                    {
+                        slots.apply(wheel, channel.default_raw, channel);
+                    } else {
+                        set_wheel_default(&mut wheel.wheel_motion, binding.selection.as_ref());
+                    }
                 }
             }
             set_declared_rotation_default(
@@ -463,9 +468,17 @@ impl SlotReader<'_> {
         ] {
             wheels.resize_with(bindings.len(), viz_scene::OpticalWheelValues::default);
             for (binding, wheel) in bindings.iter().zip(wheels) {
-                wheel.position = read(&binding.selection).unwrap_or(0.0);
                 wheel.rotation = read(&binding.rotation).unwrap_or(0.0);
-                set_wheel_target(&mut wheel.wheel_motion, binding.selection.as_ref(), &reader);
+                if let (Some(slots), Some(channel)) = (&binding.prism_slots, &binding.selection) {
+                    slots.apply(
+                        wheel,
+                        channel.raw(&reader(channel.logical_universe)),
+                        channel,
+                    );
+                } else {
+                    wheel.position = read(&binding.selection).unwrap_or(0.0);
+                    set_wheel_target(&mut wheel.wheel_motion, binding.selection.as_ref(), &reader);
+                }
                 set_declared_rotation_target(
                     &mut wheel.rotation_motion,
                     binding.rotation.as_ref(),

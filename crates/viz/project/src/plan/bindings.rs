@@ -93,6 +93,12 @@ pub(crate) fn build_binding(
             assign(&mut binding, &channel.fixture_attribute, reference);
         }
     }
+    for wheel in &mut binding.prism_wheels {
+        wheel.prism_slots = wheel
+            .selection
+            .as_ref()
+            .and_then(super::prism::PrismSlots::compile);
+    }
     for system in &mode.color_systems {
         if system.head_id != head_id {
             continue;

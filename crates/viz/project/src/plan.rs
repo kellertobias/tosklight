@@ -62,6 +62,7 @@ pub struct PatchedFixture {
 
 #[derive(Clone, Debug, Default)]
 pub struct OpticalWheelBinding {
+    pub(crate) prism_slots: Option<prism::PrismSlots>,
     pub selection: Option<ChannelRef>,
     pub rotation: Option<ChannelRef>,
 }
@@ -1103,6 +1104,7 @@ mod lamp_response;
 mod manual_optics;
 mod model_cells;
 mod placeholder_mount;
+mod prism;
 mod reference_bindings;
 mod script_programs;
 

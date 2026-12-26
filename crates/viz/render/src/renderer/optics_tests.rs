@@ -469,3 +469,36 @@ fn a_wide_beam_stays_visible_when_its_exit_proxy_is_beyond_the_far_plane() {
         "the visible near haze must survive far clipping of its proxy: {level}"
     );
 }
+
+#[test]
+fn prism_off_after_motion_renders_the_same_pixels_as_no_prism() {
+    let Ok(mut renderer) = Renderer::headless(256, 256) else {
+        eprintln!("native GPU unavailable; prism pixel check skipped");
+        return;
+    };
+    let scene = scene();
+    let mut values = SceneValues::default();
+    values.emitters.push(EmitterValues {
+        lamp_response: None,
+        intensity: 0.5,
+        colour: [1.; 3],
+        ..Default::default()
+    });
+    let baseline = capture(&mut renderer, &scene, values.emitters[0].clone());
+    assert!(lit_pixels(&baseline) > 100);
+    values.emitters[0]
+        .prism_wheels
+        .push(OpticalWheelValues::default());
+    for slot in [0, 1, 2, 0] {
+        values.emitters[0].prism_wheels[0]
+            .wheel_motion
+            .set_target(slot, 3, 540., 1080., 1080.);
+        for _ in 0..100 {
+            values.apply_physical_motion(0.02);
+        }
+        let picture = capture(&mut renderer, &scene, values.emitters[0].clone());
+        evidence(&format!("prism-slot-{slot}"), &picture);
+        assert!(lit_pixels(&picture) > 100);
+        assert_eq!(picture.rgba == baseline.rgba, slot == 0, "slot {slot}");
+    }
+}

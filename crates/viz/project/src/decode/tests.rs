@@ -53,15 +53,18 @@ fn independent_optical_wheels_keep_selection_and_position_velocity_rotation() {
             OpticalWheelBinding {
                 selection: Some(channel(1)),
                 rotation: Some(rotation(3, AngularMotionKind::AbsolutePosition, 360.0)),
+                ..Default::default()
             },
             OpticalWheelBinding {
                 selection: Some(channel(2)),
                 rotation: Some(rotation(4, AngularMotionKind::AngularVelocity, 90.0)),
+                ..Default::default()
             },
         ],
         prism_wheels: vec![OpticalWheelBinding {
             selection: Some(channel(5)),
             rotation: Some(rotation(6, AngularMotionKind::AngularVelocity, 45.0)),
+            ..Default::default()
         }],
         universes: vec![1],
         ..EmitterBinding::default()

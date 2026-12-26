@@ -16,6 +16,31 @@ pub struct WheelTarget {
     pub deceleration: f32,
 }
 
+impl WheelTarget {
+    pub(crate) fn new(
+        index: usize,
+        count: usize,
+        motion: Option<light_fixture::AngularMotion>,
+    ) -> Self {
+        let max_speed = motion
+            .and_then(|motion| motion.max_speed_degrees_per_second)
+            .unwrap_or(FALLBACK_ANGULAR_SPEED);
+        let acceleration = motion
+            .and_then(|motion| motion.acceleration_degrees_per_second_squared)
+            .unwrap_or(FALLBACK_ANGULAR_ACCELERATION);
+        let deceleration = motion
+            .and_then(|motion| motion.deceleration_degrees_per_second_squared)
+            .unwrap_or(acceleration);
+        Self {
+            index,
+            count,
+            max_speed,
+            acceleration,
+            deceleration,
+        }
+    }
+}
+
 /// How far a 3D Point's offset reaches along one axis, in metres. The desk writes the axis
 /// against the same figure, so the picture puts the point where the desk says it is.
 pub const POINT_AXIS_METRES: f64 = 100.0;
@@ -50,7 +75,10 @@ impl ChannelRef {
 
     /// Normalised `0..=1` value after inversion.
     pub fn normalised(&self, frame: &[u8; DMX_SLOTS]) -> f32 {
-        let raw = self.raw(frame);
+        self.normalised_raw(self.raw(frame))
+    }
+
+    pub(crate) fn normalised_raw(&self, raw: u32) -> f32 {
         let level = raw as f32 / self.max_raw.max(1) as f32;
         if self.invert { 1.0 - level } else { level }
     }
@@ -275,22 +303,7 @@ impl ChannelRef {
         let motion = selected
             .angular_motion
             .or_else(|| slots.iter().find_map(|function| function.angular_motion));
-        let max_speed = motion
-            .and_then(|motion| motion.max_speed_degrees_per_second)
-            .unwrap_or(FALLBACK_ANGULAR_SPEED);
-        let acceleration = motion
-            .and_then(|motion| motion.acceleration_degrees_per_second_squared)
-            .unwrap_or(FALLBACK_ANGULAR_ACCELERATION);
-        let deceleration = motion
-            .and_then(|motion| motion.deceleration_degrees_per_second_squared)
-            .unwrap_or(acceleration);
-        Some(WheelTarget {
-            index,
-            count: slots.len(),
-            max_speed,
-            acceleration,
-            deceleration,
-        })
+        Some(WheelTarget::new(index, slots.len(), motion))
     }
 
     pub fn wheel_default_target(&self) -> Option<WheelTarget> {

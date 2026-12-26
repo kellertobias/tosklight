@@ -152,3 +152,132 @@ fn unmeasured_wheel_preview_respects_cmy_and_excludes_uv_and_motion() {
         );
     }
 }
+
+#[test]
+fn shipped_prism_modes_park_open_at_home_and_through_every_off_range() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/fixture-library");
+    let mut checked = 0;
+    for file in std::fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "toskfixture") {
+            continue;
+        }
+        let mut profile =
+            light_fixture::read_fixture_package(&std::fs::read(path).unwrap()).unwrap();
+        light_fixture::apply_runtime_profile_compatibility(&mut profile);
+        for mode in &profile.modes {
+            for channel in &mode.channels {
+                let Some(number) = channel
+                    .attribute
+                    .0
+                    .strip_prefix("prism.")
+                    .and_then(|s| s.parse::<usize>().ok())
+                else {
+                    continue;
+                };
+                let patch = fixture(profile.clone(), mode.id, 1.);
+                let index = number - 1;
+                check_prism_dmx(&patch, channel, index);
+                check_native_prism(patch, mode, channel, index);
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 15, "only tested {checked} prism channels");
+}
+
+fn check_prism_dmx(
+    patch: &crate::PatchedFixture,
+    channel: &light_fixture::FixtureChannel,
+    index: usize,
+) {
+    let plan = crate::compile(std::slice::from_ref(patch));
+    let selection = plan.bindings[0].prism_wheels[index]
+        .selection
+        .as_ref()
+        .unwrap();
+    let addresses = selection.slots.clone();
+    let mut decoder = crate::Decoder::new(plan.bindings);
+    let mut values = SceneValues::default();
+    decoder.initialize_motion(&plan.scene, &mut values);
+    values.apply_physical_motion(0.1);
+    assert_eq!(
+        values.emitters[0].prism_wheels[index]
+            .wheel_motion
+            .visible_slot(),
+        Some(0)
+    );
+    for function in &channel.functions {
+        let inserted = match function.name.as_str() {
+            "Open position (hole)" | "White" | "PRISM EXCLUDED" | "Prism off" => false,
+            name if name.starts_with("Macro") => continue,
+            _ => true,
+        };
+        for raw in [function.dmx_from, function.dmx_to, channel.default_raw] {
+            let mut slots = [0; viz_dmx::DMX_SLOTS];
+            for (slot, byte) in addresses.iter().rev().zip(raw.to_le_bytes()) {
+                slots[usize::from(*slot) - 1] = byte;
+            }
+            let frame = viz_dmx::UniverseFrame {
+                logical_universe: 1,
+                slots,
+                received_micros: 1,
+                stale: false,
+            };
+            decoder.apply(&plan.scene, &[frame], &mut values, 0.);
+            for _ in 0..100 {
+                values.apply_physical_motion(0.02);
+            }
+            let slot = values.emitters[0].prism_wheels[index]
+                .wheel_motion
+                .visible_slot()
+                .unwrap();
+            assert_eq!(
+                slot != 0,
+                inserted && raw != channel.default_raw,
+                "{} DMX {raw} ({})",
+                patch.profile.name,
+                function.name
+            );
+        }
+    }
+}
+
+fn check_native_prism(
+    mut patch: crate::PatchedFixture,
+    mode: &light_fixture::FixtureMode,
+    channel: &light_fixture::FixtureChannel,
+    index: usize,
+) {
+    patch.instances[0].split_patches = vec![(1, None)];
+    let plan = crate::compile(&[patch]);
+    let p = plan.bindings[0].physical.as_ref().unwrap().plan.clone();
+    let mut decoder = crate::Decoder::new(plan.bindings);
+    let mut values = SceneValues::default();
+    let mut raw: Vec<_> = mode.channels.iter().map(|c| c.default_raw).collect();
+    let i = mode
+        .channels
+        .iter()
+        .position(|c| c.id == channel.id)
+        .unwrap();
+    let inserted = channel.functions[1].dmx_from;
+    for value in [channel.default_raw, inserted, channel.default_raw] {
+        raw[i] = value;
+        let sample = crate::NativeInstanceValues {
+            fixture_id: p.fixture_id,
+            instance_id: p.instance_id,
+            native_identity: &p.native_identity,
+            raw: &raw,
+            owned_channels: None,
+        };
+        assert!(decoder.apply_native(&plan.scene, [sample], false, &mut values, 0.) > 0);
+        for _ in 0..100 {
+            values.apply_physical_motion(0.02);
+        }
+        let slot = values.emitters[0].prism_wheels[index]
+            .wheel_motion
+            .visible_slot()
+            .unwrap();
+        assert_eq!(slot != 0, value == inserted, "{} DMX {value}", mode.name);
+    }
+}
