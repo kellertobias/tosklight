@@ -27,6 +27,7 @@ describe("the macOS launcher update installer", { skip: process.platform !== "da
 		checked("xcrun", [
 			"swiftc", "-parse-as-library", "-swift-version", "5", "-framework", "AppKit",
 			"-module-cache-path", path.join(root, "swift-modules"),
+			path.join(repositoryRoot, "apps/macos-launcher/DeskTheme.swift"),
 			path.join(repositoryRoot, "apps/macos-launcher/InstallUpdate.swift"), "-o", installer,
 		]);
 		const source = path.join(root, "fixture.c");

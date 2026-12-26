@@ -328,19 +328,18 @@ private final class InstallProgress {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 150),
                           styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "ToskLight Update"
-        window.isReleasedWhenClosed = false
+        Desk.style(window)
         let content = NSStackView()
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = 14
         content.translatesAutoresizingMaskIntoConstraints = false
-        let title = NSTextField(labelWithString: "Installing ToskLight updates…")
-        title.font = .systemFont(ofSize: 17, weight: .semibold)
+        let title = Desk.label("Installing ToskLight updates…", size: 18, weight: .bold, color: Desk.text)
         let indicator = NSProgressIndicator()
         indicator.style = .bar
         indicator.isIndeterminate = true
         indicator.startAnimation(nil)
-        detail.textColor = .secondaryLabelColor
+        detail.textColor = Desk.muted
         content.addArrangedSubview(title)
         content.addArrangedSubview(detail)
         content.addArrangedSubview(indicator)
