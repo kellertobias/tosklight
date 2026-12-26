@@ -7,7 +7,8 @@ import { artifactPaths } from "./artifact-paths.mjs";
 import {
 	assembleArchitectMac,
 	installLocations,
-	macLauncherLocation,
+	installSuiteLauncher,
+	suiteLauncherLocation,
 	keepPreviousVersion,
 	PRODUCTS,
 	previousVersionPath,
@@ -76,7 +77,7 @@ test("macOS installs each product as an app in the user's Applications folder", 
 			"/Users/operator/Applications/ToskLight Pixel.app",
 		],
 	);
-	assert.equal(macLauncherLocation(locations), "/Users/operator/Applications/ToskLight Launcher.app");
+	assert.equal(suiteLauncherLocation("darwin", locations), "/Users/operator/Applications/ToskLight Launcher.app");
 });
 
 test("Windows installs per user under Programs, where the Pixel installer puts Pixel", () => {
@@ -104,7 +105,7 @@ test("--only narrows the products and refuses unknown names", () => {
 test("--self-contained places portable copies on the Desktop", () => {
 	const mac = installLocations("darwin", { home: "/Users/operator", selfContained: true });
 	assert.equal(mac.architect.directory, "/Users/operator/Desktop/ToskLight Architect.app");
-	assert.equal(macLauncherLocation(mac), "/Users/operator/Desktop/ToskLight Launcher.app");
+	assert.equal(suiteLauncherLocation("darwin", mac), "/Users/operator/Desktop/ToskLight Launcher.app");
 	const windows = installLocations("win32", {
 		desktop: "C:\\Users\\operator\\OneDrive\\Desktop",
 		selfContained: true,
@@ -115,6 +116,49 @@ test("--self-contained places portable copies on the Desktop", () => {
 	assert.equal(linux.control.directory, "/home/operator/Desktop/ToskLight.AppImage");
 	assert.equal(linux.control.appImage, true);
 	assert.equal(linux.pixel.directory, "/home/operator/Desktop/ToskLight Pixel");
+});
+
+test("the suite launcher sits beside the products on Windows and Linux", () => {
+	const windows = installLocations("win32", { localAppData: "C:\\Local" });
+	assert.equal(suiteLauncherLocation("win32", windows), "C:\\Local\\Programs\\ToskLight Launcher.exe");
+	const linux = installLocations("linux", { home: "/home/operator" });
+	assert.equal(suiteLauncherLocation("linux", linux), "/home/operator/.local/opt/ToskLight Launcher");
+	for (const platform of ["linux", "win32"]) {
+		const desktop = platform === "linux" ? "/home/operator/Desktop" : "C:\\Desktop";
+		const locations = installLocations(platform, { desktop, selfContained: true });
+		assert.equal(suiteLauncherLocation(platform, locations),
+			platform === "linux" ? desktop + "/ToskLight Launcher" : desktop + "\\ToskLight Launcher.exe");
+	}
+});
+
+test("installing and reverting a standalone launcher leaves sibling apps untouched", (t) => {
+	fs.mkdirSync(artifactPaths.tmp, { recursive: true });
+	const home = fs.mkdtempSync(path.join(artifactPaths.tmp, "install-launcher-"));
+	t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+	const source = path.join(home, "suite-launcher");
+	for (const selfContained of [true, false]) {
+		const locations = installLocations("linux", { home, selfContained });
+		const destination = suiteLauncherLocation("linux", locations);
+		const options = { platform: "linux", locations, selfContained };
+		const sibling = path.join(locations.architect.directory, "show");
+		fs.mkdirSync(path.dirname(sibling), { recursive: true });
+		fs.writeFileSync(sibling, "unchanged");
+		for (const version of ["old", "new"]) {
+			fs.writeFileSync(source, version);
+			installSuiteLauncher(source, destination, options);
+			assert.equal(fs.readFileSync(destination, "utf8"), version);
+			if (process.platform !== "win32") assert.ok(fs.statSync(destination).mode & 0o111);
+		}
+		if (!selfContained) {
+			const entry = path.join(path.dirname(locations.control.launcher), "tosklight-launcher.desktop");
+			const content = fs.readFileSync(entry, "utf8");
+			assert.ok(content.includes(`Exec="${destination}"`));
+			assert.ok(content.includes("Name=ToskLight Launcher"));
+		}
+		revertToPreviousVersion(destination);
+		assert.equal(fs.readFileSync(destination, "utf8"), "old");
+		assert.equal(fs.readFileSync(sibling, "utf8"), "unchanged");
+	}
 });
 
 test("one previous version is kept beside each install and a revert restores it", () => {

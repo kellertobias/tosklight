@@ -1,6 +1,6 @@
 # The ToskLight suite
 
-ToskLight is a suite for planning lighting rigs, programming shows, and running lighting and media. Start with the application that suits the job:
+ToskLight is a suite for planning lighting rigs, programming shows, and running lighting and media. The [suite download](01-installation-and-first-start.md) includes all three applications. Open **ToskLight Launcher** and choose the one you need.
 
 - **ToskLight Architect** plans the rig. Add fixtures, arrange and patch them, then build the venue around them. Prepare drawings and inspect the result in the Visualizer.
 - **ToskLight Control** programs and runs the show. Select fixtures, build Groups and Presets, record Cues, and operate Playbacks. Control also builds and patches rigs directly.

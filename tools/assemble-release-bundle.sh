@@ -31,7 +31,7 @@ extract_archive() {
   local destination="$2"
   mkdir -p "$destination"
   if [[ "${RUNNER_OS:-}" == "Windows" ]]; then
-    7z x -y "-o$destination" "$archive" >/dev/null
+    7z x -y -o"$(cygpath -w "$destination")" "$archive" >/dev/null
   elif [[ "$SLUG" == "macos-arm64" ]]; then
     ditto -x -k "$archive" "$destination"
   else
@@ -54,12 +54,14 @@ else
   mv "$headless/light-headless" "$headless/tosklight-headless-$asset_slug"
 fi
 
-if [[ "$SLUG" != "windows-amd64" ]]; then
-  media_unpack="$stage_root/media"
-  extract_archive "$COMPONENTS/tosklight-media-$VERSION-$SLUG.zip" "$media_unpack"
-  media="$bundle/tosklight-media-$asset_slug"
-  media_component="$(single_directory "$media_unpack")"
+media_unpack="$stage_root/media"
+media_archive="$COMPONENTS/tosklight-media-$VERSION-$SLUG.zip"
+if [[ "$SLUG" == windows-amd64 ]]; then
+  media_archive="$COMPONENTS/tosklight-media-portable-$VERSION-$SLUG.zip"
 fi
+extract_archive "$media_archive" "$media_unpack"
+media="$bundle/tosklight-media-$asset_slug"
+media_component="$(single_directory "$media_unpack")"
 
 case "$SLUG" in
   macos-arm64)
@@ -81,6 +83,8 @@ case "$SLUG" in
     codesign --verify --deep --strict --verbose=2 "$bundle/ToskLight Launcher.app"
     ;;
   windows-amd64)
+    cp "$COMPONENTS/suite-launcher.exe" "$bundle/ToskLight Launcher.exe"
+    mv "$media_component" "$media"
     cp "$COMPONENTS/tosklight-media-$VERSION-windows-amd64-setup.exe" \
       "$bundle/tosklight-media-$asset_slug-setup.exe"
     cp "$COMPONENTS/tosklight-$VERSION-windows-amd64-setup.exe" \
@@ -90,43 +94,46 @@ case "$SLUG" in
       "$COMPONENTS/tosklight-desk-portable-$VERSION-windows-amd64.zip" "$desk_unpack"
     mv "$(single_directory "$desk_unpack")" "$bundle/tosklight-desk-$asset_slug"
     cp "$ROOT/docs/release/windows-first-start.txt" "$bundle/"
-    previz_unpack="$stage_root/previz"
-    extract_archive \
-      "$COMPONENTS/tosklight-architect-$VERSION-windows-amd64.zip" "$previz_unpack"
-    previz="$bundle/tosklight-architect-$asset_slug"
-    mv "$(single_directory "$previz_unpack")" "$previz"
-    mv "$previz/viz-editor.exe" "$previz/ToskLight Architect.exe"
-    cp -R "$headless/fixture-library" "$previz/fixture-library"
-    mkdir -p "$previz/demo-show"
-    cp "$COMPONENTS/demo.show" "$previz/demo-show/demo.show"
     ;;
-  linux-amd64)
+  linux-amd64|linux-arm64)
+    cp "$COMPONENTS/suite-launcher" "$bundle/ToskLight Launcher"
     mv "$media_component" "$media"
     mv "$media/media-server" "$media/tosklight-media-$asset_slug"
-    cp "$COMPONENTS/tosklight-$VERSION-linux-amd64.AppImage" \
-      "$bundle/tosklight-desk-$asset_slug.AppImage"
-    cp "$COMPONENTS/tosklight-$VERSION-linux-amd64.deb" \
-      "$bundle/tosklight-desk-$asset_slug.deb"
+    if [[ "$SLUG" == linux-amd64 ]]; then
+      cp "$COMPONENTS/tosklight-$VERSION-linux-amd64.AppImage" \
+        "$bundle/tosklight-desk-$asset_slug.AppImage"
+      cp "$COMPONENTS/tosklight-$VERSION-linux-amd64.deb" \
+        "$bundle/tosklight-desk-$asset_slug.deb"
+    fi
     cp "$ROOT/docs/release/linux-first-start.txt" "$bundle/"
-    previz_unpack="$stage_root/previz"
-    extract_archive \
-      "$COMPONENTS/tosklight-architect-$VERSION-linux-amd64.zip" "$previz_unpack"
-    previz="$bundle/tosklight-architect-$asset_slug"
-    mv "$(single_directory "$previz_unpack")" "$previz"
-    mv "$previz/viz-renderer" "$previz/tosklight-architect-$asset_slug"
-    cp -R "$headless/fixture-library" "$previz/fixture-library"
-    mkdir -p "$previz/demo-show"
-    cp "$COMPONENTS/demo.show" "$previz/demo-show/demo.show"
-    ;;
-  linux-arm64)
-    mv "$media_component" "$media"
-    mv "$media/media-server" "$media/tosklight-media-$asset_slug"
     ;;
   *)
     echo "error: unsupported release bundle slug: $SLUG" >&2
     exit 2
     ;;
 esac
+
+if [[ "$SLUG" != macos-arm64 ]]; then
+  previz_unpack="$stage_root/previz"
+  extract_archive "$COMPONENTS/tosklight-architect-$VERSION-$SLUG.zip" "$previz_unpack"
+  previz="$bundle/tosklight-architect-$asset_slug"
+  mv "$(single_directory "$previz_unpack")" "$previz"
+  cp -R "$headless/fixture-library" "$previz/fixture-library"
+  mkdir -p "$previz/demo-show"
+  cp "$COMPONENTS/demo.show" "$previz/demo-show/demo-show.show"
+  if [[ "$SLUG" == windows-amd64 ]]; then
+    mv "$previz/viz-editor.exe" "$previz/ToskLight Architect.exe"
+  else
+    # Both desktop products supervise helpers by literal filename beside the executable.
+    desk="$bundle/tosklight-desk-$asset_slug"
+    mkdir -p "$desk"
+    cp "$COMPONENTS/light-desktop" "$previz/light-headless" "$previz/viz-renderer" "$desk/"
+    cp -R "$headless/fixture-library" "$desk/fixture-library"
+    cp "$ROOT/docs/release/portable.txt" "$desk/portable.txt"
+  fi
+fi
+
+node "$ROOT/tools/verify-suite-bundle.mjs" "$SLUG" "$bundle" "$VERSION"
 
 archive="$OUTPUT/tosklight-bundle-$asset_slug.zip"
 if [[ "$SLUG" == "macos-arm64" ]]; then

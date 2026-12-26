@@ -121,8 +121,7 @@ fn fixture_library_source(app: &tauri::App) -> Result<Option<FixtureLibrarySourc
 /// The packages an installed bundle carries in its resources, or a development build beside its
 /// executable, where the resource directory does not look.
 fn bundled_fixture_packages(app: &tauri::App) -> Option<PathBuf> {
-    app.path()
-        .resource_dir()
+    crate::portable::resource_dir(app)
         .ok()
         .map(|dir| dir.join("fixture-library"))
         .into_iter()

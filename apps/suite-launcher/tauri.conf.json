@@ -1,0 +1,34 @@
+{
+  "productName": "ToskLight Launcher",
+  "identifier": "de.tokenet.tosklight.launcher",
+  "version": "0.1.0",
+  "build": {
+    "frontendDist": [
+      "ui", "../macos-launcher/products.json", "../ui-library/src/styles/tokens.css", "../ui-library/src/styles/controls.css",
+      "../../assets/branding/tosklight-mark-shadow.png",
+      "../../assets/branding/ToskLight Control.png",
+      "../../assets/branding/ToskLight Architect.png",
+      "../../assets/branding/ToskLight Pixel.png"
+    ]
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "title": "ToskLight Launcher",
+      "width": 776,
+      "height": 452,
+      "minWidth": 550,
+      "minHeight": 420,
+      "center": true,
+      "theme": "Dark",
+      "backgroundColor": "#07090c"
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../light-desktop/src-tauri/icons/icon.ico", "../light-desktop/src-tauri/icons/128x128.png"]
+  }
+}

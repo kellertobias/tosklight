@@ -76,8 +76,8 @@ Open `http://127.0.0.1:5000`. A new desk contains one enabled `Operator` user.
 | `npm run build:launcher:open` | Rebuilds the macOS launcher and opens the chooser. |
 | `npm run open:launcher` | Opens the existing launcher build. |
 | `bash tools/install-homebrew.sh` | Installs the prebuilt macOS suite from GitHub Releases through Homebrew, or reinstalls an existing cask installation to refresh its local signatures. Homebrew runs the release's signing helper before installation, verifies all apps and their helpers, and preserves valid Developer ID signatures. Requires Homebrew on Apple Silicon. See the [installation commands](../../README.md#install-on-macos). |
-| `node tools/update-homebrew-cask.mjs [VERSION]` | Maintainer command: downloads a published stable macOS release with authenticated `gh`, verifies GitHub's SHA-256 digest and all three apps including Architect's helpers, then updates `Casks/tosklight.rb`. Defaults to the latest release. Review and commit the cask through Forgejo so the GitHub mirror serves the new version. Temporary downloads use `LIGHT_TMP_DIR`. Release CI creates no source commits, so this update is explicit after publication. |
-| `npm run install-all` | Release-builds ToskLight Control, ToskLight Architect and ToskLight Pixel for this machine's OS and installs them where applications live: `~/Applications/<Product>.app` on macOS (sealed), `%LOCALAPPDATA%\\Programs\\<Product>` with a Start menu shortcut on Windows, and `~/.local/opt/<product>` with a launcher in `~/.local/share/applications` on Linux. `-- --self-contained` places portable copies on the Desktop instead: the `.app` bundles on macOS, folders with `portable.txt` (data kept beside the executable, static C runtime) on Windows, and the desk as one AppImage plus portable Architect and Pixel folders on Linux. Every install moves the version already there into `.old/` beside it, replacing the one kept before, so each product keeps exactly one previous version; `-- --revert` (with `--self-contained` for the Desktop copies) deletes the current version and restores it. A running macOS copy is quit first. `-- --only control,architect,pixel` narrows it; `-- --dry-run` prints where each product would go. |
+| `node tools/update-homebrew-cask.mjs [VERSION]` | Maintainer command: downloads a published stable macOS release with authenticated `gh`, verifies GitHub's SHA-256 digest and the launcher, update helper and three apps including Architect's helpers, then updates `Casks/tosklight.rb`. Defaults to the latest release. Review and commit the cask through Forgejo so the GitHub mirror serves the new version. Temporary downloads use `LIGHT_TMP_DIR`. Release CI creates no source commits, so this update is explicit after publication. |
+| `npm run install-all` | Release-builds ToskLight Launcher, Control, Architect and Pixel for this machine's OS and installs them where applications live: `~/Applications/<Product>.app` on macOS (sealed), `%LOCALAPPDATA%\\Programs\\<Product>` with a Start menu shortcut on Windows, and `~/.local/opt/<product>` with a launcher in `~/.local/share/applications` on Linux. `-- --self-contained` places portable copies on the Desktop instead: the `.app` bundles on macOS, folders with `portable.txt` (data kept beside the executable, static C runtime) on Windows, and the desk as one AppImage plus portable Architect and Pixel folders on Linux. Every install moves the version already there into `.old/` beside it, replacing the one kept before, so each product keeps exactly one previous version; `-- --revert` (with `--self-contained` for the Desktop copies) deletes the current version and restores it. The Windows and Linux suite launcher sits beside the product folders. Installed copies get a Start menu shortcut or Linux desktop entry. A running macOS copy is quit first. `-- --only control,architect,pixel` narrows it; `-- --dry-run` prints where each product would go. |
 | `npm run migrate-artifacts` | Explicitly moves legacy `./light-data` into `.artifacts/runtime/light-data`. Never implicit; stops without merging if both exist. |
 | `npm run clean` | Removes reproducible artifacts, preserving the active development runtime. |
 | `npm run clean:cargo-incremental` | Removes only `.artifacts/build/cargo/debug/incremental`. Use this when old feature/build variants have made filesystem scans slow; ordinary compiled dependencies remain cached. |
@@ -333,7 +333,7 @@ extension, Playwright, demo-show, and every platform result.
 Platform build time rules for the `build` job:
 
 - The Desk Tauri build asks only for the installer formats that staging ships: deb and AppImage
-  on Linux, NSIS on Windows. Tauri's `"all"` also produced an unused RPM (about three minutes)
+  on Linux x86_64, NSIS on Windows. Linux ARM64 uses the unpacked suite. Tauri's `"all"` also produced an unused RPM (about three minutes)
   and MSI.
 - The Linux x86_64 performance probe (`light-benchmark`, built without default features) starts
   in the background beside the sidecar build in its own target directory and is collected before
@@ -349,8 +349,10 @@ Platform build time rules for the `build` job:
 marketing screenshot candidates, measures the published Linux bundle, deploys Pages, attaches the
 documentation/performance assets, and only then marks that release documented.
 
-Each supported platform publishes one `tosklight-bundle-<os>_<arch>.zip`. macOS, Windows, and
-Linux x86_64 bundles contain Desk, Headless, PreViz, and Media; Linux ARM64 contains its supported
-Headless and Media products. Release CI publishes `assets-demo-show.show` immediately. The nightly
+Each supported platform publishes one `tosklight-bundle-<os>_<arch>.zip`. The macOS, Windows,
+Linux x86_64 and Linux ARM64 ZIPs each include ToskLight Launcher, Control, Architect with its
+renderer, Pixel and the standalone Light server. Windows and Linux use a standalone launcher
+beside the product folders. macOS ships four signed application bundles.
+Release CI publishes `assets-demo-show.show` immediately. The nightly
 documentation workflow attaches `assets-handbook.pdf`; checksums and documentation/performance
 evidence use the `report-` prefix.

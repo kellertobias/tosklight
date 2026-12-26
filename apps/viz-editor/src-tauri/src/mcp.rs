@@ -2,7 +2,6 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
 
 const SERVER_NAME: &str = "tosklight-patch-mcp.mjs";
 
@@ -23,8 +22,7 @@ pub fn mcp_configuration(app: tauri::AppHandle) -> Result<McpConfiguration, Stri
     let application = application_path(&executable);
     let server = configured_server_path()
         .or_else(|| {
-            app.path()
-                .resource_dir()
+            crate::portable::resource_dir(&app)
                 .ok()
                 .map(|resources| resources.join(SERVER_NAME))
                 .filter(|path| path.is_file())

@@ -76,27 +76,25 @@ const PLATFORMS = [
   {
     id: "macos",
     title: "macOS (Apple Silicon)",
-    note: "Apple Silicon (M1 and later). Intel Macs are not supported.",
+    note: "Apple Silicon (M1 or later). Move all four apps into Applications and open ToskLight Launcher.",
     file: "tosklight-bundle-macos_arm64.zip",
   },
   {
     id: "windows",
     title: "Windows",
-    note: "64-bit. The installer is unsigned — SmartScreen will ask you to confirm.",
+    note: "Windows x64. Extract the entire ZIP and open ToskLight Launcher.exe in the top folder.",
     file: "tosklight-bundle-windows_amd64.zip",
   },
   {
     id: "linux",
     title: "Linux (x86_64)",
-    note: "64-bit x86. AppImage runs anywhere; the .deb suits Debian and Ubuntu.",
+    note: "Linux x86_64. Extract the entire ZIP and run ToskLight Launcher. Control also ships as an AppImage and a .deb.",
     file: "tosklight-bundle-linux_amd64.zip",
   },
   {
     id: "raspberry-pi",
-    title: "Raspberry Pi",
-    note:
-      "Pi 4 and Pi 5 on 64-bit Raspberry Pi OS. Statically linked, so it runs on any " +
-      "release. Headless and Media only — run the desk from a browser on another machine.",
+    title: "Linux (ARM64 / Raspberry Pi)",
+    note: "64-bit ARM. Extract the entire ZIP and run ToskLight Launcher on a desktop. For browser control without a desktop, start the standalone server.",
     file: "tosklight-bundle-linux_arm64.zip",
   },
 ];
@@ -208,7 +206,7 @@ writeFileSync(
       <header class="download-hero shell">
         <p class="eyebrow">Current test release · v${escapeHtml(version)}</p>
         <h1>Download ToskLight.</h1>
-        <p>Choose the bundle for the computer running your show. The suite is still moving toward its first production release, so check each product's status before using a build on site.</p>
+        <p>One ZIP includes ToskLight Launcher, Control, Architect and Pixel. Check each application's status before using a test build on site.</p>
       </header>
       <section class="download-status shell" aria-label="Product release status">
         <article><img src="../product-icons/tosklight-control.png" alt="" /><div><span class="status status-development"><i></i>Currently in development</span><strong>ToskLight Control</strong></div></article>
@@ -218,19 +216,19 @@ writeFileSync(
       <section class="download-content shell" id="downloads">
         <div class="download-heading">
           <div><p class="eyebrow">Your build</p><h2>Download for your platform.</h2></div>
-          <p>Every desktop bundle contains Control, Pixel, Architect, and the standalone server where supported. Raspberry Pi packages contain the headless and media applications for browser-connected operation.</p>
+          <p>Choose the operating system and processor of the computer that will run ToskLight.</p>
         </div>
         <div class="platform-picker">
           <label for="platform-select">Download for</label>
           <select id="platform-select">${platformOptions}</select>
           <p id="platform-note">${escapeHtml(initialPlatform.note)}</p>
           <a class="button button-primary platform-download" id="platform-download" href="${escapeHtml(downloadUrl(initialPlatform.file))}" download>Download for ${escapeHtml(initialPlatform.title)}</a>
-          <p class="platform-suite"><strong>The complete ToskLight suite.</strong> Control, Pixel, Architect, and the standalone server where supported are included in one download.</p>
+          <p class="platform-suite"><strong>Open ToskLight Launcher</strong> to choose Control, Architect or Pixel. Keep the suite together when moving it. Each ZIP also includes a standalone server for browser control.</p>
         </div>
         <section class="homebrew-install" id="homebrew" aria-labelledby="homebrew-title">
           <div>
             <h2 id="homebrew-title">Install with Homebrew.</h2>
-            <p>On an Apple Silicon Mac, use <a href="https://brew.sh/">Homebrew</a> as an alternative to downloading the ZIP. These commands install ToskLight Control, ToskLight Architect with its visualizer, and ToskLight Pixel from GitHub Releases.</p>
+            <p>On an Apple Silicon Mac, use <a href="https://brew.sh/">Homebrew</a> as an alternative to downloading the ZIP. These commands install ToskLight Launcher, ToskLight Control, ToskLight Architect with its visualizer, and ToskLight Pixel from GitHub Releases.</p>
             <p>Homebrew also installs FFmpeg for Pixel media import. Testing builds are signed locally and verified during installation; valid Developer ID signatures are preserved.</p>
           </div>
           <div class="homebrew-commands">

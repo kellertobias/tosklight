@@ -1,33 +1,40 @@
 ToskLight for Windows - first start
 ===================================
 
-The bundle contains ToskLight both as installers and as portable folders.
+The ZIP includes ToskLight Launcher, Control, Architect, Pixel and the standalone Light server.
 
-Portable (no installer, no administrator rights)
-------------------------------------------------
+Portable suite
+--------------
 
-1. Copy the "tosklight-desk-windows_amd64" folder anywhere: a show laptop, another drive, or a USB
-   stick. ToskLight Architect ("tosklight-architect-windows_amd64") works the same way.
-2. Open the folder and start ToskLight.exe.
+1. Use Extract All to unpack the complete ZIP into a writable folder.
+2. Open ToskLight Launcher.exe at the top level and choose Control, Architect or Pixel.
+   Keep the launcher and all product folders together. Create a shortcut to the launcher
+   if you want to open it from the Desktop.
 3. Windows SmartScreen may warn that the application is unrecognised, because these testing builds
    are not yet code-signed. Choose "More info", check that the archive came from the expected
    GitHub release, then "Run anyway".
 
-The folder contains portable.txt, so ToskLight keeps its shows, database, extensions, logs
-(data\light-headless.log), browser cache and Stage renderer settings in a "data" folder beside
-ToskLight.exe instead of your user profile; deleting the folder removes everything. Delete portable.txt to make ToskLight use %APPDATA%\de.tokenet.light instead.
+The portable Control and Architect folders contain portable.txt. With it present, each app
+keeps shows and settings in a data folder beside its executable. Control also keeps extensions,
+logs (data\light-headless.log), the browser cache and Stage renderer settings there.
 
-Nothing needs to be installed first:
+Choose Download suite update to download a new ZIP and extract it into a fresh folder.
+Save your work and close the applications. Back up your portable data, Pixel settings
+and media before moving them.
+Keep the previous folder until you have checked your shows in the new version.
+
+Requirements
+------------
 
 - No Visual C++ redistributable is needed; the executables carry their C runtime.
 - ToskLight uses the Microsoft Edge WebView2 Runtime that Windows 11 and current Windows 10 already
   include. It is not bundled in the folder. If it is missing, ToskLight shows a message and closes;
   install the Evergreen WebView2 Runtime from
-  https://developer.microsoft.com/microsoft-edge/webview2/ and start ToskLight.exe again.
+  https://developer.microsoft.com/microsoft-edge/webview2/ and open ToskLight Launcher.exe again.
 - ToskLight Architect keeps its WebView2 browser cache under %LOCALAPPDATA%.
 
-Installed
----------
+Optional individual installers
+------------------------------
 
 tosklight-desk-windows_amd64-setup.exe and tosklight-media-windows_amd64-setup.exe install per user
 under %LOCALAPPDATA%\Programs without administrator rights and add Start menu shortcuts.

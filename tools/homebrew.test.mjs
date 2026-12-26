@@ -20,6 +20,10 @@ test("a cask update rejects altered downloads and incomplete Architect installat
 	const digest = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
 	const entries = [
 		"sign-macos-apps-locally.sh",
+		"ToskLight Launcher.app/Contents/MacOS/ToskLight Launcher",
+		"ToskLight Launcher.app/Contents/MacOS/tosklight-suite-update",
+		"ToskLight Launcher.app/Contents/Resources/products.json",
+		"ToskLight Launcher.app/Contents/Resources/sign-macos-apps-locally.sh",
 		"tosklight-desk-macos_arm64.app/Contents/MacOS/light-desktop",
 		"tosklight-desk-macos_arm64.app/Contents/MacOS/light-headless",
 		"tosklight-architect-macos_arm64.app/Contents/MacOS/ToskLight Architect",
@@ -27,10 +31,15 @@ test("a cask update rejects altered downloads and incomplete Architect installat
 		"tosklight-architect-macos_arm64.app/Contents/MacOS/light-headless",
 		"tosklight-media-macos_arm64.app/Contents/MacOS/ToskLight Pixel",
 	].map((entry) => `tosklight-bundle-macos_arm64/${entry}`);
-	assert.equal(verifyBundle(archive, digest, entries), digest);
-	assert.throws(() => verifyBundle(archive, "0".repeat(64), entries), /SHA-256/);
-	assert.throws(() => verifyBundle(archive, digest, entries.filter((entry) => !entry.endsWith("viz-renderer"))), /viz-renderer/);
-	assert.throws(() => verifyBundle(archive, digest, entries.filter((entry) => !entry.endsWith("sign-macos-apps-locally.sh"))), /sign-macos-apps-locally/);
+	const legacy = entries.filter((entry) => !entry.includes("/ToskLight Launcher.app/"));
+	assert.equal(verifyBundle(archive, digest, legacy, "1.7.0"), digest);
+	for (const missing of entries.filter((entry) => entry.includes("/ToskLight Launcher.app/"))) {
+		assert.throws(() => verifyBundle(archive, digest, entries.filter((entry) => entry !== missing), "1.8.0"), /ToskLight Launcher/);
+	}
+	assert.equal(verifyBundle(archive, digest, entries, "1.8.0"), digest);
+	assert.throws(() => verifyBundle(archive, "0".repeat(64), entries, "1.8.0"), /SHA-256/);
+	assert.throws(() => verifyBundle(archive, digest, entries.filter((entry) => !entry.endsWith("viz-renderer")), "1.8.0"), /viz-renderer/);
+	assert.throws(() => verifyBundle(archive, digest, entries.filter((entry) => !entry.endsWith("sign-macos-apps-locally.sh")), "1.8.0"), /sign-macos-apps-locally/);
 	assert.throws(() => renderCask('1.0.0"; system("bad")', digest), /semantic version/);
 	assert.throws(() => renderCask("1.0.0", "bad"), /SHA-256/);
 });
@@ -39,14 +48,14 @@ test("the committed cask is reproducible from its pinned release and checksum", 
 	const source = fs.readFileSync(path.join(repositoryRoot, "Casks/tosklight.rb"), "utf8");
 	const version = source.match(/version "([^"]+)"/)[1];
 	const checksum = source.match(/sha256 "([^"]+)"/)[1];
-	assert.equal(source, renderCask(version, checksum, { launcher: /app ".*ToskLight Launcher\.app"/u.test(source) }));
+	assert.equal(source, renderCask(version, checksum));
 });
 
-test("the cask includes the launcher only when the verified release contains it", () => {
+test("casks since the first suite release install the launcher", () => {
 	const digest = "a".repeat(64);
 	assert.doesNotMatch(renderCask("1.7.0", digest), /app ".*ToskLight Launcher\.app"/);
-	assert.match(renderCask("1.8.0", digest, { launcher: true }), /app "tosklight-bundle-macos_arm64\/ToskLight Launcher\.app"/);
-	assert.match(renderCask("1.8.0", digest, { launcher: true }), /auto_updates true/);
+	assert.match(renderCask("1.8.0", digest), /app "tosklight-bundle-macos_arm64\/ToskLight Launcher\.app"/);
+	assert.match(renderCask("1.8.0", digest), /auto_updates true/);
 });
 
 function installer(t, { installed = false, failInstall = false, machine = "arm64" } = {}) {

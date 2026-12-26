@@ -10,9 +10,17 @@ export const repository = "kellertobias/tosklight";
 export const assetName = "tosklight-bundle-macos_arm64.zip";
 const bundle = "tosklight-bundle-macos_arm64";
 
-export function renderCask(version, checksum, { launcher = false } = {}) {
+// The launcher was first distributed in 1.8.0. Keep historical casks reproducible,
+// but never publish a modern cask with a missing launcher or update helper.
+function shipsLauncher(version) {
+	const [major, minor] = version.split(".").map(Number);
+	return major > 1 || (major === 1 && minor >= 8);
+}
+
+export function renderCask(version, checksum) {
 	if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Expected a stable semantic version");
 	if (!/^[a-f0-9]{64}$/.test(checksum)) throw new Error("Expected a SHA-256 checksum");
+	const launcher = shipsLauncher(version);
 	return `# frozen_string_literal: true
 
 cask "tosklight" do
@@ -23,7 +31,7 @@ cask "tosklight" do
   name "ToskLight"
   name "ToskLight Control"
   name "ToskLight Architect"
-  name "ToskLight Pixel"
+  name "ToskLight Pixel"${launcher ? '\n  name "ToskLight Launcher"' : ""}
   desc "Lighting control desk, CAD and visualizer, and media server"
   homepage "https://github.com/${repository}"
 ${launcher ? "\n  auto_updates true" : ""}
@@ -45,7 +53,7 @@ ${launcher ? `  app "${bundle}/ToskLight Launcher.app"\n` : ""}
   end
 
   caveats <<~EOS
-    Installs Control, Architect (including its visualizer), and Pixel.
+    Installs ${launcher ? "ToskLight Launcher, " : ""}Control, Architect (including its visualizer), and Pixel.
     Testing builds are signed locally and verified during installation.
     Valid Developer ID signatures are preserved. If macOS blocks an app, verify
     its source, then use System Settings > Privacy & Security > Open Anyway.
@@ -55,11 +63,17 @@ end
 `;
 }
 
-export function verifyBundle(archive, expectedChecksum, entries) {
+export function verifyBundle(archive, expectedChecksum, entries, version) {
 	const checksum = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
 	if (checksum !== expectedChecksum) throw new Error("macOS bundle SHA-256 does not match GitHub's asset digest");
 	for (const relative of [
 		"sign-macos-apps-locally.sh",
+		...(shipsLauncher(version) ? [
+			"ToskLight Launcher.app/Contents/MacOS/ToskLight Launcher",
+			"ToskLight Launcher.app/Contents/MacOS/tosklight-suite-update",
+			"ToskLight Launcher.app/Contents/Resources/products.json",
+			"ToskLight Launcher.app/Contents/Resources/sign-macos-apps-locally.sh",
+		] : []),
 		"tosklight-desk-macos_arm64.app/Contents/MacOS/light-desktop",
 		"tosklight-desk-macos_arm64.app/Contents/MacOS/light-headless",
 		"tosklight-architect-macos_arm64.app/Contents/MacOS/ToskLight Architect",
@@ -100,11 +114,10 @@ function main() {
 			"--pattern", assetName, "--dir", scratch]);
 		const archive = path.join(scratch, assetName);
 		const entries = run("unzip", ["-Z1", archive]).split(/\r?\n/);
-		const checksum = verifyBundle(archive, expected, entries);
+		const checksum = verifyBundle(archive, expected, entries, version);
 		const destination = path.join(repositoryRoot, "Casks", "tosklight.rb");
 		fs.mkdirSync(path.dirname(destination), { recursive: true });
-		const launcher = entries.includes(`${bundle}/ToskLight Launcher.app/Contents/MacOS/ToskLight Launcher`);
-		fs.writeFileSync(destination, renderCask(version, checksum, { launcher }));
+		fs.writeFileSync(destination, renderCask(version, checksum));
 		console.log(`Updated ${destination} to ${version}. Review and commit through Forgejo.`);
 	} finally {
 		fs.rmSync(scratch, { recursive: true, force: true });

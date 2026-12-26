@@ -6,6 +6,7 @@ members = [
   "apps/light-headless",
   "apps/media",
   "apps/pixel-launcher",
+  "apps/suite-launcher",
   "apps/viz-editor/src-tauri",
   "crates/light",
   "crates/light/adapters/headless",

@@ -9,6 +9,7 @@ cask "tosklight" do
   name "ToskLight Control"
   name "ToskLight Architect"
   name "ToskLight Pixel"
+  name "ToskLight Launcher"
   desc "Lighting control desk, CAD and visualizer, and media server"
   homepage "https://github.com/kellertobias/tosklight"
 
@@ -32,7 +33,7 @@ cask "tosklight" do
   end
 
   caveats <<~EOS
-    Installs Control, Architect (including its visualizer), and Pixel.
+    Installs ToskLight Launcher, Control, Architect (including its visualizer), and Pixel.
     Testing builds are signed locally and verified during installation.
     Valid Developer ID signatures are preserved. If macOS blocks an app, verify
     its source, then use System Settings > Privacy & Security > Open Anyway.

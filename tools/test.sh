@@ -83,6 +83,7 @@ architecture_check(){
 }
 architecture(){
   architecture_check "Artifact paths and repository root" "$ROOT/tools/test-artifact-paths.sh"
+  architecture_check "Suite downloads and contents" node --test "$ROOT/tools/downloads.test.mjs" "$ROOT/tools/verify-suite-bundle.test.mjs" "$ROOT/tools/install-all.test.mjs"
   architecture_check "Homebrew suite distribution" node --test "$ROOT/tools/homebrew.test.mjs"
   architecture_check "Cargo workspace lint inheritance" node --test "$ROOT/tools/cargo-workspace-lints.test.mjs"
   architecture_check "Control state labels" node --test "$ROOT/tools/check-control-state-labels.test.mjs"

@@ -24,6 +24,19 @@ pub(crate) fn data_dir() -> Option<PathBuf> {
         .then(|| directory.join("data"))
 }
 
+/// Linux's default resource directory can point at a different, system-wide installation.
+/// The extracted suite and user-local install both ship their resources beside the
+/// executable, including when portable.txt was removed to choose per-user storage.
+pub(crate) fn resource_dir<R: tauri::Runtime, M: Manager<R>>(app: &M) -> tauri::Result<PathBuf> {
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(directory) = executable.parent()
+        && directory.join("fixture-library").is_dir()
+    {
+        return Ok(directory.to_path_buf());
+    }
+    app.path().resource_dir()
+}
+
 /// On Windows, stops with an actionable message when the WebView2 runtime the window needs is
 /// missing, instead of failing to open a window at all.
 pub(crate) fn prepare(product: &str) {

@@ -34,7 +34,11 @@ if (
 	const detectedPlatform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
 	if (detectedPlatform.includes("mac")) platformSelect.value = "macos";
 	else if (detectedPlatform.includes("win")) platformSelect.value = "windows";
-	else if (detectedPlatform.includes("linux")) platformSelect.value = "linux";
+	else if (detectedPlatform.includes("linux")) {
+		// Chromium can report just "Linux" while the legacy fields still identify the CPU.
+		const cpu = [detectedPlatform, navigator.platform, navigator.userAgent].join(" ");
+		platformSelect.value = /aarch64|arm64/iu.test(cpu) ? "raspberry-pi" : "linux";
+	}
 
 	const updatePlatform = () => {
 		const option = platformSelect.selectedOptions[0];

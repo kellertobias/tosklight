@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds ToskLight Control, ToskLight Architect and ToskLight Pixel for this machine and installs
+// Builds the suite launcher, Control, Architect and Pixel for this machine and installs
 // them where applications live on its operating system:
 //
 //   macOS    ~/Applications/<Product>.app
@@ -14,8 +14,8 @@
 // was kept there before, so each product keeps exactly one previous version. --revert deletes the
 // current version and puts that previous one back.
 //
-// Every build is a release build for the host target, assembled the way the release workflow
-// assembles it, so what gets installed is what ships.
+// Every build is a release build for the host target. Windows and Linux place their suite
+// launcher alongside the product directories, including on the Desktop with --self-contained.
 //
 // usage: npm run install-all -- [--only control,architect,pixel] [--self-contained] [--revert] [--dry-run]
 
@@ -34,8 +34,10 @@ const PRODUCT_NAMES = {
 	pixel: "ToskLight Pixel",
 };
 
-export function macLauncherLocation(locations) {
-	return path.join(path.dirname(locations.control.directory), "ToskLight Launcher.app");
+export function suiteLauncherLocation(platform, locations) {
+	const paths = platform === "win32" ? path.win32 : path.posix;
+	const extension = { darwin: ".app", win32: ".exe", linux: "" }[platform];
+	return paths.join(paths.dirname(locations.control.directory), "ToskLight Launcher" + extension);
 }
 
 /** Where each product is installed on `platform`, for a user whose home is `home`. */
@@ -195,6 +197,7 @@ async function main() {
 		desktop: desktopFolder(platform),
 		selfContained,
 	});
+	const launcher = suiteLauncherLocation(platform, locations);
 	if (revert) {
 		for (const product of products) {
 			const installed = locations[product].directory;
@@ -204,14 +207,11 @@ async function main() {
 			revertToPreviousVersion(installed);
 			console.log(`Restored the previous ${PRODUCT_NAMES[product]}`);
 		}
-		if (platform === "darwin") {
-			const launcher = macLauncherLocation(locations);
-			if (fs.existsSync(previousVersionPath(launcher))) {
-				if (!dryRun) {
-					quitInstalled(platform, launcher);
-					revertToPreviousVersion(launcher);
-				}
-				console.log(`Restored the previous ToskLight Launcher in ${launcher}`);
+		if (fs.existsSync(previousVersionPath(launcher))) {
+			console.log(`Reverting ToskLight Launcher in ${launcher}`);
+			if (!dryRun) {
+				if (platform === "darwin") quitInstalled(platform, launcher);
+				revertToPreviousVersion(launcher);
 			}
 		}
 		return;
@@ -225,7 +225,7 @@ async function main() {
 		`Installing ${selfContained ? "self-contained " : ""}${products.map((product) => PRODUCT_NAMES[product]).join(", ")} for ${target}:`,
 	);
 	for (const product of products) console.log(`  ${PRODUCT_NAMES[product]} → ${locations[product].directory}`);
-	if (platform === "darwin") console.log(`  ToskLight Launcher → ${macLauncherLocation(locations)}`);
+	console.log(`  ToskLight Launcher → ${launcher}`);
 	if (dryRun) return;
 
 	const run = (command, args, options = {}) => {
@@ -317,6 +317,16 @@ async function main() {
 		}
 	}
 
+	if (platform === "darwin") {
+		const bundles = path.join(release, "bundle", "macos");
+		run("bash", ["tools/bundle-launcher-macos.sh", bundles]);
+		built.launcher = path.join(bundles, "ToskLight Launcher.app");
+	} else {
+		run("cargo", ["build", "--release", "--locked", "--target", target,
+			"-p", "suite-launcher", "--features", "custom-protocol"]);
+		built.launcher = path.join(release, `suite-launcher${exe}`);
+	}
+
 	for (const product of products) {
 		const location = locations[product];
 		quitInstalled(platform, location.directory);
@@ -328,14 +338,13 @@ async function main() {
 		console.log(`Installed ${PRODUCT_NAMES[product]} in ${location.directory}`);
 	}
 	if (platform === "darwin") {
-		const bundles = path.join(release, "bundle", "macos");
-		run("bash", ["tools/bundle-launcher-macos.sh", bundles]);
-		const destination = macLauncherLocation(locations);
-		quitInstalled(platform, destination);
-		keepPreviousVersion(destination);
-		installMac(run, path.join(bundles, "ToskLight Launcher.app"), destination, "ToskLight Launcher");
-		console.log(`Installed ToskLight Launcher in ${destination}. Pin it in the Dock to open the suite.`);
+		quitInstalled(platform, launcher);
+		keepPreviousVersion(launcher);
+		installMac(run, built.launcher, launcher, "ToskLight Launcher");
+	} else {
+		installSuiteLauncher(built.launcher, launcher, { platform, locations, selfContained });
 	}
+	console.log(`Installed ToskLight Launcher in ${launcher}.`);
 	if (products.length)
 		console.log("Revert to the previous versions with: npm run install-all -- --revert" +
 			(selfContained ? " --self-contained" : "") +
@@ -488,6 +497,36 @@ function installDirectory(product, location, { release, exe, platform, artifactP
 	writeDesktopEntry(product, location, executable);
 }
 
+/** The launcher shares its parent with the three products and possibly unrelated apps.
+ * Replace only the named binary. In particular never stage or rename the parent. */
+export function installSuiteLauncher(source, destination, { platform, locations, selfContained }) {
+	const directory = path.dirname(destination);
+	fs.mkdirSync(directory, { recursive: true });
+	if (fs.existsSync(destination) && !fs.lstatSync(destination).isFile())
+		throw new Error(`expected a launcher executable at ${destination}`);
+	const stage = fs.mkdtempSync(path.join(directory, ".tosklight-launcher-"));
+	try {
+		const pending = path.join(stage, path.basename(destination));
+		fs.copyFileSync(source, pending);
+		if (platform === "linux") fs.chmodSync(pending, 0o755);
+		const previous = keepPreviousVersion(destination);
+		try {
+			fs.renameSync(pending, destination);
+		} catch (error) {
+			if (previous && !fs.existsSync(destination)) fs.renameSync(previous, destination);
+			throw error;
+		}
+	} finally {
+		fs.rmSync(stage, { recursive: true, force: true });
+	}
+	if (selfContained) return;
+	if (platform === "win32") return startMenuShortcut("ToskLight Launcher", destination);
+	writeDesktopEntry("launcher", {
+		directory,
+		launcher: path.join(path.dirname(locations.control.launcher), "tosklight-launcher.desktop"),
+	}, destination);
+}
+
 function startMenuShortcut(name, executable) {
 	const folder = path.join(process.env.APPDATA ?? "", "Microsoft", "Windows", "Start Menu", "Programs", "ToskLight");
 	fs.mkdirSync(folder, { recursive: true });
@@ -502,8 +541,9 @@ function writeDesktopEntry(product, location, executable) {
 		control: "apps/light-desktop/src-tauri/icons/128x128.png",
 		architect: "apps/viz-editor/src-tauri/icons/128x128.png",
 		pixel: "assets/branding/ToskLight Pixel.png",
+		launcher: "apps/light-desktop/src-tauri/icons/128x128.png",
 	}[product];
-	const installedIcon = path.join(location.directory, "icon.png");
+	const installedIcon = path.join(location.directory, product === "launcher" ? "tosklight-launcher.png" : "icon.png");
 	fs.copyFileSync(path.join(repositoryRoot, icon), installedIcon);
 	fs.mkdirSync(path.dirname(location.launcher), { recursive: true });
 	fs.writeFileSync(
@@ -511,7 +551,7 @@ function writeDesktopEntry(product, location, executable) {
 		[
 			"[Desktop Entry]",
 			"Type=Application",
-			`Name=${PRODUCT_NAMES[product]}`,
+			`Name=${product === "launcher" ? "ToskLight Launcher" : PRODUCT_NAMES[product]}`,
 			`Exec="${executable}"`,
 			`Path=${location.directory}`,
 			`Icon=${installedIcon}`,

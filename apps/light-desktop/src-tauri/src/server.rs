@@ -130,7 +130,14 @@ fn launch(app: &tauri::AppHandle) -> Result<Option<Child>, Box<dyn std::error::E
                 app.path().app_data_dir()
             })?
         });
-    let fixture_package_dir = app.path().resource_dir()?.join("fixture-library");
+    // A portable Linux desk must use the library shipped with this download,
+    // even if another version is installed in /usr/lib.
+    let sibling_library = directory.join("fixture-library");
+    let fixture_package_dir = if sibling_library.is_dir() {
+        sibling_library
+    } else {
+        app.path().resource_dir()?.join("fixture-library")
+    };
     let extensions_dir = std::env::var_os("LIGHT_EXTENSIONS_DIR")
         .or_else(|| std::env::var_os("LIGHT_RUNTIME_EXTENSIONS_DIR"))
         .map(PathBuf::from)

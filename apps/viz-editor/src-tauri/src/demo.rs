@@ -34,8 +34,7 @@ pub fn template_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
             ))
         };
     }
-    let packaged = tauri::Manager::path(app)
-        .resource_dir()
+    let packaged = crate::portable::resource_dir(app)
         .ok()
         .map(|dir| dir.join("demo-show").join("demo-show.show"))
         .filter(|path| path.is_file());

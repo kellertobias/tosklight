@@ -287,7 +287,7 @@ test("native Timecode audio stays out of the ARM headless build", () => {
 	);
 	assert.match(
 		workflow,
-		/Install Linux ARM64 server dependencies[\s\S]*?libudev-dev/u,
+		/Install Linux desktop and server dependencies[\s\S]*?libwebkit2gtk-4\.1-dev[\s\S]*?libudev-dev/u,
 	);
 	assert.match(appManifest, /default = \["native-audio-output"\]/u);
 	assert.match(
@@ -959,6 +959,23 @@ test("manual dispatch validates branches and only the main 1.0.0 override builds
 	);
 });
 
+test("the launcher and three desktop products ship on both Linux architectures and Windows", () => {
+	const workflow = read(".github/workflows/release.yml");
+	const assembler = read("tools/assemble-release-bundle.sh");
+	assert.match(workflow, /slug: linux-arm64[\s\S]*?desktop: true\s+viz: true/u);
+	assert.match(workflow, /for slug in macos_arm64 linux_amd64 linux_arm64 windows_amd64; do/u);
+	assert.match(workflow, /-p suite-launcher --features custom-protocol/u);
+	assert.match(workflow, /ToskLight Launcher\.exe" --smoke-test/u);
+	assert.match(workflow, /xvfb-run -a "\$bundle\/ToskLight Launcher" --smoke-test/u);
+	assert.match(assembler, /ToskLight Launcher\.exe/u);
+	assert.match(assembler, /linux-amd64\|linux-arm64\)[\s\S]*?ToskLight Launcher"/u);
+	assert.match(assembler, /light-desktop" "\$previz\/light-headless" "\$previz\/viz-renderer"/u);
+	assert.doesNotMatch(assembler, /mv "\$previz\/viz-renderer"/u);
+	assert.match(assembler, /demo-show\/demo-show\.show/u);
+	assert.match(assembler, /tosklight-media-portable-/u);
+	assert.match(assembler, /verify-suite-bundle\.mjs/u);
+});
+
 /// The release job proves each platform bundle carries every product by grepping the archive for
 /// `tosklight-<product>-<slug>`, and `grep` says nothing when it finds nothing: a product renamed in
 /// the assembler and not here fails the release with an empty log and no clue. Tying the two files
@@ -969,7 +986,7 @@ test("the release verification greps for product names the assembler writes", ()
 
 	const loops = [...workflow.matchAll(/for product in ([a-z ]+); do/gu)];
 	assert.ok(
-		loops.length >= 2,
+		loops.length >= 1,
 		"the release job verifies bundle contents by product",
 	);
 	const products = new Set(

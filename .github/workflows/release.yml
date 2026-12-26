@@ -929,7 +929,7 @@ jobs:
       LIGHT_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
       # sccache 0.17 expands response files beyond Windows' process command-line limit.
       # Let Cargo pass long commands directly to rustc on Windows.
-      RUSTC_WRAPPER: ${{ matrix.slug != 'windows-amd64' && 'sccache' || '' }}
+      RUSTC_WRAPPER: ${{ matrix.slug != 'windows-amd64' && matrix.slug != 'linux-arm64' && 'sccache' || '' }}
       # Link the MSVC C runtime statically, so every Windows executable runs on a machine with no
       # Visual C++ redistributable installed. Only the Windows target reads it.
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
@@ -957,7 +957,9 @@ jobs:
             target: aarch64-unknown-linux-gnu
             slug: linux-arm64
             headless_binary: light-headless
-            desktop: false
+            desktop: true
+            viz: true
+            # Keep Headless free of native timecode audio and Pixel free of GTK tray dependencies.
             cargo_flags: --no-default-features
           - label: Windows (x86_64)
             runner: windows-2022
@@ -1009,7 +1011,7 @@ jobs:
       - uses: ./.github/actions/package-mirror
         if: runner.os == 'Linux'
 
-      - name: Install Linux bundling dependencies
+      - name: Install Linux desktop and server dependencies
         timeout-minutes: 35
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -1018,7 +1020,7 @@ jobs:
         run: |
           for attempt in 1 2; do
             if sudo timeout 180 apt-get update \
-              && sudo timeout 600 apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libsoup-3.0-dev libudev-dev libasound2-dev libxdo-dev libxkbcommon-x11-0 mesa-vulkan-drivers vulkan-tools build-essential xvfb; then
+              && sudo timeout 600 apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libsoup-3.0-dev libudev-dev libasound2-dev libxdo-dev libxkbcommon-x11-0 mesa-vulkan-drivers vulkan-tools build-essential pkg-config xvfb xauth zip unzip; then
               exit 0
             fi
             echo "Package install attempt $attempt stalled; retrying." >&2
@@ -1029,31 +1031,9 @@ jobs:
             # The runner's own mirror list has been silent for hours at a time. Packages stay
             # signature-checked against Ubuntu's keys wherever they come from, so pointing the
             # retry at a mirror on a different network costs nothing but changes the outcome.
-            echo "http://mirrors.edge.kernel.org/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          done
-          exit 1
-
-      - name: Install Linux ARM64 server dependencies
-        timeout-minutes: 35
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: a
-        if: runner.os == 'Linux' && !matrix.desktop
-        run: |
-          for attempt in 1 2; do
-            if sudo timeout 180 apt-get update \
-              && sudo timeout 600 apt-get install -y libasound2-dev libudev-dev pkg-config zip; then
-              exit 0
+            if [[ "$(dpkg --print-architecture)" == amd64 ]]; then
+              echo "http://mirrors.edge.kernel.org/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
             fi
-            echo "Package install attempt $attempt stalled; retrying." >&2
-            # A killed install leaves dpkg mid-transaction and holding its lock, which fails
-            # every later attempt for a reason that has nothing to do with the mirror.
-            sudo pkill -9 -x apt-get || true
-            sudo dpkg --configure -a || true
-            # The runner's own mirror list has been silent for hours at a time. Packages stay
-            # signature-checked against Ubuntu's keys wherever they come from, so pointing the
-            # retry at a mirror on a different network costs nothing but changes the outcome.
-            echo "http://mirrors.edge.kernel.org/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
           done
           exit 1
 
@@ -1151,21 +1131,17 @@ jobs:
         shell: bash
         run: >-
           cargo build --release --locked --target ${{ matrix.target }}
+          ${{ matrix.cargo_flags }}
           -p light-headless --bin light-headless
           -p viz-renderer --bin viz-renderer
           -p media-server --bin media-server
 
-      - name: Build the ARM64 Headless and Media servers
-        if: '!matrix.desktop'
-        env:
-          RUSTC_WRAPPER: ""
-          SCCACHE_GHA_ENABLED: "false"
+      - name: Build the standalone ToskLight suite launcher
+        if: runner.os != 'macOS'
         shell: bash
-        run: >-
-          cargo build --release --locked --target ${{ matrix.target }}
-          ${{ matrix.cargo_flags }}
-          -p light-headless --bin light-headless
-          -p media-server --bin media-server
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --locked --release --target "$TARGET" -p suite-launcher --features custom-protocol
 
       - name: Build the ToskLight Pixel Windows launcher
         if: matrix.slug == 'windows-amd64'
@@ -1237,9 +1213,10 @@ jobs:
           # "all" also produced an RPM on Linux (about three minutes) and an MSI on Windows that
           # nothing staged, verified, or published.
           bundle_args=()
-          case "$RUNNER_OS" in
-            Linux) bundle_args=(--bundles deb,appimage) ;;
-            Windows) bundle_args=(--bundles nsis) ;;
+          case "${{ matrix.slug }}" in
+            linux-arm64) bundle_args=(--no-bundle) ;;
+            linux-amd64) bundle_args=(--bundles "deb,appimage") ;;
+            windows-amd64) bundle_args=(--bundles nsis) ;;
           esac
           npm run --prefix apps/light-desktop tauri:build -- --target ${{ matrix.target }} --config "$config" "${bundle_args[@]}"
 
@@ -1250,8 +1227,9 @@ jobs:
           bash tools/seal-macos-app.sh
           ".artifacts/build/cargo/${{ matrix.target }}/release/bundle/macos/ToskLight.app"
 
+      # ARM64 ships the portable desktop only. Smoke it from the final ZIP below.
       - name: Smoke-test the built desktop application
-        if: matrix.desktop
+        if: matrix.desktop && matrix.slug != 'linux-arm64'
         shell: bash
         env:
           LIGHT_DESKTOP_SMOKE_TARGET: ${{ matrix.target }}
@@ -1315,7 +1293,14 @@ jobs:
             (cd "$(dirname "$stage")" && zip -q -r "$OLDPWD/$out/light-headless-$version-$SLUG.zip" "$(basename "$stage")")
           fi
 
-          bundle=".artifacts/build/cargo/$TARGET/release/bundle"
+          release=".artifacts/build/cargo/$TARGET/release"
+          bundle="$release/bundle"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            cp "$release/suite-launcher" "$out/"
+            cp "$release/light-desktop" "$out/"
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            cp "$release/suite-launcher.exe" "$out/"
+          fi
           case "$SLUG" in
             macos-arm64)
               ditto -c -k --sequesterRsrc --keepParent \
@@ -1333,7 +1318,6 @@ jobs:
               # The portable desk: the executable with its two helpers and fixture library beside
               # it, and portable.txt so it keeps its data in that folder. It runs from any path.
               portable="$stage_root/tosklight-desk-portable-$version-windows-amd64"
-              release=".artifacts/build/cargo/$TARGET/release"
               mkdir -p "$portable"
               cp "$release/light-desktop.exe" "$portable/ToskLight.exe"
               cp "$release/light-headless.exe" "$release/viz-renderer.exe" "$portable/"
@@ -1497,10 +1481,10 @@ jobs:
                 "$OLDPWD/$out/tosklight-architect-$version-windows-amd64.zip" \
                 "$(basename "$stage")")
               ;;
-            linux-amd64)
+            linux-arm64|linux-amd64)
               stage_root="$(mktemp -d ".artifacts/tmp/viz-stage.XXXXXX")"
               trap 'rm -rf -- "$stage_root"' EXIT
-              stage="$stage_root/tosklight-architect-$version-linux-amd64"
+              stage="$stage_root/tosklight-architect-$version-$SLUG"
               mkdir -p "$stage"
               cp "$release/viz-renderer" "$stage/"
               cp "$release/light-headless" "$stage/"
@@ -1508,7 +1492,7 @@ jobs:
               cp ".artifacts/build/patch-mcp/tosklight-patch-mcp.mjs" "$stage/"
               cp docs/release/portable.txt "$stage/portable.txt"
               (cd "$stage_root" && zip -q -r \
-                "$OLDPWD/$out/tosklight-architect-$version-linux-amd64.zip" \
+                "$OLDPWD/$out/tosklight-architect-$version-$SLUG.zip" \
                 "$(basename "$stage")")
               ;;
           esac
@@ -1559,6 +1543,9 @@ jobs:
               "/DOUTPUT_FILE=$(cygpath -aw "$out/tosklight-media-$version-$SLUG-setup.exe")" \
               "/DICON_FILE=$(cygpath -aw "$pixel_icon")" \
               tools/windows/pixel-installer.nsi
+            # The suite launcher opens Pixel directly, without invoking NSIS.
+            (cd "$stage_root" && 7z a -tzip \
+              "$OLDPWD/$out/tosklight-media-portable-$version-$SLUG.zip" "$(basename "$stage")")
           elif [[ "$RUNNER_OS" == "macOS" ]]; then
             ditto -c -k --sequesterRsrc --keepParent \
               "$stage" "$out/tosklight-media-$version-$SLUG.zip"
@@ -1575,6 +1562,45 @@ jobs:
           ${{ needs.metadata.outputs.version }}
           .artifacts/release
           .artifacts/release
+
+      - name: Smoke-test the launcher and applications in the extracted suite
+        if: runner.os != 'macOS'
+        timeout-minutes: 10
+        shell: bash
+        env:
+          SLUG: ${{ matrix.slug }}
+        run: |
+          set -euo pipefail
+          # Keep artifact-path defaults out of the launched applications' environment.
+          # LIGHT_RUNTIME_EXTENSIONS_DIR would override the portable desk's data folder.
+          unpack="$(
+            source tools/artifact-paths.sh
+            light_init_artifact_paths "$PWD"
+            mktemp -d "$LIGHT_TMP_DIR/ToskLight suite.XXXXXX"
+          )"
+          trap 'rm -rf -- "$unpack"' EXIT
+          slug="${SLUG//-/_}"
+          archive=".artifacts/release/tosklight-bundle-$slug.zip"
+          bundle="$unpack/tosklight-bundle-$slug"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z x -y -o"$(cygpath -w "$unpack")" "$archive" >/dev/null
+            node tools/verify-suite-bundle.mjs "$SLUG" "$bundle" "$LIGHT_RELEASE_VERSION"
+            "$bundle/ToskLight Launcher.exe" --smoke-test | tr -d '\r' | grep -Fx 'ToskLight Launcher ready'
+            LIGHT_DESKTOP_SMOKE_PORTABLE_DIR="$(cygpath -w "$bundle/tosklight-desk-$slug")" \
+              node tools/ci-smoke-built-desktop.mjs
+            "$bundle/tosklight-architect-$slug/ToskLight Architect.exe" --verify
+            LIGHT_MEDIA_SMOKE_EXECUTABLE="$(cygpath -w "$bundle/tosklight-media-$slug/media-server.exe")" \
+              node tools/ci-smoke-media-server.mjs
+          else
+            unzip -q "$archive" -d "$unpack"
+            node tools/verify-suite-bundle.mjs "$SLUG" "$bundle" "$LIGHT_RELEASE_VERSION"
+            xvfb-run -a "$bundle/ToskLight Launcher" --smoke-test | grep -Fx 'ToskLight Launcher ready'
+            LIGHT_DESKTOP_SMOKE_EXECUTABLE="$bundle/tosklight-desk-$slug/light-desktop" \
+              xvfb-run -a node tools/ci-smoke-built-desktop.mjs
+            xvfb-run -a "$bundle/tosklight-architect-$slug/viz-editor" --verify
+            LIGHT_MEDIA_SMOKE_EXECUTABLE="$bundle/tosklight-media-$slug/tosklight-media-$slug" \
+              node tools/ci-smoke-media-server.mjs
+          fi
 
       - name: Notarize and staple macOS downloads when Apple credentials are configured
         if: runner.os == 'macOS'
@@ -1684,7 +1710,7 @@ jobs:
           do
             test -f ".artifacts/release/$required"
           done
-          for slug in macos_arm64 linux_amd64 windows_amd64; do
+          for slug in macos_arm64 linux_amd64 linux_arm64 windows_amd64; do
             # "architect" is what the assembler names the Rig Editor now; the release used to
             # ship it as "previz" and this check kept looking for that.
             for product in desk headless architect media; do
@@ -1692,9 +1718,11 @@ jobs:
                 grep -F "tosklight-$product-$slug" >/dev/null
             done
           done
-          for product in headless media; do
-            unzip -Z1 .artifacts/release/tosklight-bundle-linux_arm64.zip |
-              grep -F "tosklight-$product-linux_arm64" >/dev/null
+          for slug in linux_amd64 linux_arm64 windows_amd64; do
+            suffix=""
+            if [[ "$slug" == windows_amd64 ]]; then suffix=".exe"; fi
+            unzip -Z1 ".artifacts/release/tosklight-bundle-$slug.zip" |
+              grep -Fx "tosklight-bundle-$slug/ToskLight Launcher$suffix" >/dev/null
           done
           for helper in light-headless viz-renderer; do
             unzip -Z1 .artifacts/release/tosklight-bundle-macos_arm64.zip |

@@ -37,11 +37,26 @@ The screenshots above are generated from the current application stories and pub
 [operator manual](https://kellertobias.github.io/tosklight/manual/), the generated product demo,
 and current release downloads.
 
+## Download the suite
+
+Choose your computer on the [downloads page](https://tosklight.de/downloads/). Each ZIP contains
+**ToskLight Launcher**, **Control**, **Architect**, **Pixel**, and the standalone Light server.
+Extract the entire ZIP before opening the launcher.
+
+- **Windows x64** — Open `ToskLight Launcher.exe`.
+- **Linux x86_64 or ARM64** — Run `./"ToskLight Launcher"` from the extracted folder on a graphical desktop.
+- **macOS on Apple Silicon** — Move the four apps into Applications and open **ToskLight Launcher**.
+
+Keep the Windows and Linux application folders beside the launcher. For updates, extract
+the new ZIP to a fresh folder and keep the previous one until your show data is backed up
+and verified. See [installation and first start](docs/help/00-Quick-Start/01-installation-and-first-start.md)
+for platform requirements and portable data.
+
 ## Install on macOS
 
 Download `tosklight-bundle-macos_arm64.zip` from the
 [latest GitHub release](https://github.com/kellertobias/tosklight/releases/latest), expand it,
-and move the applications to Applications.
+and move all four apps to Applications.
 
 With [Homebrew](https://brew.sh) installed, run these commands to install the complete suite
 from a prebuilt GitHub Release:
@@ -52,13 +67,13 @@ brew trust --cask kellertobias/tosklight/tosklight
 brew install --cask kellertobias/tosklight/tosklight
 ```
 
-The cask installs **ToskLight Control**, **ToskLight Architect**, including its CAD editor and
-visualizer, and **ToskLight Pixel** into Applications. It also installs FFmpeg and ffprobe for
+The cask installs **ToskLight Launcher**, **Control**, **Architect** with its CAD editor and
+visualizer, and **Pixel** into Applications. It also installs FFmpeg and ffprobe for
 Pixel media import. It requires an Apple Silicon Mac running macOS 11 or later; installation
 downloads compiled applications and needs no Rust, Node.js, or Xcode toolchain.
 
-macOS suite releases include **ToskLight Launcher**. Pin the launcher in the Dock to choose
-Control, Architect, or Pixel from one icon; running products keep their own Dock icons.
+Pin **ToskLight Launcher** in the Dock to choose Control, Architect, or Pixel from one icon.
+Running products keep their own Dock icons.
 The launcher shows each installed version and the latest GitHub release. When they differ,
 **Update** links and **Update all ToskLight applications** install the complete suite, including
 the launcher. Close the product applications first. Downloads are verified before replacement,
@@ -134,9 +149,9 @@ for the documentation workflow.
 | Platform | Desktop application | Standalone/headless server |
 | --- | --- | --- |
 | macOS | Apple Silicon (M1 and later) | Apple Silicon macOS archive |
-| Windows | 64-bit installer | Windows AMD64 archive |
-| Linux | x86_64 AppImage and Debian package | Linux AMD64 archive |
-| Raspberry Pi | Use the browser desk from another computer | Pi 4 or Pi 5, 64-bit Raspberry Pi OS, ARM64 archive |
+| Windows | x64 portable suite and individual Control and Pixel installers | Windows AMD64 archive |
+| Linux | x86_64 portable suite, Control AppImage and Debian package | Linux AMD64 archive |
+| Linux ARM64 / Raspberry Pi | ARM64 suite on a graphical desktop | Pi 4 or Pi 5, 64-bit Raspberry Pi OS, ARM64 archive |
 
 The macOS testing applications are ad-hoc signed so Gatekeeper can verify that each completed app
 bundle is intact, but they are not yet Apple Developer-ID signed or notarized. The macOS bundle

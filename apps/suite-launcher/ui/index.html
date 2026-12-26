@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ToskLight Launcher</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="controls.css">
+  <link rel="stylesheet" href="launcher.css">
+  <script defer src="launcher.js"></script>
+</head>
+<body>
+  <header>
+    <img alt="" src="tosklight-mark-shadow.png" width="52" height="52">
+    <div><h1>ToskLight</h1><span id="version">Launcher</span></div>
+    <button id="notes" class="ui-button ui-compact ui-ghost">
+      <svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4"/></svg>Change log
+    </button>
+    <button id="download" class="ui-button ui-compact ui-ghost">
+      <svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 20h16"/></svg>Download the suite…
+    </button>
+  </header>
+  <main aria-label="Applications"></main>
+  <template id="tile">
+    <section>
+      <button class="launch">
+        <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
+        <img alt="" width="104" height="104">
+        <strong></strong><span></span>
+      </button>
+      <div class="versions">
+        <dl><dt>Installed</dt><dd class="installed"></dd><dt>Latest</dt><dd class="latest">Checking…</dd></dl>
+        <button class="update ui-button ui-compact ui-warning" hidden>Update</button>
+      </div>
+    </section>
+  </template>
+  <footer>
+    <div role="status" aria-live="polite">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path id="icon" d="M12 11v5m0-9v.5"/></svg>
+      <span id="message">Loading applications…</span>
+    </div>
+    <div class="actions">
+      <button id="check" class="ui-button ui-compact" disabled>
+        <svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>Check for updates
+      </button>
+      <button id="all" disabled class="ui-button ui-compact ui-primary" title="Download the complete ZIP and extract it to a new folder.">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10m-4-4 4 4 4-4"/></svg>Download suite update
+      </button>
+    </div>
+  </footer>
+</body>
+</html>

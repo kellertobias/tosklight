@@ -4,8 +4,9 @@ ToskLight for macOS - first start
 Releases built with Apple distribution credentials are Developer ID signed and notarized.
 Testing builds made without these credentials are ad-hoc signed.
 
-1. Expand the ZIP and move the application you want to use to Applications.
-2. Open the application. If macOS blocks a testing build, check that this archive came from the
+1. Expand the entire ZIP and move all four apps into Applications together.
+2. Open ToskLight Launcher.app and choose Control, Architect or Pixel.
+3. If macOS blocks a testing build, check that this archive came from the
    expected GitHub release. Open System Settings > Privacy & Security, choose Open Anyway for
    the application, and confirm Open. On macOS Sequoia and later, Control-click does not bypass
    this approval.
@@ -13,9 +14,8 @@ Testing builds made without these credentials are ad-hoc signed.
 One Dock icon for the suite
 --------------------------
 
-Move ToskLight Launcher.app beside the product applications in Applications and pin it in the Dock.
-Choose Control, Architect, or Pixel. Each running product keeps its own Dock icon; click the
-launcher icon again to choose another product.
+Pin ToskLight Launcher.app in the Dock. Each running product keeps its own Dock icon.
+Click the launcher icon again to choose another product.
 
 The launcher shows installed and latest GitHub versions. Update links and Update all ToskLight
 applications install the matching complete suite, including the launcher. Save work and quit
@@ -35,7 +35,7 @@ For an individual app, pass its path instead:
 
   bash sign-macos-apps-locally.sh "/Applications/ToskLight.app"
 
-The script recognizes Control, Architect, Pixel, and Hardware Controls when present. It keeps
+The script recognizes Launcher, Control, Architect, Pixel and Hardware Controls when present. It keeps
 verified Developer ID signatures and applies local ad-hoc signatures to testing builds, including
 their helpers. It does not remove download quarantine or disable Gatekeeper. Local signing does
 not replace the Open Anyway approval. To undo local signing, replace the app with a fresh download.
