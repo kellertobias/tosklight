@@ -33,7 +33,7 @@ export function suiteLayout(slug) {
 	const resources = mac
 		? ["products.json", "mark.png", "control.png", "architect.png", "pixel.png"]
 			.map((name) => "ToskLight Launcher.app/Contents/Resources/" + name)
-		: [desk + "/portable.txt", architect + "/portable.txt", architect + "/demo-show/demo-show.show",
+		: ["suite-version.txt", desk + "/portable.txt", architect + "/portable.txt", architect + "/demo-show/demo-show.show",
 			architect + "/tosklight-patch-mcp.mjs"];
 	return { launcher, targets, executables, resources, libraries: mac ? [] : [desk, architect] };
 }
@@ -66,6 +66,10 @@ export function verifySuite(slug, directory, version, run = execFileSync) {
 			const installed = run("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", plist], { encoding: "utf8" }).trim();
 			if (installed !== version) throw new Error(app + " version " + installed + " does not match " + version);
 		}
+	} else {
+		const installed = run(path.join(root, launcher), ["--launcher-version"], { encoding: "utf8", timeout: 30000 }).trim();
+		if (installed !== version || fs.readFileSync(path.join(root, "suite-version.txt"), "utf8").trim() !== version)
+			throw new Error("Launcher and suite must match release " + version);
 	}
 }
 

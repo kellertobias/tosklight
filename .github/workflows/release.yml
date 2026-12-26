@@ -1141,7 +1141,9 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
-        run: cargo build --locked --release --target "$TARGET" -p suite-launcher --features custom-protocol
+        run: |
+          cargo build --locked --release --target "$TARGET" -p suite-launcher --features custom-protocol
+          cargo test --locked --release --target "$TARGET" -p suite-launcher --features custom-protocol
 
       - name: Build the ToskLight Pixel Windows launcher
         if: matrix.slug == 'windows-amd64'

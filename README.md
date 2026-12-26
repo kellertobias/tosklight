@@ -47,7 +47,9 @@ Extract the entire ZIP before opening the launcher.
 - **Linux x86_64 or ARM64** — Run `./"ToskLight Launcher"` from the extracted folder on a graphical desktop.
 - **macOS on Apple Silicon** — Move the four apps into Applications and open **ToskLight Launcher**.
 
-Keep the Windows and Linux application folders beside the launcher. For updates, extract
+Keep the Windows and Linux application folders beside the launcher. **Update launcher**
+verifies the latest ZIP, replaces the launcher in place and reopens it automatically.
+To update the three applications as well, choose **Download suite update**, extract
 the new ZIP to a fresh folder and keep the previous one until your show data is backed up
 and verified. See [installation and first start](docs/help/00-Quick-Start/01-installation-and-first-start.md)
 for platform requirements and portable data.

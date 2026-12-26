@@ -18,6 +18,8 @@ The portable Control and Architect folders contain portable.txt. With it present
 keeps shows and settings in a data folder beside its executable. Control also keeps extensions,
 logs (data\light-headless.log), the browser cache and Stage renderer settings there.
 
+Choose Update launcher to download and verify the ZIP, replace only the launcher
+and reopen it. This keeps all three applications, settings and show data in place.
 Choose Download suite update to download a new ZIP and extract it into a fresh folder.
 Save your work and close the applications. Back up your portable data, Pixel settings
 and media before moving them.

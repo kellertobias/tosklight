@@ -114,6 +114,7 @@ case "$SLUG" in
 esac
 
 if [[ "$SLUG" != macos-arm64 ]]; then
+  printf '%s\n' "$VERSION" > "$bundle/suite-version.txt"
   previz_unpack="$stage_root/previz"
   extract_archive "$COMPONENTS/tosklight-architect-$VERSION-$SLUG.zip" "$previz_unpack"
   previz="$bundle/tosklight-architect-$asset_slug"

@@ -13,7 +13,7 @@ for (const slug of ["windows-amd64", "linux-amd64", "linux-arm64", "macos-arm64"
 		const { launcher, targets, executables, resources, libraries } = suiteLayout(slug);
 		function write(file) {
 			fs.mkdirSync(path.dirname(file), { recursive: true });
-			fs.writeFileSync(file, "fixture", { mode: 0o755 });
+			fs.writeFileSync(file, file.endsWith("suite-version.txt") ? "1.15.0" : "fixture", { mode: 0o755 });
 		}
 		for (const relative of [launcher, ...executables, ...resources]) write(path.join(root, relative));
 		for (const name of libraries) write(path.join(root, name, "fixture-library", "profile"));
@@ -21,6 +21,7 @@ for (const slug of ["windows-amd64", "linux-amd64", "linux-arm64", "macos-arm64"
 		const verify = () => verifySuite(slug, root, "1.15.0", (file, args) => {
 			if (file === "/usr/libexec/PlistBuddy") return "1.15.0";
 			assert.equal(file, path.join(root, launcher));
+			if (args[0] === "--launcher-version") return "1.15.0";
 			assert.deepEqual(args, ["--verify"]);
 			return JSON.stringify(entries);
 		});

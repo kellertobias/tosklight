@@ -12,6 +12,12 @@ tauri-build = "2"
 tauri = "2"
 serde.workspace = true
 serde_json.workspace = true
+reqwest = { workspace = true, features = ["rustls-tls"] }
+self-replace = "1"
+semver = "1"
+sha2.workspace = true
+tempfile = "3"
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 rfd = "0.16"

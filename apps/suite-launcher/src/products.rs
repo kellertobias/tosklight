@@ -88,6 +88,13 @@ impl Suite {
         })
     }
 
+    pub fn product_version(&self) -> Option<String> {
+        let version = std::fs::read_to_string(self.root.join("suite-version.txt")).ok()?;
+        semver::Version::parse(version.trim())
+            .ok()
+            .map(|v| v.to_string())
+    }
+
     pub fn asset(&self) -> String {
         format!("tosklight-bundle-{}.zip", self.slug)
     }

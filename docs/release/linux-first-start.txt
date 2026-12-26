@@ -18,6 +18,8 @@ or tosklight-headless-linux_arm64 folder.
 If the ZIP extractor lost executable permissions, extract again with unzip on Linux.
 If only the launcher needs permission, run chmod +x "ToskLight Launcher".
 
+Choose Update launcher to download and verify the ZIP, replace only the launcher
+and reopen it. This keeps all three applications, settings and show data in place.
 Choose Download suite update to download a new ZIP and extract it into a fresh folder.
 Where portable.txt is present, shows live in the data folder beside the executable.
 Save your work, close the apps and back up your data, Pixel media and settings before

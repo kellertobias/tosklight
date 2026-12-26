@@ -53,10 +53,16 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8
 [data-tone=warning] { color: var(--amber); }
 [data-tone=current] { color: var(--green); }
 [data-tone=error] { color: var(--red); }
-.actions { justify-content: space-between; }
+.actions { justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 610px) { .actions .ui-button { padding-inline: 5px; font-size: 12px; } }
 #all:disabled { background: var(--panel2); color: var(--muted); border-color: var(--line2); opacity: 1; }
 @media (max-width: 740px) {
-  main { gap: 8px; padding-inline: 12px; }
+  main { gap: 8px; padding: 10px 12px; }
+  footer { padding: 6px 12px 10px; }
+  [role=status] { margin-bottom: 6px; }
+  section { gap: 8px; }
+  .launch { min-height: 164px; padding-bottom: 10px; }
+  .launch img { width: 92px; height: 92px; }
   .launch strong { font-size: 14px; }
   .launch svg { right: 6px; top: 8px; }
   .versions { padding: 0 4px; flex-wrap: wrap; }

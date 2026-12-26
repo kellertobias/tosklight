@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod products;
+mod updates;
 
 use products::{Product, Suite};
 use serde::Serialize;
@@ -10,7 +11,7 @@ use tauri::State;
 #[derive(Serialize)]
 struct Catalog {
     version: Option<&'static str>,
-    asset: String,
+    product_version: Option<String>,
     products: Vec<products::Entry>,
     smoke: bool,
 }
@@ -18,8 +19,8 @@ struct Catalog {
 #[tauri::command]
 fn catalog(suite: State<'_, Suite>) -> Catalog {
     Catalog {
-        version: option_env!("LIGHT_RELEASE_VERSION").filter(|s| !s.is_empty()),
-        asset: suite.asset(),
+        version: updates::VERSION,
+        product_version: suite.product_version(),
         products: suite.entries(),
         smoke: suite.smoke,
     }
@@ -88,6 +89,10 @@ fn smoke_result(suite: State<'_, Suite>, error: Option<String>) {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().any(|arg| arg == "--launcher-version") {
+        println!("{}", updates::VERSION.unwrap_or("local"));
+        return Ok(());
+    }
     let suite = Suite::current()?;
     if std::env::args_os().any(|arg| arg == "--verify") {
         println!("{}", serde_json::to_string(&suite.entries())?);
@@ -106,6 +111,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     tauri::Builder::default()
         .manage(suite)
+        .on_window_event(|_, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && updates::INSTALLING.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                api.prevent_close();
+            }
+        })
         .setup(move |_app| {
             if smoke {
                 #[cfg(target_os = "macos")]
@@ -121,6 +133,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
         .invoke_handler(tauri::generate_handler![
             catalog,
+            updates::latest,
+            updates::update_launcher,
             launch,
             visit,
             smoke_result

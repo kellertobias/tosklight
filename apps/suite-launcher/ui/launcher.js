@@ -68,34 +68,46 @@ function showVersions(text, available, tone) {
   find("#all").disabled = !available;
 }
 
+async function updateLauncher(version) {
+  if (opening) return;
+  const buttons = [...document.querySelectorAll("button:enabled")];
+  for (const button of buttons) button.disabled = true;
+  try {
+    status("Preparing launcher " + version + "…");
+    const progress = new window.__TAURI__.core.Channel();
+    progress.onmessage = (percent) => {
+      status(percent < 100
+        ? "Downloading the suite for launcher " + version + "… " + percent + "%"
+        : "Verifying the download. The launcher will reopen automatically.");
+    };
+    await invoke("update_launcher", { version, progress });
+  } catch (error) {
+    for (const button of buttons) button.disabled = false;
+    report(error);
+  }
+}
+
 async function check(suite) {
   find("#check").disabled = true;
+  const self = find("#self");
+  self.hidden = true;
   showVersions("Checking…", false, "");
   status("Checking GitHub Releases…");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch("https://api.github.com/repos/kellertobias/tosklight/releases/latest", {
-      signal: controller.signal, credentials: "omit", redirect: "error", cache: "no-store",
-    });
-    if (!response.ok) throw new Error("GitHub returned HTTP " + response.status);
-    const release = await response.json();
-    if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)
-        || !release.assets.some((asset) => asset.name === suite.asset && asset.size > 0)) {
-      throw new Error("The release does not yet include this platform.");
-    }
-    const version = release.tag_name.slice(1);
-    const available = version !== suite.version || suite.products.some((p) => !p.application);
+    const { version, launcher, products } = await invoke("latest");
+    const available = products || suite.products.some((p) => !p.application);
     showVersions(version, available, available ? "warning" : "current");
+    self.hidden = !launcher;
+    self.onclick = () => updateLauncher(version);
     if (!opening) {
-      if (available) status("Download the complete suite and extract it to a new folder. Keep your previous folder and its data.", "warning");
+      if (launcher) status("Launcher " + version + " is available. Updating it reopens the launcher and keeps your apps and show data in place.", "warning");
+      else if (available) status("Download the complete suite and extract it to a new folder. Keep your previous folder and its data.", "warning");
       else status("All ToskLight applications are up to date.", "current");
     }
-  } catch {
+  } catch (error) {
     showVersions("Not checked", false, "");
-    if (!opening) status("Could not check for updates. Check your connection and try again. Installed apps can still open.", "error");
+    if (!opening) report(error);
   } finally {
-    clearTimeout(timer);
     find("#check").disabled = false;
   }
 }
@@ -108,7 +120,7 @@ async function start() {
     for (const product of suite.products) {
       const entry = manifest.find((row) => row.id === product.id);
       if (entry?.name !== product.name) throw new Error("The application catalog is incomplete.");
-      addProduct(product, entry.role, suite.version);
+      addProduct(product, entry.role, suite.product_version);
     }
     if (suite.smoke) {
       // The native handler validates all three target paths but never starts

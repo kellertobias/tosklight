@@ -31,6 +31,11 @@ Use a graphical desktop with GTK 3 and WebKitGTK 4.1. See `linux-first-start.txt
 and permissions help. On a machine without a desktop, start the standalone server instead.
 
 The launcher checks GitHub Releases on startup. Use **Check for updates** to check again.
+When a newer launcher is available, choose **Update launcher** to download and verify
+the suite ZIP, replace only the launcher and reopen it automatically. The application
+folders and show data stay in place. Your shortcut keeps working. If the launcher
+cannot write to the folder, move the suite to a writable location and try again.
+
 **Update** on any product and **Download suite update** both download the entire ZIP
 through your browser. Extract it to a fresh folder. Save your work and close the apps
 before transferring show data. If a product folder contains
