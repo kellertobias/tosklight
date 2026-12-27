@@ -160,10 +160,10 @@ function highlightLamp(
 	toggleLamp: Lamp | undefined,
 ): Lamp {
 	if (action === "toggle") return toggleLamp ?? darkLamp;
-	if (action === "previous" && highlight.active && highlight.canPrevious) {
+	if (action === "previous" && highlight.canPrevious) {
 		return { color: "#68b9c7", state: "on" };
 	}
-	if (action === "next" && highlight.active && highlight.canNext) {
+	if (action === "next" && highlight.canNext) {
 		return { color: "#68b9c7", state: "on" };
 	}
 	return darkLamp;
@@ -174,10 +174,9 @@ function highlightActionEnabled(
 	highlight: HighlightFeedback,
 ): boolean {
 	if (action === "toggle") return true;
-	if (!highlight.active) return false;
 	if (action === "previous") return highlight.canPrevious;
 	if (action === "next") return highlight.canNext;
-	return true;
+	return highlight.active || highlight.canPrevious || highlight.canNext;
 }
 
 function useProgrammerActions(send: SendControl, nativeSimulator: boolean) {

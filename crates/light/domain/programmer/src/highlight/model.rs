@@ -16,8 +16,8 @@ pub struct HighlightFixture {
     pub number: Option<u32>,
 }
 
-/// `Selection` means the complete frozen activation set is the actual Programmer selection;
-/// `Step` means active Highlight navigation has singled out one item.
+/// `Selection` means the complete selection. `Step` singles out one member.
+/// Both modes are available independently of HIGH and its output.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HighlightMode {

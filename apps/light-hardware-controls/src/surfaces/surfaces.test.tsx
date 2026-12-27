@@ -92,14 +92,14 @@ describe("hardware controller surfaces", () => {
 		expect(markup).toContain("Connected to wing on light.local:9000");
 	});
 
-	it("keeps hardware PREV NEXT and ALL active-only while HIGH remains available", () => {
+	it("allows PREV NEXT and ALL with a selection while HIGH is off", () => {
 		HTMLElement.prototype.setPointerCapture = vi.fn();
 		const sendControl = vi.fn();
 		const { rerender } = render(
 			<ProgrammerSurface
 				updateArmed={false}
 				lamps={{}}
-				highlight={{ active: false, canNext: true, canPrevious: true }}
+				highlight={initialFeedbackState.highlight}
 				send={sendControl}
 			/>,
 		);
@@ -119,16 +119,22 @@ describe("hardware controller surfaces", () => {
 			<ProgrammerSurface
 				updateArmed={false}
 				lamps={{}}
-				highlight={{ active: true, canNext: true, canPrevious: true }}
+				highlight={{ active: false, canNext: true, canPrevious: true }}
 				send={sendControl}
 			/>,
 		);
-		const next = screen.getByRole("button", { name: "NEXT" });
-		fireEvent.pointerDown(next, { pointerId: 2 });
-		fireEvent.pointerUp(next, { pointerId: 2 });
+		for (const name of ["NEXT", "PREV", "ALL"]) {
+			const key = screen.getByRole("button", { name });
+			fireEvent.pointerDown(key, { pointerId: 2 });
+			fireEvent.pointerUp(key, { pointerId: 2 });
+		}
 		expect(sendControl.mock.calls).toEqual([
 			["highlight/next", [true]],
 			["highlight/next", [false]],
+			["highlight/previous", [true]],
+			["highlight/previous", [false]],
+			["highlight/all", [true]],
+			["highlight/all", [false]],
 		]);
 	});
 

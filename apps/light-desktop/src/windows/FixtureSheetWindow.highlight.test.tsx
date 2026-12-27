@@ -234,6 +234,65 @@ afterEach(() => {
 });
 
 describe("Fixture Sheet Highlight stepping visualization", () => {
+	it("reveals a virtualized step once with HIGH off, leaving focus and later manual scrolling alone", async () => {
+		server.patch.fixtures = Array.from({ length: 120 }, (_, index) => {
+			const fixture = multiHeadFixture();
+			return {
+				...fixture,
+				fixture_id: `fixture-${index + 1}`,
+				fixture_number: index + 1,
+				logical_heads: [],
+				definition: { ...fixture.definition, heads: [fixture.definition.heads[0]] },
+			};
+		});
+		const sheet = () => (
+			<>
+				<button type="button">Step control</button>
+				<FixtureSheetWindow compact fixtureSheetCompactMode="text-only" />
+			</>
+		);
+		const { container, rerender } = render(sheet());
+		const viewport = container.querySelector<HTMLElement>(".fixture-table .ui-window-scroller")!;
+		const header = viewport.querySelector(".ui-data-table-row.header")!;
+		Object.defineProperty(viewport, "clientHeight", { value: 26 + 3 * 32 });
+		Object.defineProperty(header, "offsetHeight", { value: 26 });
+		const control = screen.getByRole("button", { name: "Step control" });
+		control.focus();
+		expect(container.querySelector('[data-fixture-id="fixture-120"]')).toBeNull();
+		const last = { fixture_id: "fixture-120", number: 120, name: "Last fixture" };
+		server.highlight = {
+			...stepState(false),
+			active_fixture: last,
+			remembered: [last],
+		};
+		rerender(sheet());
+		expect(viewport.scrollTop).toBe(117 * 32);
+		fireEvent.scroll(viewport);
+		await waitFor(() => expect(
+			container.querySelector('[data-fixture-id="fixture-120"]'),
+		).toHaveAttribute("data-step-selection", "active"));
+		expect(control).toHaveFocus();
+		viewport.scrollTop = 320;
+		fireEvent.scroll(viewport);
+		server.highlight = { ...server.highlight, active: true };
+		rerender(sheet());
+		expect(viewport.scrollTop).toBe(320);
+	});
+
+	it("reveals the parent when the stepped head is hidden and the subhead when it is visible", () => {
+		const { container, rerender } = render(<FixtureSheetWindow compact />);
+		const viewport = container.querySelector<HTMLElement>(".fixture-table .ui-window-scroller")!;
+		Object.defineProperty(viewport, "clientHeight", { value: 40 + 43 });
+		Object.defineProperty(viewport.querySelector(".ui-data-table-row.header")!, "offsetHeight", { value: 40 });
+		server.highlight = { ...stepState(false), active_index: 1, active_fixture: null };
+		rerender(<FixtureSheetWindow compact />);
+		expect(viewport.scrollTop).toBe(2 * 43);
+		server.highlight = stepState(false);
+		rerender(<FixtureSheetWindow compact fixtureSheetIncludedHeads="no-sub-heads" />);
+		expect(viewport.scrollTop).toBe(0);
+		expect(container.querySelector('[data-fixture-id="master"]')).toHaveAttribute("data-step-contained", "active");
+	});
+
 	it("does not poll visualization while its pane is covered", async () => {
 		vi.useFakeTimers();
 		render(<FixtureSheetWindow active={false} compact />);

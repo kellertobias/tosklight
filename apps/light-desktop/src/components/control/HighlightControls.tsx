@@ -116,9 +116,9 @@ function useHighlightInvocation(state: HighlightState | null) {
 	const allowed = useCallback(
 		(action: HighlightAction) => {
 			if (pendingRef.current || !state) return false;
-			if (action === "next") return state.active && state.can_next;
-			if (action === "previous") return state.active && state.can_previous;
-			if (action === "all") return state.active;
+			if (action === "next") return state.can_next;
+			if (action === "previous") return state.can_previous;
+			if (action === "all") return state.mode === "step" || state.active;
 			return true;
 		},
 		[state],

@@ -6,6 +6,7 @@ import {
 } from "@tosklight/ui/window-kit";
 import {
 	type ReactNode,
+	type Ref,
 	useCallback,
 	useDeferredValue,
 	useEffect,
@@ -37,7 +38,7 @@ import {
 	useFixtureSheetRows,
 	useFixtureSheetVisualizations,
 } from "./fixtureSheetProjection";
-import { createFixtureStepPresenter } from "./fixtureSheetStep";
+import { createFixtureStepPresenter, useFixtureStepReveal } from "./fixtureSheetStep";
 import { useFixtureSheetColumns } from "./useFixtureSheetColorStatus";
 import type { WindowProps } from "./windowTypes";
 
@@ -209,6 +210,8 @@ export function FixtureSheetWindow({
 		() => createFixtureStepPresenter(highlight),
 		[highlight],
 	);
+	const rowHeight = compactMode === "off" ? 43 : 32;
+	const sheetRef = useFixtureStepReveal(active ? highlight : null, rows, rowHeight);
 	const columns = useFixtureSheetColumns(active, visibleFixtureIds, {
 		refreshKey: deferredProgrammerValues,
 		...{ showType, presentStep, compactMode, visibleColumnIds },
@@ -222,6 +225,7 @@ export function FixtureSheetWindow({
 
 	return (
 		<FixtureSheetWindowView
+			sheetRef={sheetRef}
 			marquee={marquee}
 			compact={compact}
 			compactMode={compactMode}
@@ -245,7 +249,7 @@ export function FixtureSheetWindow({
 					onVisibleFixtureIdsChange={onVisibleFixtureIdsChange}
 					presentStep={presentStep}
 					rows={rows}
-					rowHeight={compactMode === "off" ? 43 : 32}
+					rowHeight={rowHeight}
 					selectedFixtureIds={selectedFixtureIds}
 				/>
 			}
@@ -432,6 +436,7 @@ function resolveSelectionActionStatus(
 }
 
 export function FixtureSheetWindowView({
+	sheetRef,
 	marquee,
 	compact,
 	compactMode = "off",
@@ -446,6 +451,7 @@ export function FixtureSheetWindowView({
 	groups,
 	settings,
 }: {
+	sheetRef?: Ref<HTMLDivElement>;
 	marquee?: ReturnType<typeof useFixtureMarquee>;
 	compact?: boolean;
 	compactMode?: import("../types").FixtureSheetCompactMode;
@@ -462,6 +468,7 @@ export function FixtureSheetWindowView({
 }) {
 	return (
 		<div
+			ref={sheetRef}
 			{...marquee}
 			className={`fixture-window fixture-sheet-mode-${compactMode}`}
 			data-fixture-sheet-compact-mode={compactMode}

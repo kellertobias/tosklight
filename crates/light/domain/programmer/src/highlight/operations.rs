@@ -26,11 +26,15 @@ pub(super) fn apply_action(
             disable_highlight(operator);
         }
         HighlightAction::Toggle => enable_highlight(operator, context),
-        HighlightAction::Next | HighlightAction::Previous if operator.active => {
+        // Navigation changes the real Programmer selection. Only HIGH enables
+        // the transient Highlight/Low Light output layers.
+        HighlightAction::Next | HighlightAction::Previous => {
+            if !operator.active && operator.remembered.is_empty() {
+                return None;
+            }
             return Some(step_selection(operator, action, context));
         }
-        HighlightAction::All if operator.active => return restore_selection(operator, context),
-        HighlightAction::Next | HighlightAction::Previous | HighlightAction::All => {}
+        HighlightAction::All => return restore_selection(operator, context),
     }
     None
 }
@@ -49,6 +53,9 @@ fn enable_highlight(operator: &mut OperatorState, context: &ActionContext<'_>) {
 }
 
 fn disable_highlight(operator: &mut OperatorState) {
+    if !operator.active {
+        return;
+    }
     operator.active = false;
     operator.output_enabled = false;
     operator.explicit_attributes.clear();
@@ -210,7 +217,7 @@ pub(super) fn response(
         .then_some(operator.active_fixture)
         .flatten()
         .and_then(|fixture| by_id.get(&fixture).cloned());
-    let can_step = operator.active && !operator.remembered.is_empty();
+    let can_step = !remembered.is_empty();
     HighlightState {
         active: operator.active,
         mode: highlight_mode(operator),

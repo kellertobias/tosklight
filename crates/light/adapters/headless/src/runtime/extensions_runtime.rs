@@ -200,11 +200,11 @@ pub(super) fn apply_highlight_feedback(
     let active = highlight.is_some_and(|state| state.active);
     feedback.enabled = match action {
         HighlightControlAction::Toggle => highlight.is_some(),
-        HighlightControlAction::Previous => {
-            active && highlight.is_some_and(|state| state.can_previous)
-        }
-        HighlightControlAction::Next => active && highlight.is_some_and(|state| state.can_next),
-        HighlightControlAction::All => active,
+        HighlightControlAction::Previous => highlight.is_some_and(|state| state.can_previous),
+        HighlightControlAction::Next => highlight.is_some_and(|state| state.can_next),
+        HighlightControlAction::All => highlight.is_some_and(|state| {
+            state.active || state.mode == light_programmer::HighlightMode::Step
+        }),
     };
     feedback.selected = match action {
         HighlightControlAction::Toggle => active,

@@ -1,5 +1,12 @@
 # Highlight and step through
 
+Select fixtures, then use **NEXT** or **PREV** to step through them in selection order.
+With **HIGH** off, the Fixture Sheet marks the current head and keeps it in view. Stepping
+changes the Programmer selection without changing the light output. **ALL** restores the
+whole selection. Subsequent edits apply to the currently selected head or heads.
+
+## Identifying fixtures with light
+
 Highlight is a temporary highest-priority identification look. Select fixtures from Stage, Fixtures, a Group, or the command line, then press **HIGH** or `Alt+H`. The current valid ordered selection becomes the frozen original set: every member uses the default Highlight look of 100% intensity and white. The look is not a Programmer value and is never included by Record, Update, Merge, a Group, a Preset, or a Cue.
 
 - **NEXT** or `Alt+Right` singles out the first member, then advances through the original order. The singled-out fixture stays in Highlight; every other original member uses Low Light at 10% intensity and blue.

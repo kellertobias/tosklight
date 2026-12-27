@@ -37,7 +37,27 @@ fn canonical_extension_highlight_feedback_tracks_active_navigation_state() {
     let inactive = light_programmer::HighlightState {
         active: false,
         output_enabled: false,
+        mode: light_programmer::HighlightMode::Step,
         ..active
+    };
+    for (action, expected_lamp) in [
+        (HighlightControlAction::Toggle, LampState::Off),
+        (HighlightControlAction::Previous, LampState::On),
+        (HighlightControlAction::Next, LampState::On),
+        (HighlightControlAction::All, LampState::Off),
+    ] {
+        let mut feedback = FeedbackControlState::default();
+        extensions_runtime::apply_highlight_feedback(&mut feedback, Some(&inactive), action);
+        assert!(feedback.enabled, "{action:?}");
+        assert!(!feedback.selected, "{action:?}");
+        assert_eq!(feedback.lamp, expected_lamp, "{action:?}");
+    }
+
+    let empty = light_programmer::HighlightState {
+        mode: light_programmer::HighlightMode::Selection,
+        can_previous: false,
+        can_next: false,
+        ..inactive
     };
     for action in [
         HighlightControlAction::Previous,
@@ -45,8 +65,8 @@ fn canonical_extension_highlight_feedback_tracks_active_navigation_state() {
         HighlightControlAction::All,
     ] {
         let mut feedback = FeedbackControlState::default();
-        extensions_runtime::apply_highlight_feedback(&mut feedback, Some(&inactive), action);
-        assert!(!feedback.enabled, "{action:?} is active-only");
+        extensions_runtime::apply_highlight_feedback(&mut feedback, Some(&empty), action);
+        assert!(!feedback.enabled, "{action:?} needs a selection");
         assert!(!feedback.selected, "{action:?}");
         assert_eq!(feedback.lamp, LampState::Off, "{action:?}");
     }

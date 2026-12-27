@@ -5,6 +5,100 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 #[test]
+fn navigation_with_high_off_wraps_the_actual_selection_without_output() {
+    let registry = HighlightRegistry::default();
+    let desk = Uuid::new_v4();
+    let fixtures = vec![fixture(1), fixture(2), fixture(3)];
+    let ids = vec![
+        fixtures[2].fixture_id,
+        fixtures[0].fixture_id,
+        fixtures[1].fixture_id,
+    ];
+    let groups = no_groups();
+    let empty = selection(Vec::new(), None, 1);
+    for action in [
+        HighlightAction::Next,
+        HighlightAction::Previous,
+        HighlightAction::All,
+    ] {
+        let result = registry.action(action, &empty, &fixtures, &groups, false);
+        assert!(result.working_selection.is_none());
+        assert!(!result.state.can_next && !result.state.can_previous);
+        assert_eq!(result.state.mode, HighlightMode::Selection);
+    }
+
+    let mut actual = selection(ids.clone(), Some(SelectionExpression::Static), 2);
+    let ready = registry.status(&actual, &fixtures, &groups, false);
+    assert!(ready.state.can_next && ready.state.can_previous);
+    for (action, index) in [
+        (HighlightAction::Next, 0),
+        (HighlightAction::Previous, 2),
+        (HighlightAction::Next, 0),
+        (HighlightAction::Next, 1),
+    ] {
+        let step = registry.action(action, &actual, &fixtures, &groups, false);
+        assert_eq!(step.state.mode, HighlightMode::Step);
+        assert_eq!(step.state.active_index, Some(index));
+        assert_eq!(
+            step.state.active_fixture.as_ref().unwrap().fixture_id,
+            ids[index]
+        );
+        assert!(!step.state.active && !step.state.output_enabled);
+        assert!(step.output_fixtures.is_empty() && step.output_layers.is_empty());
+        actual = apply_write(&registry, desk, &step, actual.revision + 1).unwrap();
+        assert_eq!(actual.selected, vec![ids[index]]);
+        let refreshed = registry.status(&actual, &fixtures, &groups, false);
+        assert_eq!(refreshed.state, step.state);
+        assert!(registry.output_layers().is_empty());
+    }
+    // Reasserting HIGH off must not forget the original selection.
+    registry.action(HighlightAction::Off, &actual, &fixtures, &groups, false);
+    let all = registry.action(HighlightAction::All, &actual, &fixtures, &groups, false);
+    assert_eq!(all.state.mode, HighlightMode::Selection);
+    assert_eq!(all.working_selection.unwrap().selected, ids);
+    assert!(!all.state.active && all.output_layers.is_empty());
+}
+
+#[test]
+fn unlit_steps_follow_live_membership_and_external_selection() {
+    let registry = HighlightRegistry::default();
+    let desk = Uuid::new_v4();
+    let fixtures = vec![fixture(1), fixture(2), fixture(3)];
+    let ids = fixtures
+        .iter()
+        .map(|fixture| fixture.fixture_id)
+        .collect::<Vec<_>>();
+    let mut groups = HashMap::from([(
+        "1".into(),
+        GroupDefinition {
+            id: "1".into(),
+            fixtures: ids[..2].to_vec(),
+            ..Default::default()
+        },
+    )]);
+    let expression = SelectionExpression::LiveGroup {
+        group_id: "1".into(),
+        rule: crate::SelectionRule::All,
+    };
+    let complete = selection(ids[..2].to_vec(), Some(expression.clone()), 1);
+    let prev = registry.action(HighlightAction::Previous, &complete, &fixtures, &groups, false);
+    let stepped = apply_write(&registry, desk, &prev, 2).unwrap();
+    assert_eq!(stepped.selected, vec![ids[1]]);
+    groups.get_mut("1").unwrap().fixtures = vec![ids[2], ids[1]];
+    let all = registry.action(HighlightAction::All, &stepped, &fixtures, &groups, false);
+    let restored = apply_write(&registry, desk, &all, 3).unwrap();
+    assert_eq!(restored.selected, vec![ids[2], ids[1]]);
+    assert_eq!(restored.expression, Some(expression));
+    let next = registry.action(HighlightAction::Next, &restored, &fixtures, &groups, false);
+    let _ = apply_write(&registry, desk, &next, 4).unwrap();
+    let replacement = selection(vec![ids[0]], Some(SelectionExpression::Static), 5);
+    let reset = registry.status(&replacement, &fixtures, &groups, false);
+    assert_eq!(reset.state.mode, HighlightMode::Selection);
+    assert_eq!(reset.state.remembered, vec![fixtures[0].clone()]);
+    assert!(reset.output_layers.is_empty());
+}
+
+#[test]
 fn active_prev_next_all_write_real_selection_and_wrap() {
     let registry = HighlightRegistry::default();
     let desk = Uuid::new_v4();
@@ -16,10 +110,6 @@ fn active_prev_next_all_write_real_selection_and_wrap() {
     let groups = no_groups();
     let complete = selection(ids.clone(), Some(SelectionExpression::Static), 1);
 
-    let inactive_next =
-        registry.action(HighlightAction::Next, &complete, &fixtures, &groups, false);
-    assert!(inactive_next.working_selection.is_none());
-    assert!(!inactive_next.state.can_next && !inactive_next.state.can_previous);
     registry.action(HighlightAction::On, &complete, &fixtures, &groups, false);
 
     let next = registry.action(HighlightAction::Next, &complete, &fixtures, &groups, false);

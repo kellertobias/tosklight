@@ -181,13 +181,37 @@ describe("HighlightControls keypad actions", () => {
 		);
 	});
 
-	it("keeps PREV, NEXT, and ALL inactive until HIGH is active", () => {
+	it("steps and restores the selection without turning on HIGH", async () => {
 		server.highlight = {
 			...offState,
 			remembered: fixtures,
 			can_previous: true,
 			can_next: true,
 		};
+		const { rerender } = render(<HighlightControls />);
+		fireEvent.click(screen.getByRole("button", { name: "Next selection item" }));
+		await waitFor(() => expect(server.highlightAction).toHaveBeenCalledWith("next"));
+
+		server.highlight = {
+			...server.highlight,
+			mode: "step",
+			active_index: 0,
+			active_fixture: fixtures[0],
+		};
+		rerender(<HighlightControls />);
+		fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+		await waitFor(() => expect(server.highlightAction).toHaveBeenCalledWith("previous"));
+		fireEvent.click(screen.getByRole("button", { name: "Restore complete selection" }));
+		await waitFor(() => expect(server.highlightAction.mock.calls).toEqual([
+			["next"], ["previous"], ["all"],
+		]));
+		expect(screen.getByRole("button", { name: "Turn Highlight on" })).toHaveAttribute(
+			"aria-pressed", "false",
+		);
+	});
+
+	it("keeps selection keys disabled without a step source", () => {
+		server.highlight = offState;
 		render(<HighlightControls />);
 
 		for (const name of [

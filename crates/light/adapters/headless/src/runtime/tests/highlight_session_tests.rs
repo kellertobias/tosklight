@@ -90,7 +90,7 @@ async fn verify_bootstrapped_step_highlight(
 }
 
 #[tokio::test]
-async fn rest_inactive_navigation_is_noop_and_active_navigation_uses_the_frozen_basis() {
+async fn rest_navigation_steps_without_output_and_high_uses_the_frozen_basis() {
     let (state, data_dir) = test_state();
     let app = router(state.clone());
     let (token, session_id) = login(&app, "Operator").await;
@@ -115,32 +115,29 @@ async fn rest_inactive_navigation_is_noop_and_active_navigation_uses_the_frozen_
         .unwrap();
     state.programming.select(session.id, fixture_ids.clone());
 
-    let before_navigation = state.programming.selection(session.id).unwrap();
-    let next = post_highlight_action(&app, &token, "next").await;
-    assert_eq!(next["active"], false);
-    assert_eq!(next["mode"], "selection");
-    assert_eq!(
-        state.programming.get(session.id).unwrap().selected,
-        fixture_ids
-    );
-    assert_eq!(state.programming.selection(session.id).unwrap(), before_navigation);
-
-    let all = post_highlight_action(&app, &token, "all").await;
-    assert_eq!(all["active"], false);
-    assert_eq!(all["mode"], "selection");
-    assert_eq!(
-        state.programming.get(session.id).unwrap().selected,
-        fixture_ids
-    );
-    assert_eq!(state.programming.selection(session.id).unwrap(), before_navigation);
-
-    let previous = post_highlight_action(&app, &token, "previous").await;
-    assert_eq!(previous["active"], false);
-    assert_eq!(
-        state.programming.get(session.id).unwrap().selected,
-        fixture_ids
-    );
-    assert_eq!(state.programming.selection(session.id).unwrap(), before_navigation);
+    for (action, mode, selected) in [
+        ("next", "step", &fixture_ids[..1]),
+        ("all", "selection", &fixture_ids[..]),
+        ("previous", "step", &fixture_ids[2..]),
+        ("all", "selection", &fixture_ids[..]),
+    ] {
+        let before = state.events.latest_sequence();
+        let result = post_highlight_action(&app, &token, action).await;
+        assert_eq!(result["active"], false);
+        assert_eq!(result["output_enabled"], false);
+        assert_eq!(result["mode"], mode);
+        assert_eq!(result["can_next"], true);
+        assert_eq!(result["can_previous"], true);
+        assert_eq!(state.programming.get(session.id).unwrap().selected, selected);
+        assert!(state.output.highlighted_fixtures().is_empty());
+        assert_programming_selection_event(
+            &state,
+            &session,
+            before,
+            light_application::ActionSource::Http,
+            selected,
+        );
+    }
     let before_high = state.events.latest_sequence();
     let high = post_highlight_action(&app, &token, "on").await;
     assert_eq!(high["active"], true);
