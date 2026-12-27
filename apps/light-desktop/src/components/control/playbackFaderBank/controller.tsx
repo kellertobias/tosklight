@@ -86,7 +86,12 @@ export function usePlaybackBankController({
 	const cueRecording = useCueRecording();
 	const programmingUpdate = useProgrammingUpdate();
 	const setInteraction = useSetInteraction();
-	const { state, dispatch } = useApp();
+	const { state: appState, dispatch } = useApp();
+	// A playback-only screen has the shared command but no CommandLineBar to
+	// mirror remote REC into its own local state. Never write the command back.
+	const state = commandLine?.text.trim().toUpperCase() === "RECORD"
+		? { ...appState, storeArmed: true, cueListSetArmed: false, cueListSetTarget: null }
+		: appState;
 	const hardware = !tilePresentation && Boolean(hardwareConnected || state.midiProfile);
 	const pageSize = count ?? state.playbackColumns * state.playbackRows;
 	const rowCount = playbackLayout?.rows.length ?? rows ?? state.playbackRows;
@@ -374,7 +379,9 @@ function playbackCommandModes(
 		assignmentPending: state.cueListSetTarget != null,
 		selectionPending: /^SELECT\s*$/i.test(commandText),
 		offPending: /^OFF\s*$/i.test(commandText),
-		dynamicAssignmentPending: /^ASSIGN\s+DYNAMIC\s+\d+\s*$/i.test(commandText),
+		// A second screen can receive a complete source without the preceding
+		// ASSIGN gesture. Local Set interactions remain authoritative when present.
+		commandAssignmentPending: /^ASSIGN\s+(?:(?:CUELIST|DYNAMIC|MACRO|TIMECODE)\s+\d+|GROUP\s+\S+)(?:\s+AT)?\s*$/i.test(commandText),
 		groupAssignmentPending:
 			setInteraction?.state?.phase === "group_source_pending" ||
 			setInteraction?.state?.phase === "object_source_pending" ||

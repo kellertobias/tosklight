@@ -15,7 +15,8 @@ async fn command_keyboard_and_websocket_cue_recording_share_the_typed_action() {
         )
         .await;
     assert_eq!(command.status(), StatusCode::OK);
-    assert_eq!(json(command).await["outcome"], "accepted");
+    let report = json(command).await;
+    assert_eq!(report["outcome"], "accepted", "{report}");
     let (_, _, recorded) = stored_cue_list(&scenario, 31);
     let recorded_cue = recorded
         .cues
@@ -246,15 +247,12 @@ async fn real_osc_record_touch_creates_exact_page_target_and_suppresses_control(
 #[tokio::test]
 async fn real_osc_assign_touch_selects_current_or_explicit_page_target_and_suppresses_control() {
     let scenario = CommandHttpScenario::new().await;
-    let show_id = scenario.create_and_open_show("OSC SET Playback target").await;
+    let _show_id = scenario.create_and_open_show("OSC SET Playback target").await;
     set_cue_record_value(&scenario);
-    assert_eq!(
-        scenario
-            .execute("set-target-record", Some("RECORD CUELIST 41 CUE 1"))
-            .await
-            .status(),
-        StatusCode::OK
-    );
+    let record = scenario.execute("set-target-record", Some("RECORD CUELIST 41 CUE 1")).await;
+    assert_eq!(record.status(), StatusCode::OK);
+    let report = json(record).await;
+    assert_eq!(report["outcome"], "accepted", "{report}");
     let mapped = dispatch_live_action(
         &scenario.state,
         &scenario.session,
@@ -294,7 +292,7 @@ async fn real_osc_assign_touch_selects_current_or_explicit_page_target_and_suppr
     scenario
         .state
         .programming
-        .set_command_line(scenario.session.id, "ASSIGN CUELIST 41 AT".into());
+        .set_command_line(scenario.session.id, "ASSIGN CUELIST 41".into());
     let current_address = format!(
         "/light/{}/playback/4/7/button/1",
         "desk"
@@ -391,7 +389,7 @@ async fn real_osc_assign_touch_selects_current_or_explicit_page_target_and_suppr
     scenario
         .state
         .programming
-        .set_command_line(scenario.session.id, "ASSIGN GROUP 4 AT".into());
+        .set_command_line(scenario.session.id, "ASSIGN GROUP 4".into());
     handle_playback_osc(
         &scenario.state,
         "/light/desk/playback/4/7/label",

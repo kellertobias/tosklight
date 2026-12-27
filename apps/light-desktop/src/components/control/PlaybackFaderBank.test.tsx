@@ -20,6 +20,7 @@ import type {
 	PlaybackSoloTransport,
 } from "../../features/playbackSolo/contracts";
 import { registerControlSurfaceTarget } from "../../features/controlSurfaceInteraction/registry";
+import * as interactions from "../../features/controlSurfaceInteraction/SetInteractionProvider";
 import {
 	PlaybackFaderBank as PhysicalPlaybackFaderBank,
 	playbackRowUnits,
@@ -212,6 +213,7 @@ vi.mock(
 		}),
 		useProgrammingCommandLineActions: () => ({
 			reset: mocks.resetCommandLine,
+			execute: mocks.executeCommandLine,
 		}),
 		useProgrammingInteractionStatus: () => ({ status: "ready", error: null }),
 	}),
@@ -1411,6 +1413,64 @@ describe("PlaybackFaderBank layout and configuration surfaces", () => {
 		expect(mocks.resetCommandLine).toHaveBeenCalledOnce();
 	});
 
+	it("accepts a complete remote Group source even when the local screen missed ASSIGN", async () => {
+		const local = vi.spyOn(interactions, "useSetInteraction").mockReturnValue({
+			ready: true,
+			state: { phase: "idle", scope: { deskId: "main", showId: "show", surfaceId: "screen" } },
+			arm: vi.fn(), chooseGroup: vi.fn(), choosePlayback: vi.fn(), enter: vi.fn(),
+			clear: vi.fn(), cancel: vi.fn(), direct: vi.fn(),
+		});
+		try {
+			Object.assign(mocks.state, { cueListSetTarget: null, cueListSetArmed: false });
+			mocks.commandLine = "ASSIGN GROUP 7";
+			mocks.executeCommandLine.mockResolvedValueOnce({ executed: true });
+			const { container } = render(<PlaybackFaderBank pageNumber={2} firstSlot={31} count={1} tilePresentation />);
+			const target = within(container.querySelector("article")!).getAllByRole("button")[0];
+			expect(target).toBeEnabled();
+			fireEvent.click(target);
+			expect(mocks.executeCommandLine).toHaveBeenCalledWith("ASSIGN GROUP 7 AT PBK 2 . 31");
+			expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+		} finally {
+			local.mockRestore();
+		}
+	});
+
+	it.each([
+		["software tile", false, true, "DYNAMIC"],
+		["attached button", true, false, "CUELIST"],
+		["software representation", false, false, "MACRO"],
+		["secondary tile", true, true, "TIMECODE"],
+	] as const)("assigns the shared command to an empty %s on the first tap", async (_label, hardware, tile, source) => {
+		Object.assign(mocks.state, { cueListSetTarget: null, cueListSetArmed: false });
+		mocks.hardwareConnected = hardware;
+		mocks.commandLine = `ASSIGN ${source} 7`;
+		mocks.executeCommandLine.mockResolvedValueOnce({ executed: true });
+		const { container } = render(<PlaybackFaderBank pageNumber={4} firstSlot={31} count={1} tilePresentation={tile} />);
+		const card = container.querySelector("article")!;
+		const target = within(card).getAllByRole("button")[0];
+		expect(target).toBeEnabled();
+		fireEvent.pointerDown(target, { pointerType: "touch", pointerId: 7 });
+		fireEvent.pointerUp(target, { pointerType: "touch", pointerId: 7 });
+		fireEvent.click(target);
+		await waitFor(() => expect(mocks.executeCommandLine).toHaveBeenCalledOnce());
+		expect(mocks.executeCommandLine).toHaveBeenCalledWith(`ASSIGN ${source} 7 AT PBK 4 . 31`);
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it("does not flash a held button when touching an assigned playback as a Dynamic destination", () => {
+		assignPlayback();
+		mocks.hardwareConnected = true;
+		mocks.commandLine = "ASSIGN DYNAMIC 2 AT";
+		mocks.executeCommandLine.mockResolvedValueOnce({ executed: true });
+		render(<PlaybackFaderBank count={1} />);
+		const target = screen.getByRole("button", { name: "FLASH" });
+		fireEvent.pointerDown(target, { pointerType: "touch", pointerId: 3 });
+		fireEvent.pointerUp(target, { pointerType: "touch", pointerId: 3 });
+		fireEvent.click(target);
+		expect(mocks.executeCommandLine).toHaveBeenCalledWith("ASSIGN DYNAMIC 2 AT PBK 1");
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
 	it("uses the scoped Cuelist authority for an empty slot default", () => {
 		Object.assign(mocks.state, {
 			cueListSetTarget: null,
@@ -1848,7 +1908,7 @@ describe("PlaybackFaderBank Record targets", () => {
 		);
 		fireEvent.click(
 			hardware
-				? screen.getAllByRole("button", { name: "DISABLED" })[0]
+				? screen.getByRole("button", { name: "RECORD" })
 				: container.querySelector("article")!,
 		);
 		await waitFor(() =>
@@ -1861,6 +1921,23 @@ describe("PlaybackFaderBank Record targets", () => {
 				activationPolicy: "go_to_if_normal",
 			}),
 		);
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it.each([false, true])("uses a remote RECORD on a playback-only screen without a command bar (attached %s)", async (hardware) => {
+		mocks.hardwareConnected = hardware;
+		mocks.commandLine = "RECORD ";
+		Object.assign(mocks.state, { cueListSetTarget: null, cueListSetArmed: false, storeArmed: false });
+		const { container } = render(<PlaybackFaderBank pageNumber={2} firstSlot={31} count={1} tilePresentation={!hardware} />);
+		const target = within(container.querySelector("article")!).getAllByRole("button")[0];
+		expect(target).toBeEnabled();
+		fireEvent.pointerDown(target, { pointerType: "touch", pointerId: 4 });
+		fireEvent.pointerUp(target, { pointerType: "touch", pointerId: 4 });
+		fireEvent.click(target);
+		await waitFor(() => expect(mocks.recordCue).toHaveBeenCalledOnce());
+		expect(mocks.recordCue).toHaveBeenCalledWith(expect.objectContaining({
+			target: { kind: "playback", page: 2, position: 31 },
+		}));
 		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
 	});
 

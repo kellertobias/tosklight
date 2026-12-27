@@ -7,7 +7,7 @@ import { buildPlaybackActions, createSlotInterceptors } from "./slotActions";
 import { playbackRequest } from "../../../features/server/playbackActionMapping";
 
 const commands = vi.hoisted(() => ({
-	assignDynamicPlayback: vi.fn(), assignGroupPlayback: vi.fn(),
+	assignCommandPlayback: vi.fn(), assignGroupPlayback: vi.fn(),
 	openPlaybackConfiguration: vi.fn(), recordPlayback: vi.fn(),
 	requestPlaybackUpdate: vi.fn(), selectPlayback: vi.fn(),
 }));

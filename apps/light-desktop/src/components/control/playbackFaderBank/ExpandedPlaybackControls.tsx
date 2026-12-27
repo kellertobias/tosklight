@@ -126,6 +126,7 @@ function ExpandedButton({
 					controller.state.updateArmed ||
 					controller.setInteractionArmed ||
 					controller.groupAssignmentPending ||
+					controller.commandAssignmentPending ||
 					isPlaybackSetClickArmed(controller) ||
 					!isHeldAction(action) ||
 					![" ", "Enter"].includes(event.key)

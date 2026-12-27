@@ -6,7 +6,7 @@ import type {
 } from "react";
 import type { Cue, CueList, PlaybackDefinition } from "../../../api/types";
 import {
-	assignDynamicPlayback,
+	assignCommandPlayback,
 	assignGroupPlayback,
 	isPlaybackControlTarget,
 	isPlaybackSetClickArmed,
@@ -50,21 +50,28 @@ function createPlaybackAction(
 	directAction?: "go" | "toggle",
 	primary = false,
 ): VerticalTouchFaderAction & { "data-playback-button-index": number } {
-	const emptyRecordTarget =
-		controller.state.storeArmed && !playback && button === 0;
+	// Native disabled buttons swallow taps before the card's capture handler
+	// can use them as a destination. Only enable valid command targets.
+	const recordTarget =
+		controller.state.storeArmed && (!controller.hardware || button === 0);
+	const assignTarget =
+		controller.groupAssignmentPending ||
+		controller.commandAssignmentPending ||
+		isPlaybackSetClickArmed(controller);
 	const releaseHeldAction = (event: ReactPointerEvent<HTMLButtonElement>) =>
 		controller.heldActions.releaseGesture({ pointerId: event.pointerId });
 	return {
 		id: `${button}-${action}`,
 		label:
-			action === "pause" && active?.paused
+			action === "none" && (recordTarget || assignTarget)
+				? recordTarget ? "RECORD" : "ASSIGN"
+				: action === "pause" && active?.paused
 				? "RESUME"
 				: playbackButtonLabel(action),
 		disabled:
 			controller.assignmentPending ||
 			!controller.runtimeActions ||
-			(!playback && !emptyRecordTarget) ||
-			(action === "none" && !emptyRecordTarget),
+			((!playback || action === "none") && !recordTarget && !assignTarget),
 		className: buttonFeedbackClass(
 			action,
 			active,
@@ -148,9 +155,7 @@ function createPlaybackAction(
 				((button === 0 || primary) && (event.shiftKey || controller.state.shiftArmed)) ||
 				controller.state.storeArmed ||
 				controller.state.updateArmed ||
-				controller.setInteractionArmed ||
-				controller.groupAssignmentPending ||
-				isPlaybackSetClickArmed(controller) ||
+				assignTarget ||
 				!isHeldAction(action) ||
 				![" ", "Enter"].includes(event.key)
 			)
@@ -206,7 +211,7 @@ export function createSlotInterceptors(
 			event.stopPropagation();
 			return;
 		}
-		if (controller.setInteractionArmed || controller.groupAssignmentPending) {
+		if (controller.setInteractionArmed || controller.groupAssignmentPending || controller.commandAssignmentPending) {
 			event.stopPropagation();
 			return;
 		}
@@ -236,10 +241,10 @@ export function createSlotInterceptors(
 			void recordPlayback(controller, event, playback, cueList, slot);
 			return;
 		}
-		if (controller.dynamicAssignmentPending && playback) {
+		if (controller.commandAssignmentPending) {
 			event.preventDefault();
 			event.stopPropagation();
-			void assignDynamicPlayback(controller, slot);
+			void assignCommandPlayback(controller, slot);
 			return;
 		}
 		if (!controller.hardware) {

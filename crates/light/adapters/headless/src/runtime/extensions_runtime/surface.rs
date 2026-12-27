@@ -278,7 +278,7 @@ impl<'a> PlaybackFeedback<'a> {
         }
     }
     fn apply(&self, feedback: &mut FeedbackControlState, page: u8, slot: u16) {
-        use super::super::{playback_color_rgb, playback_level, surface_definition};
+        use super::super::{playback_color_rgb, playback_indicators, surface_definition};
         let (binding, projected) =
             surface_definition(self.state, &self.snapshot, page, self.desk, slot);
         let definition = projected.as_deref();
@@ -295,9 +295,8 @@ impl<'a> PlaybackFeedback<'a> {
             .running
             .iter()
             .find(|status| status.playback.playback_address == Some(address));
-        feedback.selected = running.is_some_and(|status| {
-            status.playback.enabled || status.temporary_active || status.swap_active
-        });
+        let indicators = playback_indicators(self.state, address, definition, running, &self.speeds);
+        feedback.selected = indicators.active;
         feedback.lamp = if feedback.selected {
             LampState::On
         } else {
@@ -305,13 +304,7 @@ impl<'a> PlaybackFeedback<'a> {
         };
         let (r, g, b) = playback_color_rgb(&definition.color, feedback.selected);
         feedback.resolved_rgb = Some([r, g, b].map(|c| (c * 255.0).round() as u8));
-        feedback.value = Some(playback_level(
-            self.state,
-            address,
-            definition,
-            running,
-            &self.speeds,
-        ));
+        feedback.value = Some(indicators.level);
     }
 }
 

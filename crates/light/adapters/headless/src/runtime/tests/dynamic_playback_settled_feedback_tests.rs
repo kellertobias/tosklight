@@ -73,6 +73,23 @@ pub(super) fn render(state: &AppState) {
 }
 
 fn assert_alias_feedback(state: &AppState, cursor: u64, expected: DynamicPlaybackRuntimeState) {
+    // Dynamics have their own runtime. The cue-list runtime alone is empty
+    // even while the assigned button is active.
+    let address = light_playback::PlaybackAddress::new(1, 2).unwrap();
+    let snapshot = state.output.snapshot();
+    let definition = &snapshot.playback_pages[0].assignments[&2];
+    let indicators = playback_indicators(
+        state,
+        address,
+        definition,
+        None,
+        &state.output.speed_group_snapshots(application_millis(state)),
+    );
+    assert_eq!(indicators.active, expected == DynamicPlaybackRuntimeState::Active);
+    assert_eq!(
+        indicators.pickup,
+        state.output.active_dynamic_playback(address).unwrap().fader_pickup_required
+    );
     let changes = playback_runtime_events(state, cursor);
     for identity in [
         PlaybackRuntimeIdentity::Playback(light_playback::PlaybackAddress::new(1, 1).unwrap()),
@@ -131,6 +148,8 @@ async fn committed_dynamic_start_replaces_pre_tick_feedback_for_physical_and_vir
         playback_runtime_events(&state, cursor).is_empty(),
         "unchanged frame must not repeatedly publish runtime feedback"
     );
+    drop(app);
+    drop(state);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -186,5 +205,7 @@ async fn full_control_auto_off_replaces_feedback_for_every_shared_dynamic_alias(
         "persistent Programmer must auto-off the fully controlled direct Playback"
     );
     assert_alias_feedback(&state, cursor, DynamicPlaybackRuntimeState::Off);
+    drop(app);
+    drop(state);
     std::fs::remove_dir_all(dir).unwrap();
 }

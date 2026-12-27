@@ -123,7 +123,9 @@ export function TouchPlaybackCard({
 		faderMode: playbackFaderModeFeedback(playback, active),
 		summary,
 		disabled:
-			controller.assignmentPending || (!playback && commandTarget !== "record") || !controller.runtimeActions,
+			controller.assignmentPending ||
+			(!playback && commandTarget !== "record" && commandTarget !== "set") ||
+			!controller.runtimeActions,
 		actions: touchActions,
 	};
 	const Card = tilePresentation ? PlaybackTileView : TouchPlaybackCardView;

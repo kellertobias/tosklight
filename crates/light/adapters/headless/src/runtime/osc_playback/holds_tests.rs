@@ -145,6 +145,7 @@ async fn osc_hold_original_action_survives_definition_edit_and_duplicate_press()
             .engine()
             .permanent_playback_enabled(light_playback::PlaybackAddress::new(2, 1).unwrap())
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 

@@ -97,7 +97,8 @@ fn playback_target_operation(command: &str) -> Option<PlaybackTargetOperation> {
 
 fn supported_pending_set(command: &str) -> bool {
     match command.split_whitespace().collect::<Vec<_>>().as_slice() {
-        ["ASSIGN", source, identifier, "AT"] => match *source {
+        ["ASSIGN"] => true,
+        ["ASSIGN", source, identifier] | ["ASSIGN", source, identifier, "AT"] => match *source {
             "GROUP" => !identifier.is_empty(),
             "CUELIST" | "DYNAMIC" | "MACRO" | "TIMECODE" => identifier.parse::<u16>().is_ok(),
             _ => false,
@@ -142,7 +143,14 @@ fn set_target(
             ));
         }
     };
-    let command = format!("{pending} PBK {page} . {position}");
+    // Choosing an object on a touch screen leaves the complete source on
+    // the shared command line. The physical playback supplies the target.
+    let separator = if pending == "ASSIGN" || pending.split_whitespace().last() == Some("AT") {
+        ""
+    } else {
+        " AT"
+    };
+    let command = format!("{pending}{separator} PBK {page} . {position}");
     let context = ActionContext::operator(session.desk.id, session.id.0, ActionSource::Osc);
     match execute_existing_command(
         state,
@@ -246,6 +254,10 @@ mod tests {
             );
         }
         for command in [
+            "ASSIGN",
+            "ASSIGN CUELIST 41",
+            "ASSIGN GROUP 4",
+            "ASSIGN DYNAMIC 1",
             "ASSIGN CUELIST 41 AT",
             "assign dynamic 2 at",
             " ASSIGN GROUP front AT ",
@@ -266,7 +278,8 @@ mod tests {
             "RECORD CUE 2",
             "SET",
             "SET GROUP front",
-            "ASSIGN DYNAMIC 1",
+            "ASSIGN DYNAMIC",
+            "ASSIGN DYNAMIC 1 AT PBK 2",
             "COPY",
             "MOVE",
             "DELETE",

@@ -106,13 +106,13 @@ export async function offPlayback(
 	return true;
 }
 
-export async function assignDynamicPlayback(
+export async function assignCommandPlayback(
 	controller: PlaybackBankController,
 	slot: number,
 ) {
 	const command = controller.commandLineActions;
-	if (!command || !controller.dynamicAssignmentPending) return false;
-	const prefix = controller.commandLine?.text.trim();
+	if (!command || !controller.commandAssignmentPending || controller.activePageNumber == null) return false;
+	const prefix = controller.commandLine?.text.trim().replace(/\s+AT$/i, "");
 	if (!prefix) return false;
 	const address =
 		controller.playbackAddressing === "explicit_page"
@@ -235,13 +235,15 @@ export async function activateHardwareCard(
 		await assignGroupPlayback(controller, slot);
 		return;
 	}
+	if (controller.commandAssignmentPending) {
+		event.preventDefault();
+		event.stopPropagation();
+		await assignCommandPlayback(controller, slot);
+		return;
+	}
 	if (!playback || isPlaybackControlTarget(event.target)) return;
 	event.preventDefault();
 	event.stopPropagation();
-	if (controller.dynamicAssignmentPending) {
-		await assignDynamicPlayback(controller, slot);
-		return;
-	}
 	if (isPlaybackSetClickArmed(controller)) {
 		await assignGroupPlayback(controller, slot);
 		return;

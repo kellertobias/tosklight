@@ -11,31 +11,51 @@ pub(super) struct OscPlaybackFeedback<'a> {
     pub(super) speed_groups: &'a [SpeedSnapshot; 5],
 }
 
-pub(super) fn playback_level(
+#[derive(Default)]
+pub(super) struct PlaybackIndicators {
+    pub level: f32,
+    pub active: bool,
+    pub pickup: bool,
+}
+
+pub(super) fn playback_indicators(
     state: &AppState,
     address: light_playback::PlaybackAddress,
     definition: &light_playback::PlaybackDefinition,
     running: Option<&light_playback::PlaybackRuntimeStatus>,
     speed_groups: &[SpeedSnapshot; 5],
-) -> f32 {
+) -> PlaybackIndicators {
+    let mut indicators = PlaybackIndicators::default();
     let level = match &definition.target {
-        light_playback::PlaybackTarget::CueList { .. } => running
-            .map(|status| status.playback.fader_position)
-            .unwrap_or(0.0),
-        light_playback::PlaybackTarget::Dynamic { .. } => state
-            .output
-            .active_dynamic_playback(address)
-            .map(|playback| playback.fader_value)
-            .unwrap_or(0.0),
+        light_playback::PlaybackTarget::CueList { .. } => {
+            if let Some(status) = running {
+                indicators.active = status.playback.enabled
+                    || status.playback.flash
+                    || status.temporary_active
+                    || status.swap_active;
+                indicators.pickup = status.playback.fader_pickup_required;
+                status.playback.fader_position
+            } else {
+                0.0
+            }
+        }
+        light_playback::PlaybackTarget::Dynamic { .. } => {
+            if let Some(playback) = state.output.active_dynamic_playback(address) {
+                indicators.active = playback.enabled || playback.flash;
+                indicators.pickup = playback.fader_pickup_required;
+                playback.fader_value
+            } else {
+                0.0
+            }
+        }
         // Macros are one-shot actions and intentionally have no latched fader level.
         light_playback::PlaybackTarget::Macro { .. } => 0.0,
-        light_playback::PlaybackTarget::Timecode { timecode_id } => state
-            .timecodes
-            .snapshot(*timecode_id)
-            .map(|snapshot| {
-                f32::from(snapshot.transport == light_playback::TimecodeTransportState::Playing)
-            })
-            .unwrap_or(0.0),
+        light_playback::PlaybackTarget::Timecode { timecode_id } => {
+            indicators.active = state.timecodes.snapshot(*timecode_id).is_ok_and(|snapshot| {
+                snapshot.transport == light_playback::TimecodeTransportState::Playing
+            });
+            f32::from(indicators.active)
+        }
         light_playback::PlaybackTarget::Group { group_id, .. } => {
             state.output.group_master(group_id).unwrap_or(0.0)
         }
@@ -65,7 +85,8 @@ pub(super) fn playback_level(
             state.output.control_projection().grand_master
         }
     };
-    level.clamp(0.0, 1.0)
+    indicators.level = level.clamp(0.0, 1.0);
+    indicators
 }
 
 fn send_cue_feedback(
@@ -132,11 +153,15 @@ fn send_button_feedback(
     subscriber: &OscSubscriber,
     prefix: &str,
     definition: Option<&light_playback::PlaybackDefinition>,
-    running: Option<&light_playback::PlaybackRuntimeStatus>,
+    running: bool,
+    selected: bool,
 ) {
-    let active = running
-        .is_some_and(|item| item.playback.enabled || item.temporary_active || item.swap_active);
     for button in 1..=definition.map_or(3, |definition| definition.button_count) {
+        let action = definition.and_then(|item| item.buttons.get(usize::from(button - 1)));
+        let active = match action {
+            Some(light_playback::PlaybackButtonAction::Select) => selected,
+            _ => running,
+        };
         let (r, g, b) = definition
             .map(|definition| playback_color_rgb(&definition.color, active))
             .unwrap_or((0.18, 0.20, 0.23));
@@ -152,8 +177,7 @@ fn send_button_feedback(
                 OscArgument::String(if active { "on" } else { "off" }.into()),
             ],
         );
-        if let Some(action) = definition
-            .and_then(|definition| definition.buttons.get(usize::from(button - 1)))
+        if let Some(action) = action
             .and_then(|action| serde_json::to_value(action).ok())
             .and_then(|action| action.as_str().map(str::to_owned))
         {
@@ -187,10 +211,6 @@ fn send_runtime_feedback(
         .unwrap_or_default();
     for (suffix, argument) in [
         ("fader-mode", OscArgument::String(fader_mode)),
-        (
-            "fader-pickup",
-            OscArgument::Bool(running.playback.fader_pickup_required),
-        ),
         ("temporary", OscArgument::Bool(running.temporary_active)),
         ("xfade-direction", OscArgument::String(direction)),
     ] {
@@ -247,9 +267,10 @@ fn send_slot_feedback(feedback: &OscPlaybackFeedback<'_>, slot: u16) {
             ],
         );
     }
-    let level = definition
+    let selected = definition.is_some() && Some(address) == feedback.selected_playback;
+    let indicators = definition
         .map(|definition| {
-            playback_level(
+            playback_indicators(
                 feedback.state,
                 address,
                 definition,
@@ -257,18 +278,26 @@ fn send_slot_feedback(feedback: &OscPlaybackFeedback<'_>, slot: u16) {
                 feedback.speed_groups,
             )
         })
-        .unwrap_or(0.0);
+        .unwrap_or_default();
     send_osc(
         feedback.state,
         feedback.subscriber.target,
         format!("{prefix}/fader"),
-        vec![OscArgument::Float(level)],
+        vec![OscArgument::Float(indicators.level)],
     );
+    if definition.is_some_and(|item| item.has_fader) || running.is_some() {
+        send_osc(
+            feedback.state,
+            feedback.subscriber.target,
+            format!("{prefix}/fader-pickup"),
+            vec![OscArgument::Bool(indicators.pickup)],
+        );
+    }
     send_cue_feedback(
         feedback.state,
         feedback.subscriber,
         &prefix,
-        definition.is_some() && Some(address) == feedback.selected_playback,
+        selected,
         running,
     );
     send_button_feedback(
@@ -276,7 +305,8 @@ fn send_slot_feedback(feedback: &OscPlaybackFeedback<'_>, slot: u16) {
         feedback.subscriber,
         &prefix,
         definition,
-        running,
+        indicators.active,
+        selected,
     );
     send_runtime_feedback(
         feedback.state,

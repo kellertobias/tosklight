@@ -34,6 +34,7 @@ function playbackCommandTarget(controller: PlaybackBankController) {
 	if (controller.state.storeArmed) return "record" as const;
 	if (
 		controller.assignmentPending ||
+		controller.commandAssignmentPending ||
 		controller.setInteractionArmed ||
 		controller.groupAssignmentPending ||
 		isPlaybackSetClickArmed(controller)
