@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **485 root cases across 155 files**.
+Default catalog: **490 root cases across 159 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -477,8 +477,10 @@ Default catalog: **485 root cases across 155 files**.
 | control-surface-layout.spec.ts | @ui empty Shapers message is centered and muted | repository contract | @ui | control-surface-layout | standard failure evidence | parallel | pending-semantic-migration |
 | desktop-key-parity.spec.ts | @ui Programmer and Playback tools share Shift actions and page gestures | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
 | desktop-key-parity.spec.ts | @ui Double-dot without a prior selection sets the addressed dimmer to zero | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
+| dynamics-take-selection.spec.ts | Dynamics keeps a taken selection through Programmer Clear until Clear Selection @ui | repository contract | @ui | dynamics-take-selection | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-id-programming.spec.ts | Renumbering a programmed moving light preserves output, defaults, presets and cues @ui | repository contract | @ui | fixture-id-programming | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-value-sources.spec.ts | @ui Fixture Sheet touch inspection reports the retained Programmer source | repository contract | @ui | fixture-value-sources | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-wheel-readout.spec.ts | Fixture Sheet shows the accepted wheel filter below the requested colour @ui | repository contract | @ui | fixture-wheel-readout | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Show title meets the frame before and after scrolling @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Generic picker, window settings and Enter placement @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Marquee, Location shortcuts and two-axis grid @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
@@ -487,11 +489,14 @@ Default catalog: **485 root cases across 155 files**.
 | fixture-workflows.spec.ts | Layer assignment follows the selection for right-click and SET @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Split a six-fixture Location spread with T and A and the grid keypad @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | group-workflows.spec.ts | Group shortcuts and pool cards share live selection, artwork and settings @ui | repository contract | @ui | group-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| group-workflows.spec.ts | Record commits the pending DIV selection just like Enter before Record @ui | repository contract | @ui | group-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |
 | media-playlist-schedule.spec.ts | @ui › Pixel playlist edits survive reload and preserve ordered assets and fixed layers | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
 | media-playlist-schedule.spec.ts | @ui › Pixel weekly scheduling saves overnight windows and receives DMX ownership over live telemetry | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
 | media-playlist-schedule.spec.ts | @ui › Pixel presentations publish drawn slides and reopen them for editing | repository contract | @ui | media-playlist-schedule | standard failure evidence | parallel | pending-semantic-migration |
+| multihead-position.spec.ts | Position on selected wash cells moves each shared head once in order @ui | repository contract | @ui | multihead-position | standard failure evidence | parallel | pending-semantic-migration |
+| multipatch-spread.spec.ts | Show Patch spreads across the primary and its selected physical copies @ui | repository contract | @ui | multipatch-spread | standard failure evidence | parallel | pending-semantic-migration |
 | osc-speed-group-bpm.spec.ts | OSC Speed Groups A–E accept absolute integer and fractional BPM @api | repository contract | @api | osc-speed-group-bpm | standard failure evidence | parallel | reviewed-low-level-boundary |
 | playwright-react-tsx-transform.spec.tsx | Playwright transforms repository React TSX with the React runtime | repository contract | none | playwright-react-tsx-transform.spec.tsx | standard failure evidence | parallel | reviewed-low-level-boundary |
 | product-demo.spec.ts | BENCH-PRODUCT-DEMO-001 @bench @ui @demo › narrates the complete Full HD product demo surface in one regression run | repository contract | @bench @ui @demo | product-demo | generated show/video | serial | migrated-semantic-world |
