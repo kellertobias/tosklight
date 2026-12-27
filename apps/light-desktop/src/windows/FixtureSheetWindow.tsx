@@ -123,6 +123,28 @@ function useSheetSelection(
 	return { activateRow, marquee };
 }
 
+function useDeferredSheetValues(
+	active: boolean,
+	preloadActive: boolean,
+	visibleFixtureIds: readonly string[],
+) {
+	const { visualization, preloadVisualization } = useFixtureSheetVisualizations(
+		preloadActive,
+		active,
+		visibleFixtureIds,
+	);
+	const programmerValues = useProgrammerValuesView(active);
+	const preloadProgrammerValues = useProgrammerPreloadValuesView(
+		active && preloadActive,
+	);
+	return {
+		visualization: useDeferredValue(visualization),
+		preloadVisualization: useDeferredValue(preloadVisualization),
+		programmerValues: useDeferredValue(programmerValues),
+		preloadProgrammerValues: useDeferredValue(preloadProgrammerValues),
+	};
+}
+
 export function FixtureSheetWindow({
 	active = true,
 	compact,
@@ -172,27 +194,14 @@ export function FixtureSheetWindow({
 	const includedHeads = compact
 		? (fixtureSheetIncludedHeads ?? "all")
 		: state.fixtureSheetIncludedHeads;
-	const { visualization, preloadVisualization } = useFixtureSheetVisualizations(
-		preload.armed || preload.active,
+	const sheetValues = useDeferredSheetValues(
 		active,
+		preload.armed || preload.active,
 		visibleFixtureIds,
-	);
-	const programmerValues = useProgrammerValuesView(active);
-	const preloadProgrammerValues = useProgrammerPreloadValuesView(
-		active && (preload.armed || preload.active),
-	);
-	const deferredVisualization = useDeferredValue(visualization);
-	const deferredPreloadVisualization = useDeferredValue(preloadVisualization);
-	const deferredProgrammerValues = useDeferredValue(programmerValues);
-	const deferredPreloadProgrammerValues = useDeferredValue(
-		preloadProgrammerValues,
 	);
 	const { rows, activeValuesLoading, groupRuntimeLoading } =
 		useFixtureSheetRows({
-			visualization: deferredVisualization,
-			preloadVisualization: deferredPreloadVisualization,
-			programmerValues: deferredProgrammerValues,
-			preloadProgrammerValues: deferredPreloadProgrammerValues,
+			...sheetValues,
 			fixtureOrder,
 			activeOnly,
 			selectedCueList: cuelistFilter.selectedCueList,
@@ -213,7 +222,7 @@ export function FixtureSheetWindow({
 	const rowHeight = compactMode === "off" ? 43 : 32;
 	const sheetRef = useFixtureStepReveal(active ? highlight : null, rows, rowHeight);
 	const columns = useFixtureSheetColumns(active, visibleFixtureIds, {
-		refreshKey: deferredProgrammerValues,
+		refreshKey: sheetValues.programmerValues,
 		...{ showType, presentStep, compactMode, visibleColumnIds },
 	});
 	const selectedFixtureIds = useSelectedFixtureIds(selection?.selected);

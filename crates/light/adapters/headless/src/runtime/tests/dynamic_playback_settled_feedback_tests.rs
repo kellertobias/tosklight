@@ -83,12 +83,21 @@ fn assert_alias_feedback(state: &AppState, cursor: u64, expected: DynamicPlaybac
         address,
         definition,
         None,
-        &state.output.speed_group_snapshots(application_millis(state)),
+        &state
+            .output
+            .speed_group_snapshots(application_millis(state)),
     );
-    assert_eq!(indicators.active, expected == DynamicPlaybackRuntimeState::Active);
+    assert_eq!(
+        indicators.active,
+        expected == DynamicPlaybackRuntimeState::Active
+    );
     assert_eq!(
         indicators.pickup,
-        state.output.active_dynamic_playback(address).unwrap().fader_pickup_required
+        state
+            .output
+            .active_dynamic_playback(address)
+            .unwrap()
+            .fader_pickup_required
     );
     let changes = playback_runtime_events(state, cursor);
     for identity in [

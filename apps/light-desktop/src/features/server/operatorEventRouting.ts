@@ -65,6 +65,22 @@ function routeOrdinaryEscape() {
 	);
 }
 
+function routeDeskNavigation(value: string | null | undefined) {
+	if (value === "scroll-up" || value === "scroll-down") {
+		scrollActiveWindow(value === "scroll-down" ? 1 : -1);
+		return true;
+	}
+	if (value === "page-up" || value === "page-down") {
+		window.dispatchEvent(
+			new CustomEvent("light:playback-page-step", {
+				detail: value === "page-up" ? 1 : -1,
+			}),
+		);
+		return true;
+	}
+	return false;
+}
+
 function routeDeskAction(
 	event: Extract<OperatorNotification, { type: "desk_action" }>,
 	session: SessionResponse,
@@ -198,24 +214,7 @@ function routeDeskAction(
 			payload.desk_id === session.desk.id) &&
 		(payload.control.startsWith("encode/") || payload.control === "nav")
 	) {
-		if (
-			payload.control === "nav" &&
-			(payload.value === "scroll-up" || payload.value === "scroll-down")
-		) {
-			scrollActiveWindow(payload.value === "scroll-down" ? 1 : -1);
-			return;
-		}
-		if (
-			payload.control === "nav" &&
-			(payload.value === "page-up" || payload.value === "page-down")
-		) {
-			window.dispatchEvent(
-				new CustomEvent("light:playback-page-step", {
-					detail: payload.value === "page-up" ? 1 : -1,
-				}),
-			);
-			return;
-		}
+		if (payload.control === "nav" && routeDeskNavigation(payload.value)) return;
 		window.dispatchEvent(new CustomEvent("light:encoder-action", { detail }));
 	}
 }

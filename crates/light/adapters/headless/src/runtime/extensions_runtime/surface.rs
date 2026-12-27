@@ -295,7 +295,8 @@ impl<'a> PlaybackFeedback<'a> {
             .running
             .iter()
             .find(|status| status.playback.playback_address == Some(address));
-        let indicators = playback_indicators(self.state, address, definition, running, &self.speeds);
+        let indicators =
+            playback_indicators(self.state, address, definition, running, &self.speeds);
         feedback.selected = indicators.active;
         feedback.lamp = if feedback.selected {
             LampState::On

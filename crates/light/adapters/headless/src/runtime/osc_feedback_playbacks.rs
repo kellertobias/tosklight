@@ -51,9 +51,12 @@ pub(super) fn playback_indicators(
         // Macros are one-shot actions and intentionally have no latched fader level.
         light_playback::PlaybackTarget::Macro { .. } => 0.0,
         light_playback::PlaybackTarget::Timecode { timecode_id } => {
-            indicators.active = state.timecodes.snapshot(*timecode_id).is_ok_and(|snapshot| {
-                snapshot.transport == light_playback::TimecodeTransportState::Playing
-            });
+            indicators.active = state
+                .timecodes
+                .snapshot(*timecode_id)
+                .is_ok_and(|snapshot| {
+                    snapshot.transport == light_playback::TimecodeTransportState::Playing
+                });
             f32::from(indicators.active)
         }
         light_playback::PlaybackTarget::Group { group_id, .. } => {

@@ -81,7 +81,13 @@ fn unlit_steps_follow_live_membership_and_external_selection() {
         rule: crate::SelectionRule::All,
     };
     let complete = selection(ids[..2].to_vec(), Some(expression.clone()), 1);
-    let prev = registry.action(HighlightAction::Previous, &complete, &fixtures, &groups, false);
+    let prev = registry.action(
+        HighlightAction::Previous,
+        &complete,
+        &fixtures,
+        &groups,
+        false,
+    );
     let stepped = apply_write(&registry, desk, &prev, 2).unwrap();
     assert_eq!(stepped.selected, vec![ids[1]]);
     groups.get_mut("1").unwrap().fixtures = vec![ids[2], ids[1]];

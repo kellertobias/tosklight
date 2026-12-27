@@ -288,7 +288,12 @@ fn handle_local_desk_lock(
 ) -> bool {
     let mut parts = address.split('/');
     let (Some(""), Some("light"), Some(path), Some("programmer"), Some(action), None) = (
-        parts.next(), parts.next(), parts.next(), parts.next(), parts.next(), parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
     ) else {
         return false;
     };

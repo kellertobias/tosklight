@@ -100,8 +100,11 @@ impl ShowMutationBackupPlan {
         // and retention policy unchanged, and fail the edit if publishing fails.
         #[cfg(windows)]
         if destination.as_os_str().as_encoded_bytes().len() >= 245 {
-            let staged = self.directory.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
-            let result = store.backup_to(&staged)
+            let staged = self
+                .directory
+                .join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+            let result = store
+                .backup_to(&staged)
                 .map_err(|error| store_error(error, current_revision))
                 .and_then(|()| {
                     std::fs::rename(&staged, &destination)
@@ -113,7 +116,8 @@ impl ShowMutationBackupPlan {
             }
             return self.enforce_retention(current_revision);
         }
-        store.backup_to(destination)
+        store
+            .backup_to(destination)
             .map_err(|error| store_error(error, current_revision))?;
         self.enforce_retention(current_revision)
     }
@@ -213,15 +217,23 @@ fn long_mutation_backup_keeps_its_identity_and_restores_as_a_show() {
     let identity = "r".repeat(80);
     assert!(plan.destination(&identity).as_os_str().len() > 260);
     plan.create(&store, &identity, None).unwrap();
-    let backups = std::fs::read_dir(&plan.directory).unwrap()
+    let backups = std::fs::read_dir(&plan.directory)
+        .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect::<Vec<_>>();
     assert_eq!(backups.len(), 1);
     assert!(plan.is_managed_backup(&backups[0]));
-    assert!(backups[0].to_string_lossy().ends_with(&format!("{identity}.show")));
+    assert!(
+        backups[0]
+            .to_string_lossy()
+            .ends_with(&format!("{identity}.show"))
+    );
     let restored = root.join("restored.show");
     std::fs::copy(&backups[0], &restored).unwrap();
-    ActiveShowRepository::open(&restored).unwrap().portable_document().unwrap();
+    ActiveShowRepository::open(&restored)
+        .unwrap()
+        .portable_document()
+        .unwrap();
     drop(store);
     std::fs::remove_dir_all(root).unwrap();
 }
