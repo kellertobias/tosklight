@@ -15,7 +15,7 @@ use media_citp::message::{LibraryElement, LibraryFolder, Thumbnail, ThumbnailReq
 use media_citp::server::{Identity, Library, Sessions};
 use media_citp::{MULTICAST_GROUP, packet};
 use media_domain::catalog::CatalogSnapshot;
-use media_domain::{Countdown, MediaAddress, Size, SourceStatus, VisualizerKind};
+use media_domain::{AddressClass, Countdown, MediaAddress, Size, SourceStatus, VisualizerKind};
 use media_net::ingress::{PortSharing, bind};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, UdpSocket};
@@ -473,7 +473,11 @@ impl Service {
     }
 
     fn layer_status(&self) -> Vec<media_citp::LayerStatus> {
-        layer_status(&self.state.load(), &self.catalog.load())
+        layer_status(
+            &self.state.load(),
+            &self.catalog.load(),
+            &self.configuration.load(),
+        )
     }
 }
 
@@ -482,6 +486,7 @@ impl Service {
 fn layer_status(
     state: &media_domain::MediaState,
     catalog: &CatalogSnapshot,
+    configuration: &MediaConfiguration,
 ) -> Vec<media_citp::LayerStatus> {
     state
         .outputs
@@ -497,7 +502,20 @@ fn layer_status(
                     physical_output: physical_output as u8,
                     folder: layer.address.folder,
                     file: layer.address.file,
-                    name: item.map(|item| item.name.clone()).unwrap_or_default(),
+                    name: match layer.address.classify() {
+                        AddressClass::Library => item.map(|item| &item.name),
+                        AddressClass::TextBank => configuration
+                            .text
+                            .resolve(layer.address)
+                            .map(|slot| &slot.name),
+                        AddressClass::GeneratedVisualizer => configuration
+                            .visualizers
+                            .resolve(layer.address)
+                            .map(|source| &source.name),
+                        AddressClass::Blank => None,
+                    }
+                    .cloned()
+                    .unwrap_or_default(),
                     position_frames: 0,
                     length_frames,
                     fps,
@@ -1007,22 +1025,24 @@ mod tests {
         let previews = crate::preview::SharedPreviews::configured(&configuration);
         let sources = configured_preview_sources(&configuration, &previews);
         let mut state = crate::initial_state(&configuration);
-        state.outputs[0].layers[0].address = MediaAddress::new(1, 20);
-        state.outputs[1].layers[0].address = MediaAddress::new(2, 21);
+        state.outputs[0].layers[0].address = MediaAddress::new(250, 1);
+        state.outputs[1].layers[0].address = MediaAddress::new(250, 2);
         state.outputs[1].layers[0].source_status = SourceStatus::Loading;
-        let statuses = layer_status(&state, &CatalogSnapshot::default());
+        let statuses = layer_status(&state, &CatalogSnapshot::default(), &configuration);
         let first = statuses
             .iter()
             .filter(|item| item.layer == 0)
             .collect::<Vec<_>>();
         assert_eq!(first.len(), 2);
+        assert_eq!(first[0].name, "Equalizer Bars");
+        assert_eq!(first[1].name, "Waveform Oscilloscope");
         assert_eq!(
             (first[0].physical_output, first[0].folder, first[0].file),
-            (0, 1, 20)
+            (0, 250, 1)
         );
         assert_eq!(
             (first[1].physical_output, first[1].folder, first[1].file),
-            (1, 2, 21)
+            (1, 250, 2)
         );
         assert_eq!(first[1].status, SourceStatus::Loading);
         for status in statuses {
