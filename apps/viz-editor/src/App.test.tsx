@@ -604,22 +604,17 @@ describe("the Viz editor window", () => {
 				.compareDocumentPosition(halves as Element) &
 				Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
-		vi.useFakeTimers();
-		try {
-			fireEvent.change(within(information).getByLabelText("Lighting designer name"), {
-				target: { value: "Tobias Keller" },
-			});
-			expect(within(information).queryByRole("button", { name: "Save project info" })).toBeNull();
-			await act(async () => {
-				await vi.advanceTimersByTimeAsync(350);
-			});
+		fireEvent.change(within(information).getByLabelText("Lighting designer name"), {
+			target: { value: "Tobias Keller" },
+		});
+		expect(within(information).queryByRole("button", { name: "Save project info" })).toBeNull();
+		// Keep the app on one clock through startup and autosave. The hook tests cover the debounce.
+		await waitFor(() =>
 			expect(invoke).toHaveBeenCalledWith("save_document_paperwork", {
 				showId: SHOW_ID,
 				paperwork: expect.objectContaining({ lightingDesigner: "Tobias Keller" }),
-			});
-		} finally {
-			vi.useRealTimers();
-		}
+			}),
+		);
 	});
 
 	it("shows the layers the document itself carries", async () => {
