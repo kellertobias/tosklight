@@ -1,4 +1,89 @@
 #[test]
+fn local_desk_lock_keys_require_a_programming_session_and_preserve_pin_lock() {
+    let (state, data_dir) = test_state();
+    let session = Session {
+        capability: light_core::SurfaceCapability::Programming,
+        id: SessionId::new(),
+        token: "local-lock-test".into(),
+        connected: true,
+        desk: test_control_desk(),
+    };
+    state.programming.start(session.id);
+    state.sessions.insert_session(session.clone());
+    let source: SocketAddr = "127.0.0.1:9052".parse().unwrap();
+    state.integrations.register_osc_subscriber(
+        "local-lock-test".into(),
+        OscSubscriber {
+            capability: light_core::SurfaceCapability::Programming,
+            path: "main".into(),
+            target: source,
+            command_source: source,
+            session_id: session.id,
+            last_seen: Instant::now(),
+            shifted: false,
+            shift_held: false,
+            record_shifted: None,
+            last_highlight_action: None,
+        },
+    );
+    let local = "127.0.0.1:9052";
+    let scroll = |control: &str| {
+        handle_control_event(
+            &state,
+            ControlEvent::Osc {
+                address: format!("/light/main/{control}"),
+                arguments: vec![
+                    OscArgument::String("scroll-down".into()),
+                    OscArgument::String("scroll-1".into()),
+                ],
+                source: Some(local.into()),
+            },
+        );
+    };
+    let scroll_events = || {
+        state.events.audit_events().iter()
+            .filter(|event| event.kind == "desk_action" && event.payload["value"] == "scroll-down")
+            .count()
+    };
+    scroll("encode/1");
+    assert_eq!(scroll_events(), 0);
+    scroll("nav");
+    assert_eq!(scroll_events(), 1);
+    let key = |path: &str, action: &str, down: bool, addr: &str| {
+        handle_control_event(
+            &state,
+            ControlEvent::Osc {
+                address: format!("/light/{path}/programmer/{action}"),
+                arguments: vec![OscArgument::Bool(down), OscArgument::String("key-press".into())],
+                source: Some(addr.into()),
+            },
+        );
+    };
+    key("main", "desk-lock", false, local);
+    key("other", "desk-lock", true, local);
+    key("main", "desk-lock", true, "127.0.0.1:9053");
+    assert!(!read_desk_lock(&state).locked);
+    key("main", "desk-lock", true, local);
+    key("main", "desk-lock", true, local);
+    key("main", "desk-unlock", false, local);
+    key("main", "desk-unlock", true, "127.0.0.1:9053");
+    assert!(read_desk_lock(&state).locked);
+    scroll("nav");
+    assert_eq!(scroll_events(), 1);
+    key("main", "desk-unlock", true, local);
+    assert!(!read_desk_lock(&state).locked);
+    let mut lock = read_desk_lock(&state);
+    lock.unlock_mode = "pin".into();
+    lock.pin_hash = Some("configured".into());
+    write_desk_lock(&state, &lock).unwrap();
+    key("main", "desk-lock", true, local);
+    key("main", "desk-unlock", true, local);
+    assert!(read_desk_lock(&state).locked);
+    assert_eq!(read_desk_lock(&state).unlock_mode, "pin");
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[test]
 fn focused_macro_editor_routes_attached_keypad_input_without_mutating_command_line() {
     let (state, data_dir) = test_state();
     let session = Session {

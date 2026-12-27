@@ -167,8 +167,12 @@ pub(super) fn handle_encoder_osc(
         OscArgument::String(value) => Some(value.as_str()),
         _ => None,
     });
-    let valid =
-        value.is_some_and(|value| matches!(value, "up" | "down" | "left" | "right" | "press"));
+    let valid = value.is_some_and(|value| {
+        matches!(value, "up" | "down" | "left" | "right" | "press")
+            || (parts.len() == 3
+                && parts[2] == "nav"
+                && matches!(value, "scroll-up" | "scroll-down"))
+    });
     if !valid || parts.first() != Some(&"light") {
         return;
     }

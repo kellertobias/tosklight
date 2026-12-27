@@ -448,6 +448,60 @@ describe("server event routing", () => {
 		}
 	});
 
+	it("scrolls only the focused pane or top dialog without changing parameter families", () => {
+		const root = document.createElement("section");
+		document.body.append(root);
+		const makePane = (name: string) => {
+			const pane = document.createElement("article");
+			pane.dataset.paneId = name;
+			pane.tabIndex = 0;
+			const list = document.createElement("div");
+			list.className = "ui-window-scroller";
+			Object.defineProperties(list, {
+				clientHeight: { value: 100 },
+				scrollHeight: { value: 165 },
+			});
+			pane.append(list);
+			root.append(pane);
+			return { pane, list };
+		};
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const listener = vi.fn();
+		window.addEventListener("light:encoder-action", listener);
+		const move = (value: string) =>
+			routeOperatorEvent(
+				event("desk_action", { control: "nav", value, desk_id: session.desk.id }),
+				session,
+				{} as ServerState,
+			);
+		try {
+			const left = makePane("left");
+			const right = makePane("right");
+			right.pane.focus();
+			move("scroll-down");
+			expect(left.list.scrollTop).toBe(0);
+			expect(right.list.scrollTop).toBe(48);
+			move("scroll-down");
+			expect(right.list.scrollTop).toBe(65);
+			move("scroll-up");
+			expect(right.list.scrollTop).toBe(17);
+			const modal = makePane("modal");
+			modal.pane.dataset.modalTop = "true";
+			move("scroll-down");
+			expect(right.list.scrollTop).toBe(17);
+			expect(modal.list.scrollTop).toBe(48);
+			focus.mockReturnValue(false);
+			move("scroll-up");
+			expect(modal.list.scrollTop).toBe(48);
+			expect(document.activeElement).toBe(right.pane);
+			expect(listener).not.toHaveBeenCalled();
+		} finally {
+			root.remove();
+			focus.mockRestore();
+			window.removeEventListener("light:encoder-action", listener);
+		}
+	});
+
 	it("routes canonical extension page and desk commands through their owning surfaces", () => {
 		const commands: unknown[] = [];
 		const steps: number[] = [];

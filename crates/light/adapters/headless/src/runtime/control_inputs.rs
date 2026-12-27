@@ -170,6 +170,11 @@ fn handle_control_event_admitted(
         source,
     } = &event
     {
+        // Only the explicit local lock controls can reach the lock policy
+        // while locked. Never pass them to ordinary show mappings.
+        if handle_local_desk_lock(state, address, arguments, source.as_deref()) {
+            return;
+        }
         let playback_route = osc_playback::is_playback_osc_route(address);
         let action_timing =
             begin_authenticated_osc_action_timing(state, address, arguments, source.as_deref());
@@ -273,6 +278,69 @@ pub(super) fn apply_admitted_control_mappings(
         serde_json::to_value(event)
             .unwrap_or_else(|_| serde_json::json!({"error":"serialization failed"})),
     );
+}
+
+fn handle_local_desk_lock(
+    state: &AppState,
+    address: &str,
+    arguments: &[OscArgument],
+    source: Option<&str>,
+) -> bool {
+    let mut parts = address.split('/');
+    let (Some(""), Some("light"), Some(path), Some("programmer"), Some(action), None) = (
+        parts.next(), parts.next(), parts.next(), parts.next(), parts.next(), parts.next(),
+    ) else {
+        return false;
+    };
+    let lock = match action {
+        "desk-lock" => true,
+        "desk-unlock" => false,
+        _ => return false,
+    };
+    if !matches!(arguments, [OscArgument::Bool(true), OscArgument::String(id)] if !id.is_empty()) {
+        return true;
+    }
+    let Some(source) = source
+        .and_then(|value| value.parse::<SocketAddr>().ok())
+        .filter(|addr| addr.ip().is_loopback())
+    else {
+        return true;
+    };
+    let Some((subscriber, session)) = programmer_osc_session(state, Some(source)) else {
+        return true;
+    };
+    if !subscriber.path.eq_ignore_ascii_case(path)
+        || !subscriber.capability.may_program()
+        || !session.capability.may_program()
+        || !session.connected
+        || state.sessions.role(session.id).is_read_only()
+        || subscriber.last_seen.elapsed() >= Duration::from_secs(20)
+    {
+        return true;
+    }
+    state.programming.run_desk_operation(session.desk.id, || {
+        let mut configuration = read_desk_lock(state);
+        if configuration.locked == lock {
+            return;
+        }
+        // The local key is equivalent to the on-screen Unlock button only.
+        // Credential entry and validation remain in the existing PIN flow.
+        if !lock && (configuration.unlock_mode != "button" || configuration.pin_hash.is_some()) {
+            return;
+        }
+        configuration.locked = lock;
+        if let Err(error) = write_desk_lock(state, &configuration) {
+            tracing::warn!(error = %error.message, "Could not update desk lock");
+            return;
+        }
+        emit(
+            state,
+            "desk_lock_changed",
+            serde_json::json!({"desk_id":session.desk.id,"locked":lock}),
+        );
+        state.integrations.request_osc_feedback();
+    });
+    true
 }
 
 pub(super) fn flush_control_feedback(state: &AppState, heartbeat: bool) -> bool {

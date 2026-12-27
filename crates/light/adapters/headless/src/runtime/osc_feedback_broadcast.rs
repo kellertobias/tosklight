@@ -44,6 +44,7 @@ pub(super) fn send_osc_feedback(state: &AppState, _full: bool) {
     // Desk illumination also applies before a show is open.
     if let Some(desk) = osc_control_desk(state) {
         let timing = state.installation.configuration();
+        let locked = read_desk_lock(state).locked;
         let levels = [
             ("prog-fade", timing.programmer_fade_millis as f32 / 20_000.0),
             (
@@ -53,6 +54,12 @@ pub(super) fn send_osc_feedback(state: &AppState, _full: bool) {
             ("release-fade", timing.release_fade_millis as f32 / 60_000.0),
         ];
         for subscriber in &subscribers {
+            send_osc(
+                state,
+                subscriber.target,
+                format!("/light/{}/feedback/locked", subscriber.path),
+                vec![OscArgument::Bool(locked)],
+            );
             if subscriber.capability.may_program() {
                 for (key, level) in levels {
                     send_osc(

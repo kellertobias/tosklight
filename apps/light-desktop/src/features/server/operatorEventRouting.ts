@@ -7,6 +7,7 @@ import type {
 	UpdateWorkflowNotification,
 } from "../../api/types";
 import { publishObjectEditorRequest } from "../controlSurfaceInteraction/objectEditorRequest";
+import { scrollActiveWindow } from "../panePresentation/scrollActiveWindow";
 import {
 	routeControlSurfaceIntent,
 	routeControlSurfaceIntentWithFeedback,
@@ -197,6 +198,13 @@ function routeDeskAction(
 			payload.desk_id === session.desk.id) &&
 		(payload.control.startsWith("encode/") || payload.control === "nav")
 	) {
+		if (
+			payload.control === "nav" &&
+			(payload.value === "scroll-up" || payload.value === "scroll-down")
+		) {
+			scrollActiveWindow(payload.value === "scroll-down" ? 1 : -1);
+			return;
+		}
 		if (
 			payload.control === "nav" &&
 			(payload.value === "page-up" || payload.value === "page-down")

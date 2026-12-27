@@ -59,6 +59,19 @@ decide whether the operator held a key.
 Keep page keys as individual edges. Send `programmer/page-up` or `programmer/page-down` true on
 press and false on release. Overlap the two presses to open the page menu without stepping.
 
+### Window scrolling and desk lock
+
+Send `scroll-up` or `scroll-down` and a unique request ID to `/light/{desk}/nav` for one
+vertical step in the active window. The focused screen handles the action. An open modal
+takes priority. The action leaves the selected field and parameter family unchanged.
+
+A local programming surface can send `/light/{desk}/programmer/desk-lock` or
+`/light/{desk}/programmer/desk-unlock` with boolean true and a unique request ID string.
+Each request sets an explicit state. Releases are ignored. Follow `/light/{desk}/feedback/locked`
+even when no show is open. Only a connected programming session subscribed on the same path
+and loopback source can use these keys. A protected desk stays locked until the operator
+enters the PIN on screen. OSC accepts no credential for either key.
+
 ### Fade faders
 
 Send one normalized number in the range 0–1 to `/light/desk/programmer/{key}`.
