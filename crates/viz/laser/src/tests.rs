@@ -233,3 +233,90 @@ fn contexts_are_released_when_a_laser_leaves_the_rig() {
     engine.retain(|emitter| emitter == 0);
     assert_eq!(engine.programs.len(), 1);
 }
+
+// A finite initializer long enough for QuickJS to check the deadline.
+const COLD_LOAD: &str = "let phase = 0; for (let i = 0; i < 50_000; ++i) phase++; \
+    export function scan() { return { points: [{ x: ++phase - 50_000, y: 0 }] }; }";
+
+#[test]
+fn interrupted_cold_load_recovers_after_a_cooldown_without_changing_source() {
+    let mut engine = engine().with_budget(Duration::ZERO);
+    let mut frame = request(COLD_LOAD, 1, &[]);
+    let cold = engine.scan(0, &frame);
+    assert!(cold.points.is_empty());
+    assert!(
+        cold.fault
+            .as_deref()
+            .is_some_and(|fault| fault.contains("interrupted")),
+        "{:?}",
+        cold.fault
+    );
+
+    engine = engine.with_budget(Duration::from_secs(1));
+    for millis in [1, 16, 33, 99] {
+        frame.time_seconds = f64::from(millis) / 1000.0;
+        assert_eq!(engine.scan(0, &frame).fault, cold.fault);
+    }
+    frame.time_seconds = 0.1;
+    let recovered = engine.scan(0, &frame);
+    assert_eq!(recovered.fault, None);
+    assert_eq!(recovered.points[0].x, 1.0);
+    frame.time_seconds = 1.0;
+    assert_eq!(engine.scan(0, &frame).points[0].x, 2.0);
+}
+
+#[test]
+fn a_second_load_interruption_stays_faulted_until_the_source_changes() {
+    let mut engine = engine().with_budget(Duration::ZERO);
+    let mut frame = request(COLD_LOAD, 1, &[]);
+    let cold = engine.scan(0, &frame);
+    assert!(cold.fault.is_some());
+    frame.time_seconds = 0.1;
+    assert_eq!(engine.scan(0, &frame).fault, cold.fault);
+    engine = engine.with_budget(Duration::from_secs(1));
+    for second in 1..100 {
+        frame.time_seconds = f64::from(second);
+        assert_eq!(engine.scan(0, &frame).fault, cold.fault);
+    }
+    let edited = request("export function scan() { return { points: [] }; }", 2, &[]);
+    assert_eq!(engine.scan(0, &edited).fault, None);
+}
+
+#[test]
+fn only_an_actual_load_deadline_schedules_a_retry() {
+    let mut engine = engine().with_budget(Duration::from_millis(10));
+    let mut spin = request("while (true) {} export function scan() {}", 1, &[]);
+    assert!(engine.scan(0, &spin).fault.is_some());
+    assert!(matches!(
+        engine.programs[&0].state,
+        LoadState::Fault {
+            retry_at: Some(_),
+            ..
+        }
+    ));
+    spin.time_seconds = 1.0;
+    assert!(engine.scan(0, &spin).fault.is_some());
+    assert!(matches!(
+        engine.programs[&0].state,
+        LoadState::Fault { retry_at: None, .. }
+    ));
+
+    engine = engine.with_budget(Duration::from_secs(1));
+    for (source, reason) in [
+        ("export function scan( {", "could not be compiled"),
+        (
+            "throw new Error('interrupted'); export function scan() {}",
+            "interrupted",
+        ),
+        ("export function other() {}", "does not export"),
+    ] {
+        let fault = engine.scan(1, &request(source, 1, &[]));
+        assert!(fault.points.is_empty());
+        assert!(fault.fault.is_some_and(|text| text.contains(reason)));
+        assert!(matches!(
+            engine.programs[&1].state,
+            LoadState::Fault { retry_at: None, .. }
+        ));
+        engine.retain(|emitter| emitter != 1);
+    }
+}

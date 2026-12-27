@@ -47,7 +47,7 @@
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Object, Runtime, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use viz_scene::{LaserScan, ScanPoint};
 
@@ -65,6 +65,10 @@ use convert::read_output;
 /// collapsing. A script that hits this is faulted rather than throttled: it is broken, and saying
 /// so once is more useful than quietly halving the frame rate forever.
 pub const DEFAULT_BUDGET: Duration = Duration::from_millis(4);
+
+/// A cold load can miss its deadline during startup contention. One fresh attempt
+/// after six 60 Hz frames gives it a chance to recover without retrying every frame.
+const LOAD_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 /// Memory ceiling for one laser's context. A scan engine that needs more than this is not
 /// computing a scan path.
@@ -101,26 +105,39 @@ pub struct ScanRequest<'a> {
 pub struct ScanEngine {
     runtime: Runtime,
     programs: HashMap<usize, Program>,
-    /// Deadline for the call in progress, in microseconds since [`Self::epoch`]. Read by the
-    /// interrupt handler, which is the only thing that can stop a runaway script.
-    deadline: Arc<AtomicU64>,
+    deadline: Arc<Deadline>,
     epoch: Instant,
     budget: Duration,
 }
 
+struct Deadline {
+    /// Microseconds since the engine epoch. The QuickJS interrupt handler runs synchronously.
+    micros: AtomicU64,
+    /// Only the handler can signal an overrun. A script can throw any error text it likes.
+    interrupted: AtomicBool,
+}
+
 struct Program {
-    context: Context,
     source_key: u64,
-    /// Set when the script could not be compiled. Kept so a broken script is reported every frame
-    /// without being recompiled every frame.
-    compile_fault: Option<String>,
+    state: LoadState,
+}
+
+enum LoadState {
+    Ready(Context),
+    Fault {
+        reason: String,
+        retry_at: Option<f64>,
+    },
 }
 
 impl ScanEngine {
     pub fn new() -> Result<Self, String> {
         let runtime = Runtime::new().map_err(|error| format!("scan runtime: {error}"))?;
         runtime.set_memory_limit(DEFAULT_MEMORY_LIMIT);
-        let deadline = Arc::new(AtomicU64::new(u64::MAX));
+        let deadline = Arc::new(Deadline {
+            micros: AtomicU64::new(u64::MAX),
+            interrupted: AtomicBool::new(false),
+        });
         let epoch = Instant::now();
         let watched = Arc::clone(&deadline);
         let started = epoch;
@@ -128,7 +145,11 @@ impl ScanEngine {
         // script when it answers true, which surfaces as an ordinary exception at the call site.
         runtime.set_interrupt_handler(Some(Box::new(move || {
             let elapsed = started.elapsed().as_micros().min(u64::MAX as u128) as u64;
-            elapsed > watched.load(Ordering::Relaxed)
+            if elapsed > watched.micros.load(Ordering::Relaxed) {
+                watched.interrupted.store(true, Ordering::Relaxed);
+                return true;
+            }
+            false
         })));
         Ok(Self {
             runtime,
@@ -157,17 +178,16 @@ impl ScanEngine {
     /// Never fails: a script that cannot be compiled or run produces an empty scan carrying the
     /// reason, which is what puts the fault in front of the operator instead of in a log.
     pub fn scan(&mut self, emitter: usize, request: &ScanRequest<'_>) -> LaserScan {
-        if let Err(reason) = self.ensure_program(emitter, request) {
-            return faulted(reason);
-        }
+        self.ensure_program(emitter, request);
         let Some(program) = self.programs.get(&emitter) else {
             return faulted("scan script was not compiled".into());
         };
-        if let Some(fault) = &program.compile_fault {
-            return faulted(fault.clone());
-        }
+        let context = match &program.state {
+            LoadState::Ready(context) => context,
+            LoadState::Fault { reason, .. } => return faulted(reason.clone()),
+        };
         self.arm_deadline();
-        let outcome = program.context.with(|ctx| run_scan(&ctx, request));
+        let outcome = context.with(|ctx| run_scan(&ctx, request));
         self.disarm_deadline();
         match outcome {
             Ok(scan) => scan,
@@ -175,45 +195,63 @@ impl ScanEngine {
         }
     }
 
-    /// Compile the script if this emitter has none, or if its source changed.
-    fn ensure_program(&mut self, emitter: usize, request: &ScanRequest<'_>) -> Result<(), String> {
-        if self
-            .programs
-            .get(&emitter)
-            .is_some_and(|program| program.source_key == request.source_key)
-        {
-            return Ok(());
-        }
-        let context = Context::full(&self.runtime)
-            .map_err(|error| format!("scan context could not be created: {error}"))?;
-        self.arm_deadline();
-        // A module's top level is script too, and an infinite loop there has to be caught by the
-        // same deadline that guards the call itself.
-        let compile_fault = context
-            .with(|ctx| declare_module(&ctx, request.source))
-            .err();
-        self.disarm_deadline();
+    /// Keep a fault visible until the source changes, with one exception for a
+    /// deadline interruption on the initial load. Never reuse a partially run module.
+    fn ensure_program(&mut self, emitter: usize, request: &ScanRequest<'_>) {
+        let retry = match self.programs.get(&emitter) {
+            Some(program) if program.source_key == request.source_key => match program.state {
+                LoadState::Fault {
+                    retry_at: Some(at), ..
+                } if request.time_seconds >= at => true,
+                _ => return,
+            },
+            _ => false,
+        };
+        let state = self.load(request, retry);
         self.programs.insert(
             emitter,
             Program {
-                context,
                 source_key: request.source_key,
-                compile_fault,
+                state,
             },
         );
-        Ok(())
+    }
+
+    fn load(&self, request: &ScanRequest<'_>, retry: bool) -> LoadState {
+        let context = match Context::full(&self.runtime) {
+            Ok(context) => context,
+            Err(error) => {
+                return LoadState::Fault {
+                    reason: format!("scan context could not be created: {error}"),
+                    retry_at: None,
+                };
+            }
+        };
+        // Top-level code, including a retry, has the same deadline as a scan.
+        self.arm_deadline();
+        let result = context.with(|ctx| declare_module(&ctx, request.source));
+        self.disarm_deadline();
+        match result {
+            Ok(()) => LoadState::Ready(context),
+            Err(reason) => LoadState::Fault {
+                reason,
+                retry_at: (!retry && self.deadline.interrupted.load(Ordering::Relaxed))
+                    .then_some(request.time_seconds + LOAD_RETRY_DELAY.as_secs_f64()),
+            },
+        }
     }
 
     fn arm_deadline(&self) {
         let elapsed = self.epoch.elapsed().as_micros().min(u64::MAX as u128) as u64;
-        self.deadline.store(
+        self.deadline.interrupted.store(false, Ordering::Relaxed);
+        self.deadline.micros.store(
             elapsed.saturating_add(self.budget.as_micros() as u64),
             Ordering::Relaxed,
         );
     }
 
     fn disarm_deadline(&self) {
-        self.deadline.store(u64::MAX, Ordering::Relaxed);
+        self.deadline.micros.store(u64::MAX, Ordering::Relaxed);
     }
 }
 
