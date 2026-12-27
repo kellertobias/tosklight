@@ -11,7 +11,9 @@ import { Button } from "../common/controls/foundation";
 
 const inputStack: string[] = [];
 
-function useModalInput(onKey: (key: string) => void) {
+export type ThroughMode = boolean | "segments";
+
+function useModalInput(onKey: (key: string, event: KeyboardEvent) => void) {
 	const id = useId();
 	const handler = useRef(onKey);
 	const root = useRef<HTMLDivElement>(null);
@@ -46,7 +48,7 @@ function useModalInput(onKey: (key: string) => void) {
 				return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			if (!(key === "Escape" && event.repeat)) handler.current(key);
+			if (!(key === "Escape" && event.repeat)) handler.current(key, event);
 		};
 		window.addEventListener("keydown", keydown, true);
 		return () => {
@@ -471,7 +473,7 @@ function NumberPadView({
 	root: ReturnType<typeof useModalInput>;
 	press: (key: string) => void;
 	allowDecimal: boolean;
-	allowThrough: boolean;
+	allowThrough: ThroughMode;
 	pressedKey: string | null;
 }) {
 	return (
@@ -494,7 +496,10 @@ function NumberPadView({
 					return (
 						<Button
 							data-keypad-key={key}
-							aria-keyshortcuts={shortcut}
+							aria-keyshortcuts={
+								key === "THRU" ? "T ß" :
+								key === "+" && allowThrough === "segments" ? "+ A" : shortcut
+							}
 							data-keyboard-pressed={pressedKey === (shortcut ?? key) || undefined}
 							key={key}
 							style={{
@@ -534,7 +539,7 @@ export function ModalNumberInput({
 }: ModalInputProps & {
 	replaceOnFirstInput?: boolean;
 	allowDecimal?: boolean;
-	allowThrough?: boolean;
+	allowThrough?: ThroughMode;
 	onPressedKeyChange?: (key: string | null) => void;
 }) {
 	const replace = useRef(replaceOnFirstInput);
@@ -580,6 +585,8 @@ export function ModalNumberInput({
 		setCaret(next.caret, next.value.length);
 	};
 	const press = (key: string) => {
+		if (allowThrough && key.toLowerCase() === "t") key = "ß";
+		if (allowThrough === "segments" && key.toLowerCase() === "a") key = "+";
 		showPressedKey(key);
 		if (key === "Escape") return onEscape();
 		if (key === "Enter") return onEnter();
@@ -592,18 +599,14 @@ export function ModalNumberInput({
 			return setCaret(caret + 1);
 		}
 		if (key === "Backspace" || key === "⌫") {
-			return update(
-				replace.current
-					? { value: "", caret: 0 }
-					: replaceAtCaret(value, caret, caret > 0 ? 1 : 0, ""),
-			);
+			if (replace.current) return update({ value: "", caret: 0 });
+			const operator = value.slice(0, caret).match(/ (?:THRU|\+) $/i);
+			return update(replaceAtCaret(value, caret, operator?.[0].length ?? Math.min(1, caret), ""));
 		}
 		if (key === "−" || key === "-") {
 			if (replace.current) return update({ value: "-", caret: 1 });
 			const before = value.slice(0, caret);
-			const separator = before.toLocaleUpperCase().lastIndexOf("THRU");
-			let tokenStart = separator < 0 ? 0 : separator + 4;
-			while (value[tokenStart] === " ") tokenStart++;
+			const tokenStart = before.replace(/[^\s+]*$/, "").length;
 			const next = value[tokenStart] === "-"
 				? {
 						value: value.slice(0, tokenStart) + value.slice(tokenStart + 1),
@@ -615,25 +618,17 @@ export function ModalNumberInput({
 					};
 			return update(next);
 		}
-		if (key === "+") {
+		if (key === "+" && allowThrough !== "segments") {
 			return update(
 				value.startsWith("-")
 					? { value: value.slice(1), caret: Math.max(0, caret - 1) }
 					: { value, caret },
 			);
 		}
-		// `ß` is the desk keyboard's THRU key, so a range can be typed without the on-screen pad.
-		if (key === "THRU" || key === "ß") {
+		if (key === "THRU" || key === "ß" || key === "+") {
 			const before = value.slice(0, caret);
-			const after = value.slice(caret);
-			if (
-				!allowThrough ||
-				replace.current ||
-				!before.trim() ||
-				(!after.trim() && /\bTHRU\s*$/i.test(before))
-			)
-				return;
-			return update(replaceAtCaret(value, caret, 0, " THRU "));
+			if (!allowThrough || replace.current || !/\d\.?$/.test(before)) return;
+			return update(replaceAtCaret(value, caret, 0, key === "+" ? " + " : " THRU "));
 		}
 		if (/^\d$/.test(key)) {
 			return update(
@@ -646,9 +641,9 @@ export function ModalNumberInput({
 			const tokenBefore =
 				value
 					.slice(0, caret)
-					.split(/\s+THRU\s+/i)
+					.split(/\s+(?:THRU|\+)\s+/i)
 					.at(-1) ?? "";
-			const tokenAfter = value.slice(caret).split(/\s+THRU\s+/i)[0] ?? "";
+			const tokenAfter = value.slice(caret).split(/\s+(?:THRU|\+)\s+/i)[0] ?? "";
 			if (replace.current) return update({ value: "0.", caret: 2 });
 			if (!`${tokenBefore}${tokenAfter}`.includes(".")) {
 				return update(
@@ -657,7 +652,10 @@ export function ModalNumberInput({
 			}
 		}
 	};
-	const root = useModalInput(press);
+	const root = useModalInput((key, event) => {
+		if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+		press(key);
+	});
 	return (
 		<NumberPadView
 			root={root}

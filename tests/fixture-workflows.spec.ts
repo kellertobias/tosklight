@@ -408,3 +408,57 @@ test("Layer assignment follows the selection for right-click and SET @ui", async
 	await api.openShow(show.id);
 	expect(await moved()).toEqual([ids[3]]);
 });
+
+test("Split a six-fixture Location spread with T and A and the grid keypad @ui", async ({
+	page,
+	api,
+	show,
+	desk,
+}) => {
+	await desk.open(api.baseUrl);
+	await openPatch(page);
+	const patch = page.locator(".patch-window");
+	const rows = patch.locator("tr[data-fixture-id]");
+	await drag(page, rows, 0, 5);
+	await expect(patch.locator("tr.selected")).toHaveCount(6);
+	const ids = await rows.evaluateAll((items) =>
+		items.slice(0, 6).map((row) => row.dataset.fixtureId),
+	);
+	const xs = async () => {
+		const fixtures = (await api.patch()).fixtures;
+		return ids.map((id) => fixtures.find((f) => f.fixture_id === id)?.location?.x);
+	};
+	const cell = rows.first().getByRole("button", { name: /^Location X / });
+	await cell.click({ button: "right" });
+	const location = page.getByRole("dialog", { name: "Location X (meter)" });
+	await button(location, "Shortcuts").click();
+	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	await expect(help).toContainText("T or ß");
+	await expect(help).toContainText("+ or A");
+	await page.keyboard.press("Escape");
+	const original = await xs();
+	await page.keyboard.type("-4t-2a");
+	await page.keyboard.press("Enter");
+	await expect(location).toContainText("two endpoints per range");
+	expect(await xs()).toEqual(original);
+	await page.keyboard.type("2T4");
+	await expect(location.locator(".modal-caret-value")).toHaveText("-4 THRU -2 + 2 THRU 4");
+	await page.keyboard.press("Enter");
+	await expect(location).toBeHidden();
+	await expect.poll(xs).toEqual([-4000, -3000, -2000, 2000, 3000, 4000]);
+	await cell.click({ button: "right" });
+	await button(location, "Grid").click();
+	const grid = page.getByRole("dialog", { name: "Location grid" });
+	await button(grid, "X range (m)").click();
+	const editor = page.getByRole("dialog", { name: "X range (m)" });
+	for (const key of ["4", "THRU", "2", "+", "−", "2", "THRU", "−", "4", "ENTER"])
+		await button(editor, key).click();
+	await expect(editor).toBeHidden();
+	await grid.getByRole("textbox", { name: "Columns" }).fill("6");
+	await button(grid, "Apply grid").click();
+	await expect(grid).toBeHidden();
+	const reversed = [4000, 3000, 2000, -2000, -3000, -4000];
+	await expect.poll(xs).toEqual(reversed);
+	await api.openShow(show.id);
+	expect(await xs()).toEqual(reversed);
+});

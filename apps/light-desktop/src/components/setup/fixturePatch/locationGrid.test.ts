@@ -6,6 +6,18 @@ import type { PatchedFixture } from "../../../api/types";
 const ranges = { x: "-4 THRU 4", y: "2 THRU 4", z: "2.5 THRU -1.5" };
 
 describe("Show Patch location grid", () => {
+	it("splits both axes independently, assigning spare columns to the first range", () => {
+		const split = { ...ranges, x: "-4 THRU -2 + 2 THRU 4", y: "4 THRU 3 + -1.5 THRU -2" };
+		const grid = locationGrid(20, "XY", split, 5)!;
+		expect(grid.slice(0, 5).map((point) => point.x)).toEqual([
+			-4000, -3000, -2000, 2000, 4000,
+		]);
+		expect(grid.filter((_, i) => i % 5 === 0).map((point) => point.y)).toEqual([
+			4000, 3000, -1500, -2000,
+		]);
+		expect(locationGrid(12, "XY", split, 3)).toBeNull();
+		expect(locationGrid(12, "XY", split, 4)).toBeNull();
+	});
 	it("keeps a partial last row on the same column spacing", () => {
 		expect(locationGrid(5, "XY", ranges, 3)).toEqual([
 			{ x: -4000, y: 2000 },
@@ -40,6 +52,10 @@ describe("Show Patch location grid", () => {
 		"1 THRU",
 		"0 THRU -",
 		"NaN THRU 4",
+		"0 THRU 1 +",
+		"0 THRU 1 ++ 2 THRU 3",
+		"0 THRU 1 + 2 THRU",
+		"0 THRU 1 + 2 THRU 999999999",
 		"2 THRU 3 THRU 4",
 		"1 THRU 999999999",
 	])("rejects malformed or oversized range %s", (value) => {

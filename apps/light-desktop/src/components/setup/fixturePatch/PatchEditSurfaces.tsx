@@ -20,6 +20,7 @@ import { usePatchController } from "./controller";
 import {
 	saveEdit,
 	saveSplitEdit,
+	vectorTargets,
 	saveVectorAxisInput,
 	saveVectorSpread,
 } from "./editSave";
@@ -64,7 +65,8 @@ export function MultipatchVectorDialog() {
 				}
 				onClose={close}
 				allowDecimal
-				allowThrough={(edit.physicalTargets?.length ?? 0) > 1}
+				error={controller.ui.editError}
+				allowThrough={(edit.physicalTargets?.length ?? 0) > 1 && "segments"}
 				unit={edit.kind === "location" ? "meter" : "degree"}
 			/>
 		);
@@ -192,7 +194,7 @@ export function FixtureEditDialog() {
 				allowDecimal
 				error={controller.ui.editError}
 				beforeTitle={edit === "location" ? <LocationGridAction /> : undefined}
-				allowThrough={(controller.selection.orderedFixtureIds?.length ?? 0) > 1}
+				allowThrough={vectorTargets(controller).length > 1 && "segments"}
 				unit={edit === "location" ? "meter" : "degree"}
 			/>
 		);

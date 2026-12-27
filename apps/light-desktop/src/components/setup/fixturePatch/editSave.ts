@@ -1,3 +1,4 @@
+import { splitSpread, splitSpreadError } from "@tosklight/ui/input";
 import { selectedPatchFixtures } from "./selection";
 import {
 	SCENERY_AXES,
@@ -259,15 +260,22 @@ async function applyFixtureIntent(
 		);
 }
 
+export function vectorTargets(controller: PatchController) {
+	const selected = controller.data.selected;
+	const targets = selectedPatchFixtures(
+		controller.data.all,
+		controller.selection.orderedFixtureIds ?? [],
+	);
+	return selected && targets.includes(selected) ? targets : [];
+}
+
 export async function saveVectorSpread(
 	controller: PatchController,
 	kind: "location" | "rotation",
 	axis: "x" | "y" | "z",
 	points: number[],
 ) {
-	const fixtureIds = selectedPatchFixtures(
-		controller.data.visible, controller.selection.orderedFixtureIds ?? [],
-	).map((fixture) => fixture.fixture_id);
+	const fixtureIds = vectorTargets(controller).map((fixture) => fixture.fixture_id);
 	if (fixtureIds.length < 2) {
 		controller.ui.setEditError(
 			"Select at least two fixtures to spread a value.",
@@ -294,24 +302,22 @@ export async function saveVectorAxisInput(
 	axis: "x" | "y" | "z",
 	value: string,
 ) {
-	if (/\bTHRU\b/i.test(value)) {
-		const points = value
-			.split(/\s+THRU\s+/i)
-			.map((point) => Number(point.trim()));
-		if (points.length > 1 && points.every(Number.isFinite)) {
-			await saveVectorSpread(controller, kind, axis, points);
-			return;
-		}
+	const count = vectorTargets(controller).length;
+	if (value.includes("+")) {
+		const points = splitSpread(value, count);
+		if (!points) return controller.ui.setEditError(splitSpreadError);
+		await saveVectorSpread(controller, kind, axis, points);
+		return;
+	}
+	const parts = value.trim().split(/\s*THRU\s*/i);
+	const points = parts.map(Number);
+	if (parts.some((part) => !part) || !points.every(Number.isFinite)) {
 		controller.ui.setEditError("Enter numeric values separated by THRU.");
 		return;
 	}
-	const parsed = Number(value);
-	if (!Number.isFinite(parsed)) {
-		controller.ui.setEditError("Enter a numeric value.");
-		return;
-	}
-	if ((controller.selection.orderedFixtureIds?.length ?? 0) > 1) {
-		await saveVectorSpread(controller, kind, axis, [parsed, parsed]);
+	const parsed = points[0];
+	if (points.length > 1 || count > 1) {
+		await saveVectorSpread(controller, kind, axis, points.length > 1 ? points : [parsed, parsed]);
 		return;
 	}
 	const selected = controller.data.selected;

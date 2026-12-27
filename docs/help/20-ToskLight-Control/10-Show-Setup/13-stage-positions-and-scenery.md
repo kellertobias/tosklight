@@ -18,6 +18,14 @@ DMX output or configuring a network route. The window keeps its own camera.
 
 In **Show Patch**, select the fixtures, then right-click the **Layer** cell of any selected fixture or press `[SET]` and touch the cell. Choose a layer in the sidebar. The whole selection moves together, including selected fixtures hidden by the current layer filter. Choose **Default** to return them to the default layer. Editing a row outside the selection moves just that fixture.
 
+## Leave a gap in a spread
+
+Select six fixtures in order. Open **Location X** on a selected row and enter \`-4 THRU -2 + 2 THRU 4\`. Press Enter. The first three fixtures go to −4, −3 and −2 metres. The next three go to 2, 3 and 4 metres.
+
+Use **T** for **THRU** and **A** for **+** in these numeric editors. You can type the example as \`-4T-2A2T4\` or use the keypad. The **ß** shortcut still enters **THRU**. Use **−** to toggle the sign of the current number.
+
+**+** starts a separate range in Location, Rotation and grid axis ranges. Each range needs at least two positions. ToskLight divides the positions evenly in selection order, giving one extra position to each earlier range until all are assigned. For a grid, count columns on the first axis and rows on the second.
+
 ## Place fixtures in a grid
 
 1. Open **Show > Show Patch** and select the fixtures in placement order. Drag across visible rows to select them in table order.

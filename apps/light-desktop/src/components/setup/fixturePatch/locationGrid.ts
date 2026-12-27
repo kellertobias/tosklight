@@ -1,3 +1,4 @@
+import { expandSpreadRanges, parseSpreadRanges } from "@tosklight/ui/input";
 import type { VectorAxis } from "./controller";
 
 export const planes = {
@@ -9,20 +10,10 @@ export type Plane = keyof typeof planes;
 export type GridRanges = Record<VectorAxis, string>;
 
 export function gridRange(value: string) {
-	const parts = value.trim().split(/\s*THRU\s*/i);
-	if (
-		parts.length !== 2 ||
-		parts.some((part) => !/^-?(?:\d+\.?\d*|\.\d+)$/.test(part))
-	)
-		return null;
-	const mm = parts.map((part) => Math.round(Number(part) * 1000));
-	return mm.every((n) => n >= -2147483648 && n <= 2147483647) ? mm : null;
-}
-
-function interpolate([start, end]: number[], index: number, count: number) {
-	return count === 1
-		? start
-		: start + Math.round(((end - start) * index) / (count - 1));
+	const ranges = parseSpreadRanges(value);
+	if (!ranges) return null;
+	const mm = ranges.map((pair) => pair.map((v) => Math.round(v * 1000)));
+	return mm.flat().every((n) => n >= -2147483648 && n <= 2147483647) ? mm : null;
 }
 
 export function locationGrid(
@@ -36,9 +27,11 @@ export function locationGrid(
 	const across = gridRange(ranges[a]);
 	const down = gridRange(ranges[b]);
 	if (!across || !down) return null;
-	const rows = Math.ceil(count / columns);
+	const x = expandSpreadRanges(across, Math.min(columns, count));
+	const y = expandSpreadRanges(down, Math.ceil(count / columns));
+	if (!x || !y) return null;
 	return Array.from({ length: count }, (_, i) => ({
-		[a]: interpolate(across, i % columns, Math.min(columns, count)),
-		[b]: interpolate(down, Math.floor(i / columns), rows),
+		[a]: Math.round(x[i % columns]),
+		[b]: Math.round(y[Math.floor(i / columns)]),
 	}));
 }

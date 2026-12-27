@@ -71,7 +71,7 @@ export function LocationGridAction() {
 		const grid = locationGrid(count, plane, ranges, cols);
 		if (!grid) {
 			setError(
-				"Enter two endpoints per axis and a positive whole number of columns.",
+				"For split ranges, allow at least two columns per horizontal range and two rows per vertical range.",
 			);
 			return;
 		}
@@ -239,9 +239,9 @@ function GridRangeEditor({
 				setInvalid(false);
 				setDraft(value);
 			}}
-			allowThrough
+			allowThrough="segments"
 			unit="meter"
-			error={invalid ? "Use two endpoints, e.g. −4 THRU 4." : undefined}
+			error={invalid ? "Use two endpoints per range, e.g. −4 THRU −2 + 2 THRU 4." : undefined}
 			onClose={onClose}
 			onSubmit={(value = draft) => {
 				if (!gridRange(value)) setInvalid(true);

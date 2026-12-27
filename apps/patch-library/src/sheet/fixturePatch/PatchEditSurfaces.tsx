@@ -9,7 +9,7 @@ import {
 	TextInput,
 } from "@tosklight/ui";
 import { CHAIN_MODES } from "./sceneryOptions";
-import { ModalNumberEditor } from "@tosklight/ui/input";
+import { ModalNumberEditor, splitSpread, splitSpreadError } from "@tosklight/ui/input";
 import { changedPatchFixtureCandidate } from "../../state/PatchContext";
 import type { PatchedFixture } from "../../wire";
 import { parsePatchAddress } from "../fields";
@@ -192,7 +192,10 @@ export function DesktopValueEntryDialog() {
 				void applyDesktopValueEntry(controller, targets, edit, value ?? "")
 			}
 			onClose={() => cancelEdit(controller)}
-			allowThrough={targets.length > 1}
+			allowThrough={
+				targets.length > 1 &&
+				(edit === "location" || edit === "rotation" ? "segments" : true)
+			}
 			unit={desktopNumericEditUnit(edit)}
 		/>
 	);
@@ -209,8 +212,11 @@ async function applyDesktopValueEntry(
 		cancelEdit(controller);
 		return;
 	}
+	const vector = edit === "location" || edit === "rotation";
 	const values =
-		edit === "number"
+		vector && value.includes("+")
+			? splitSpread(value, fixtures.length)?.map(String) ?? splitSpreadError
+			: edit === "number"
 			? fixtureIdSpread(value, fixtures.length)
 			: spreadInput(value, fixtures.length);
 	if (typeof values === "string") {

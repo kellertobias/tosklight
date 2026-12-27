@@ -13,7 +13,7 @@ import { ModalTitleBar } from "../common/ModalTitleBar";
 import type { TitleActionGroup } from "../common/TitleChrome";
 import { VerticalTouchFaderControl } from "../faders/VerticalTouchFaderControl";
 import { ModalLayer } from "../modals/ModalStack";
-import { ModalNumberInput, ModalNumberValue } from "./ModalInputControls";
+import { ModalNumberInput, ModalNumberValue, type ThroughMode } from "./ModalInputControls";
 import { useNumberShortcuts } from "./NumberShortcuts";
 import { UnsavedInputCloseConfirmation } from "./UnsavedInputCloseConfirmation";
 
@@ -55,7 +55,7 @@ export interface ModalNumberEditorProps {
 	onSubmit(value?: string): void;
 	onClose(): void;
 	allowDecimal?: boolean;
-	allowThrough?: boolean;
+	allowThrough?: ThroughMode;
 	replaceOnFirstInput?: boolean;
 	dialogClassName?: string;
 	beforeTitle?: ReactNode;
@@ -293,7 +293,7 @@ function ModalNumberKeypad({
 	value,
 }: {
 	allowDecimal: boolean;
-	allowThrough: boolean;
+	allowThrough: ThroughMode;
 	caret: number;
 	onCaretChange(value: number): void;
 	onChange(value: string): void;

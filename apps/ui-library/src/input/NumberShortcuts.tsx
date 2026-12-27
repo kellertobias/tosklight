@@ -124,7 +124,7 @@ function NumberShortcutHelp({
 							{disabled ? (
 								"Unavailable"
 							) : key ? (
-								<kbd>{key}</kbd>
+								<kbd>{key.split(" ").join(" or ")}</kbd>
 							) : (
 								"No shortcut"
 							)}

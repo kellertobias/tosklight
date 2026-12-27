@@ -1,3 +1,4 @@
+import { splitSpread, splitSpreadError } from "@tosklight/ui/input";
 import { isVisualOnly } from "../patchUtils";
 import type { MultiPatchInstance, SplitPatch } from "../../../api/types";
 import { defaultInstalledFixtureAppearance } from "../../../features/patch/model";
@@ -217,27 +218,18 @@ export async function saveMultipatchVectorInput(
 	const targets = edit.physicalTargets?.length
 		? edit.physicalTargets
 		: [edit.instanceId];
-	const endpoints = value
-		.split(/\s+THRU\s+/i)
-		.map((entry) => Number(entry.trim()));
-	if (
-		!endpoints.length ||
-		endpoints.length > 2 ||
-		endpoints.some((entry) => !Number.isFinite(entry))
-	) {
-		controller.ui.setEditError(
-			"Enter a number or two numeric values separated by THRU.",
-		);
+	const points = /THRU|\+/i.test(value)
+		? splitSpread(value, targets.length)
+		: value.trim() && Number.isFinite(Number(value))
+			? Array<number>(targets.length).fill(Number(value))
+			: null;
+	if (!points) {
+		controller.ui.setEditError(splitSpreadError);
 		return;
 	}
-	const values = Array.from({ length: targets.length }, (_, index) => {
-		const point =
-			endpoints.length === 1 || targets.length === 1
-				? endpoints[0]
-				: endpoints[0] +
-					((endpoints[1] - endpoints[0]) * index) / (targets.length - 1);
-		return kind === "location" ? Math.round(point * 1_000) : point;
-	});
+	const values = kind === "location"
+		? points.map((point) => Math.round(point * 1_000))
+		: points;
 	if (targets.length === 1) {
 		const target = targets[0];
 		const changed = await controller.patch.updateFixtureIntent(

@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **482 root cases across 155 files**.
+Default catalog: **485 root cases across 155 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -479,10 +479,13 @@ Default catalog: **482 root cases across 155 files**.
 | desktop-key-parity.spec.ts | @ui Double-dot without a prior selection sets the addressed dimmer to zero | repository contract | @ui | desktop-key-parity | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-id-programming.spec.ts | Renumbering a programmed moving light preserves output, defaults, presets and cues @ui | repository contract | @ui | fixture-id-programming | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-value-sources.spec.ts | @ui Fixture Sheet touch inspection reports the retained Programmer source | repository contract | @ui | fixture-value-sources | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Show title meets the frame before and after scrolling @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Generic picker, window settings and Enter placement @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Marquee, Location shortcuts and two-axis grid @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Edit fixture ID from SET and context menu @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | fixture-workflows.spec.ts | Fixture Sheet drag, additive drag and standalone pane settings @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Layer assignment follows the selection for right-click and SET @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
+| fixture-workflows.spec.ts | Split a six-fixture Location spread with T and A and the grid keypad @ui | repository contract | @ui | fixture-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | group-workflows.spec.ts | Group shortcuts and pool cards share live selection, artwork and settings @ui | repository contract | @ui | group-workflows | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @ui HEAD-DEFAULTS-001 records Position and Color without clearing the Programmer | repository contract | @ui | head-default-values | standard failure evidence | parallel | pending-semantic-migration |
 | head-default-values.spec.ts | @api HEAD-DEFAULTS-002 persists authored defaults through server restart | repository contract | @api | head-default-values | standard failure evidence | parallel | reviewed-low-level-boundary |

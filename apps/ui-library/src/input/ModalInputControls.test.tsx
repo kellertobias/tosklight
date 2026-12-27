@@ -54,7 +54,7 @@ function NumberHarness({
 	initial?: string;
 	replaceOnFirstInput?: boolean;
 	allowDecimal?: boolean;
-	allowThrough?: boolean;
+	allowThrough?: boolean | "segments";
 }) {
 	const [value, setValue] = useState(initial);
 	const [caret, setCaret] = useState(initial.length);
@@ -110,6 +110,34 @@ describe("modal input controls", () => {
 		expect(
 			screen.getByRole("button", { name: "Enter · Confirm" }),
 		).toBeVisible();
+	});
+
+	it("uses A and T only for available operations and edits each signed decimal independently", () => {
+		render(<NumberHarness enter={vi.fn()} escape={vi.fn()} allowThrough="segments" />);
+		const type = (keys: string) => {
+			for (const key of keys) fireEvent.keyDown(window, { key });
+		};
+		type("-4.5T-2a");
+		fireEvent.keyDown(window, { key: "Backspace" });
+		type("A-1.5t3");
+		for (const key of ["a", "t"]) {
+			fireEvent.keyDown(window, { key, metaKey: true });
+			fireEvent.keyDown(window, { key, ctrlKey: true });
+			fireEvent.keyDown(window, { key, altKey: true });
+			fireEvent.keyDown(window, { key, isComposing: true });
+		}
+		expect(screen.getByLabelText("value")).toHaveTextContent(
+			"-4.5 THRU -2 + -1.5 THRU 3",
+		);
+	});
+
+	it("keeps the positive sign and ignores range keys in single-number fields", () => {
+		render(<NumberHarness enter={vi.fn()} escape={vi.fn()} />);
+		for (const key of ["-", "3", "a", "T", "2"])
+			fireEvent.keyDown(window, { key });
+		expect(screen.getByLabelText("value")).toHaveTextContent("-32");
+		fireEvent.keyDown(window, { key: "+" });
+		expect(screen.getByLabelText("value").textContent).toBe("32");
 	});
 
 	it("types THRU with the desk keyboard's ß key", () => {
