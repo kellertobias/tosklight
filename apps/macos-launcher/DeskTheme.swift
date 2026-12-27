@@ -1,7 +1,6 @@
 import AppKit
 
-// The installer runs from a standalone executable, without the launcher's resources.
-// Keep its palette compiled in. The launcher tests compare it with Control's CSS.
+// The launcher tests compare this palette with Control's CSS.
 enum Desk {
     static let bg = color(0x07090c)
     static let panel = color(0x0e1217)

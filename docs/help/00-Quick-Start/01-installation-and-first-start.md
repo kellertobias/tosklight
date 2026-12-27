@@ -82,11 +82,18 @@ product's **Update** link or **Update all ToskLight applications**. Either actio
 complete matching suite, including the launcher. **Change log** opens that GitHub release's
 notes in your default browser.
 
-Save your work and quit the product applications before updating. The launcher shows download
-and verification progress; **Cancel** leaves installed applications unchanged. During installation,
-the launcher closes and an update window shows progress. The launcher then reopens with the result.
-Shows, libraries, and desk settings stay in their existing data folders. An installation failure
-restores the previous applications or reports any backup paths that require attention.
+Save your work and quit Control, Architect and Pixel before updating. The launcher checks
+the download and each app’s signature, automatically signs testing builds locally, and preserves
+valid Developer ID signatures. **Cancel** is available until installation begins.
+
+The launcher shows progress as it replaces the three products and then itself. If installation
+fails, it restores the previous apps or lists the backups that need attention. Shows, libraries
+and desk settings stay in their existing data folders.
+
+If macOS blocks reopening **after installation**, the new apps stay installed. Quit the old
+launcher and open **ToskLight Launcher** at the path shown in the message. Follow the macOS
+approval steps above if prompted. If an older launcher closed before installing anything,
+check **Installed** against **Latest** and install the complete ZIP if the old version remains.
 
 If the Applications folder is not writable, use Homebrew to update, or move the complete suite
 to your own Applications folder. Local signature verification and macOS first-open approval remain

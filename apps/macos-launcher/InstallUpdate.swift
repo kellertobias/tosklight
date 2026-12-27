@@ -14,20 +14,18 @@ private let applicationNames = [
     "de.tokenet.tosklight.launcher": "ToskLight Launcher"
 ]
 
-private struct Manifest: Decodable {
+struct SuiteInstall: Decodable {
     struct Item: Decodable {
         let source: String
         let destination: String
         let bundleIdentifier: String
     }
-    let launcherPID: Int
     let launcherURL: String
     let resultURL: String
     let items: [Item]
-    let reopen: Bool?
 }
 
-private struct InstallResult: Encodable {
+struct InstallResult: Encodable {
     let success: Bool
     let message: String
     let backups: [String]
@@ -160,7 +158,7 @@ private final class Replacement {
     var movedOriginal = false
     var installed = false
 
-    init(item: Manifest.Item) throws {
+    init(item: SuiteInstall.Item) throws {
         source = try location(item.source)
         destination = try location(item.destination)
         identifier = item.bundleIdentifier
@@ -187,20 +185,6 @@ private final class Replacement {
             throw fail("An application changed while the update was being prepared. Close the applications and try again: \(destination.path)")
         }
         if current != nil { try checkApplication(destination, identifier: identifier, signed: false) }
-    }
-}
-
-private func waitForLauncher(_ pid: Int) throws {
-    guard pid >= 0, pid <= Int(Int32.max), pid != Int(getpid()) else {
-        throw fail("The launcher process identifier is invalid.")
-    }
-    if pid == 0 { return }
-    let deadline = Date().addingTimeInterval(30)
-    while kill(pid_t(pid), 0) == 0 || errno == EPERM {
-        guard Date() < deadline else {
-            throw fail("ToskLight Launcher did not quit within 30 seconds. Quit the launcher and try the update again.")
-        }
-        Thread.sleep(forTimeInterval: 0.1)
     }
 }
 
@@ -239,7 +223,7 @@ private func rollback(_ replacements: [Replacement]) -> [String] {
     return errors
 }
 
-private func install(_ manifest: Manifest, resultURL: URL, progress: (String) -> Void) throws -> InstallResult {
+private func replaceApplications(_ manifest: SuiteInstall, resultURL: URL, progress: (String) -> Void) throws -> InstallResult {
     guard geteuid() != 0 else { throw fail("Run ToskLight Launcher as your normal macOS user, without sudo.") }
     guard manifest.items.count == 4, Set(manifest.items.map(\.bundleIdentifier)) == knownIdentifiers else {
         throw fail("The update must contain exactly one Control, Architect, Pixel, and Launcher application.")
@@ -268,8 +252,6 @@ private func install(_ manifest: Manifest, resultURL: URL, progress: (String) ->
             }
         }
     }
-    progress("Waiting for ToskLight Launcher to quit…")
-    try waitForLauncher(manifest.launcherPID)
     try checkOtherApplications()
     defer {
         for replacement in replacements {
@@ -320,128 +302,51 @@ private func install(_ manifest: Manifest, resultURL: URL, progress: (String) ->
     return InstallResult(success: true, message: message, backups: retained)
 }
 
-private final class InstallProgress {
-    private let window: NSWindow
-    private let detail = NSTextField(wrappingLabelWithString: "Checking the downloaded applications…")
-
-    init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 150),
-                          styleMask: [.titled], backing: .buffered, defer: false)
-        window.title = "ToskLight Update"
-        Desk.style(window)
-        let content = NSStackView()
-        content.orientation = .vertical
-        content.alignment = .leading
-        content.spacing = 14
-        content.translatesAutoresizingMaskIntoConstraints = false
-        let title = Desk.label("Installing ToskLight updates…", size: 18, weight: .bold, color: Desk.text)
-        let indicator = NSProgressIndicator()
-        indicator.style = .bar
-        indicator.isIndeterminate = true
-        indicator.startAnimation(nil)
-        detail.textColor = Desk.muted
-        content.addArrangedSubview(title)
-        content.addArrangedSubview(detail)
-        content.addArrangedSubview(indicator)
-        window.contentView!.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 24),
-            content.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -24),
-            content.centerYAnchor.constraint(equalTo: window.contentView!.centerYAnchor),
-            indicator.widthAnchor.constraint(equalTo: content.widthAnchor)
-        ])
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
+extension SuiteInstall {
+    // Stay in the already running launcher until all four applications have been
+    // replaced. A copied executable can require separate approval before it starts.
+    func install(progress: (String) -> Void) throws -> InstallResult {
+        let output = try location(resultURL)
+        try writableParent(of: output)
+        guard try fileStatus(output) == nil else {
+            throw fail("The update result path already exists. Start a fresh update from the launcher.")
+        }
+        guard !output.pathComponents.contains(where: { $0.lowercased().hasSuffix(".app") }) else {
+            throw fail("The update result must be stored outside application bundles.")
+        }
+        return try replaceApplications(self, resultURL: output, progress: progress)
     }
 
-    func update(_ message: String) {
-        DispatchQueue.main.async { self.detail.stringValue = message }
-    }
-
-    func close() { window.close() }
-}
-
-@main
-private struct InstallUpdate {
-    private static func outcome(_ manifest: Manifest, resultURL: URL, progress: (String) -> Void = { _ in }) -> InstallResult {
-        do { return try install(manifest, resultURL: resultURL, progress: progress) }
-        catch { return InstallResult(success: false, message: failureMessage(error), backups: []) }
-    }
-
-    static func main() {
-        var manifest: Manifest?
-        var resultURL: URL?
-        do {
-            guard CommandLine.arguments.count == 2 else { throw fail("Usage: InstallUpdate MANIFEST.json") }
-            let input = try location(CommandLine.arguments[1])
-            try checkPath(input)
-            let decoded = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: input))
-            manifest = decoded
-            let output = try location(decoded.resultURL)
-            try writableParent(of: output)
-            guard try fileStatus(output) == nil else { throw fail("The update result path already exists. Start a fresh update from the launcher.") }
-            guard !output.pathComponents.contains(where: { $0.lowercased().hasSuffix(".app") }) else {
-                throw fail("The update result must be stored outside application bundles.")
-            }
-            for item in decoded.items {
-                let source = try location(item.source)
-                let destination = try location(item.destination)
-                guard !isInside(output, source), !isInside(output, destination) else {
-                    throw fail("The update result must be stored outside application bundles.")
-                }
-            }
-            resultURL = output
-        } catch {
-            finish(InstallResult(success: false, message: failureMessage(error), backups: []),
-                   manifest: manifest, resultURL: resultURL)
+    // Installation is committed. A failed report write or a denied open must
+    // never undo the replacement or send the operator back into the old UI.
+    func reopen(after result: InstallResult,
+                open: (URL, NSWorkspace.OpenConfiguration, @escaping (NSRunningApplication?, Error?) -> Void) -> Void,
+                completion: @escaping (String?) -> Void) {
+        guard let launcher = try? location(launcherURL), let output = try? location(resultURL) else {
+            completion("Open the updated ToskLight Launcher manually.")
             return
         }
-        guard let manifest = manifest, let resultURL = resultURL else { exit(1) }
-        if manifest.reopen == false {
-            finish(outcome(manifest, resultURL: resultURL), manifest: manifest, resultURL: resultURL)
-            return
-        }
-        let application = NSApplication.shared
-        application.setActivationPolicy(.accessory)
-        let progress = InstallProgress()
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = outcome(manifest, resultURL: resultURL, progress: progress.update)
-            DispatchQueue.main.async {
-                progress.close()
-                finish(result, manifest: manifest, resultURL: resultURL)
-            }
-        }
-        application.run()
-    }
-
-    private static func finish(_ result: InstallResult, manifest: Manifest?, resultURL: URL?) {
-        var savedResult = false
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.promptsUserIfNeeded = true
+        configuration.allowsRunningApplicationSubstitution = false
         do {
-            guard let output = resultURL else { throw fail(result.message) }
             try checkPath(output)
-            let data = try JSONEncoder().encode(result)
-            try data.write(to: output, options: .atomic)
-            savedResult = true
+            try JSONEncoder().encode(result).write(to: output, options: .atomic)
+            configuration.arguments = ["--update-result", output.path]
         } catch {
-            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            completion("Could not save the update report. \(error.localizedDescription)\nOpen \(launcher.path) manually.")
+            return
         }
-        // Validation can fail before the launcher's delayed quit. Do not send the
-        // result to that old process and then lose it when the old launcher exits.
-        if let manifest = manifest {
-            do { try waitForLauncher(manifest.launcherPID) }
-            catch {
-                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-                exit(1)
+        open(launcher, configuration) { application, error in
+            guard error == nil, let application = application,
+                  application.processIdentifier != getpid(),
+                  application.bundleURL?.resolvingSymlinksInPath().path == launcher.path else {
+                let reason = error?.localizedDescription ?? "The new launcher did not open."
+                completion("\(reason)\nQuit this launcher, then open \(launcher.path) manually.")
+                return
             }
+            completion(nil)
         }
-        if let manifest = manifest, manifest.reopen != false,
-           let launcher = try? location(manifest.launcherURL),
-           (try? checkApplication(launcher, identifier: launcherIdentifier, signed: false)) != nil {
-            let arguments = ["-a", launcher.path] + (resultURL.map { ["--args", "--update-result", $0.path] } ?? [])
-            do { try command("/usr/bin/open", arguments) }
-            catch { FileHandle.standardError.write(Data(("Could not reopen ToskLight Launcher: \(error.localizedDescription)\n").utf8)) }
-        }
-        exit(result.success && savedResult ? 0 : 1)
     }
 }

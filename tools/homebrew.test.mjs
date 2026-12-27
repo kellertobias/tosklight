@@ -21,7 +21,6 @@ test("a cask update rejects altered downloads and incomplete Architect installat
 	const entries = [
 		"sign-macos-apps-locally.sh",
 		"ToskLight Launcher.app/Contents/MacOS/ToskLight Launcher",
-		"ToskLight Launcher.app/Contents/MacOS/tosklight-suite-update",
 		"ToskLight Launcher.app/Contents/Resources/products.json",
 		"ToskLight Launcher.app/Contents/Resources/sign-macos-apps-locally.sh",
 		"tosklight-desk-macos_arm64.app/Contents/MacOS/light-desktop",

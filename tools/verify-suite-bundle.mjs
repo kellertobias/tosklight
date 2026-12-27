@@ -24,14 +24,14 @@ export function suiteLayout(slug) {
 		};
 	const executables = mac ? [
 		desk + "/Contents/MacOS/light-desktop", architect + "/Contents/MacOS/ToskLight Architect",
-		media + "/Contents/MacOS/ToskLight Pixel", "ToskLight Launcher.app/Contents/MacOS/tosklight-suite-update",
+		media + "/Contents/MacOS/ToskLight Pixel",
 	] : [...Object.values(targets), ...(windows ? [media + "/media-server.exe"] : [])];
 	for (const product of [desk, architect]) {
 		for (const helper of ["light-headless", "viz-renderer"])
 			executables.push(product + (mac ? "/Contents/MacOS/" : "/") + helper + suffix);
 	}
 	const resources = mac
-		? ["products.json", "mark.png", "control.png", "architect.png", "pixel.png"]
+		? ["products.json", "sign-macos-apps-locally.sh", "mark.png", "control.png", "architect.png", "pixel.png"]
 			.map((name) => "ToskLight Launcher.app/Contents/Resources/" + name)
 		: ["suite-version.txt", desk + "/portable.txt", architect + "/portable.txt", architect + "/demo-show/demo-show.show",
 			architect + "/tosklight-patch-mcp.mjs"];

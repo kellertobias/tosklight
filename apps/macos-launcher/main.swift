@@ -49,6 +49,11 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate {
     private var busy = false
     private var checking = false
     private var canceling = false
+    private var installing = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        installing ? .terminateCancel : .terminateNow
+    }
 
     init(catalog: ApplicationCatalog) {
         self.catalog = catalog
@@ -218,47 +223,76 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate {
         }
         let current = Bundle.main.bundleURL.resolvingSymlinksInPath()
         let parent = current.deletingLastPathComponent()
-        var items: [[String: String]] = []
+        var items: [SuiteInstall.Item] = []
         for product in catalog.products {
             guard let source = prepared.applications[product.id] else { throw updateError("The release is missing \(product.name).") }
-            let destination = (catalog.application(for: product) ?? parent.appendingPathComponent("\(product.name).app")).resolvingSymlinksInPath()
-            items.append(["source": source.resolvingSymlinksInPath().path, "destination": destination.path, "bundleIdentifier": product.bundleIdentifier])
+            let destination = catalog.application(for: product) ?? parent.appendingPathComponent("\(product.name).app")
+            items.append(.init(source: source.path, destination: destination.path, bundleIdentifier: product.bundleIdentifier))
         }
-        guard let newLauncher = prepared.applications["launcher"],
-              let helperSource = Bundle.main.url(forAuxiliaryExecutable: "tosklight-suite-update") else {
-            throw updateError("The update is missing ToskLight Launcher or its installer. Download a fresh macOS suite.")
+        guard let newLauncher = prepared.applications["launcher"] else {
+            throw updateError("The update is missing ToskLight Launcher. Download a fresh macOS suite.")
         }
-        items.append(["source": newLauncher.resolvingSymlinksInPath().path, "destination": current.path, "bundleIdentifier": "de.tokenet.tosklight.launcher"])
-        for item in items {
-            let destinationParent = URL(fileURLWithPath: item["destination"]!).deletingLastPathComponent().path
-            guard FileManager.default.isWritableFile(atPath: destinationParent) else {
-                throw updateError("Cannot write to \(destinationParent). Update through Homebrew, or move the complete suite to your own Applications folder.")
+        items.append(.init(source: newLauncher.path, destination: current.path, bundleIdentifier: "de.tokenet.tosklight.launcher"))
+        let resultURL = prepared.directory.resolvingSymlinksInPath().appendingPathComponent("update-result.json")
+        let plan = SuiteInstall(launcherURL: current.path, resultURL: resultURL.path, items: items)
+        installing = true
+        window.standardWindowButton(.closeButton)?.isEnabled = false
+        cancelButton.isHidden = true
+        progress.isIndeterminate = true
+        progress.startAnimation(nil)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = Result {
+                try plan.install { message in
+                    DispatchQueue.main.async { self.view.setStatus(message) }
+                }
+            }
+            DispatchQueue.main.async {
+                switch outcome {
+                case .failure(let error):
+                    self.installFailed(error, prepared: prepared)
+                case .success(let result) where !result.success:
+                    let detail = result.message + self.backupDetails(result.backups)
+                    self.installFailed(self.updateError(detail), prepared: prepared)
+                case .success(let result):
+                    self.restartLauncher(plan, result: result, prepared: prepared)
+                }
             }
         }
-        let directory = prepared.directory.resolvingSymlinksInPath()
-        let helper = directory.appendingPathComponent("tosklight-suite-update")
-        try FileManager.default.copyItem(at: helperSource, to: helper)
-        let result = directory.appendingPathComponent("update-result.json")
-        let manifest: [String: Any] = ["launcherPID": ProcessInfo.processInfo.processIdentifier,
-                                       "launcherURL": current.path, "resultURL": result.path, "items": items]
-        let manifestURL = directory.appendingPathComponent("install.json")
-        try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted]).write(to: manifestURL, options: .atomic)
-        let process = Process()
-        process.executableURL = helper
-        process.arguments = [manifestURL.path]
-        let logURL = directory.appendingPathComponent("installer.log")
-        FileManager.default.createFile(atPath: logURL.path, contents: nil)
-        let log = try FileHandle(forWritingTo: logURL)
-        process.standardOutput = log
-        process.standardError = log
-        try process.run()
-        cancelButton.isHidden = true
-        view.setStatus("Installing updates. The launcher will close and reopen when installation finishes.")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+    }
+
+    private func restartLauncher(_ plan: SuiteInstall, result: InstallResult, prepared: PreparedSuiteUpdate) {
+        view.setStatus("Update installed. Opening the new launcher…")
+        plan.reopen(after: result, open: NSWorkspace.shared.openApplication(at:configuration:completionHandler:)) { warning in
+            DispatchQueue.main.async {
+                if let warning = warning {
+                    try? prepared.cleanup()
+                    self.progress.stopAnimation(nil)
+                    self.window.makeKeyAndOrderFront(nil)
+                    let alert = NSAlert()
+                    alert.messageText = "ToskLight was updated."
+                    alert.informativeText = warning + self.backupDetails(result.backups)
+                    alert.addButton(withTitle: "Quit")
+                    alert.runModal()
+                }
+                self.installing = false
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    private func installFailed(_ error: Error, prepared: PreparedSuiteUpdate) {
+        installing = false
+        window.standardWindowButton(.closeButton)?.isEnabled = true
+        try? prepared.cleanup()
+        updateFailed(error)
+    }
+
+    private func backupDetails(_ backups: [String]) -> String {
+        backups.isEmpty ? "" : "\nPrevious copies: \(backups.joined(separator: "\n"))"
     }
 
     @objc private func cancelUpdate() {
-        guard busy else { return }
+        guard busy && !installing else { return }
         canceling = true
         cancelButton.isEnabled = false
         view.setStatus("Canceling the update…")
@@ -283,7 +317,7 @@ final class LauncherDelegate: NSObject, NSApplicationDelegate {
                        color: success ? Desk.green : Desk.red)
         let alert = NSAlert()
         alert.messageText = success ? "ToskLight was updated." : "The update could not be completed."
-        alert.informativeText = message + (backups.isEmpty ? "" : "\nPrevious copies: \(backups.joined(separator: "\n"))")
+        alert.informativeText = message + backupDetails(backups)
             + (success ? "" : "\nDetails: \(result.path)")
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window) { [weak self] _ in
