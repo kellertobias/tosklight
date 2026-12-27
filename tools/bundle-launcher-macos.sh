@@ -18,12 +18,8 @@ echo "Building ToskLight Launcher ($ARCH)…"
 xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macosx11.0" \
   -module-cache-path "$LIGHT_ARTIFACTS_DIR/cache/swift-modules" \
   -framework AppKit "$ROOT/apps/macos-launcher/DeskTheme.swift" "$ROOT/apps/macos-launcher/LauncherView.swift" \
-  "$ROOT/apps/macos-launcher/main.swift" "$ROOT/apps/macos-launcher/SuiteUpdates.swift" \
+  "$ROOT/apps/macos-launcher/InstallUpdate.swift" "$ROOT/apps/macos-launcher/main.swift" "$ROOT/apps/macos-launcher/SuiteUpdates.swift" \
   -o "$APP/Contents/MacOS/ToskLight Launcher"
-xcrun swiftc -O -swift-version 5 -parse-as-library -target "$ARCH-apple-macosx11.0" \
-  -module-cache-path "$LIGHT_ARTIFACTS_DIR/cache/swift-modules" \
-  -framework AppKit "$ROOT/apps/macos-launcher/DeskTheme.swift" "$ROOT/apps/macos-launcher/InstallUpdate.swift" \
-  -o "$APP/Contents/MacOS/tosklight-suite-update"
 cp "$ROOT/apps/macos-launcher/products.json" "$APP/Contents/Resources/products.json"
 cp "$ROOT/apps/light-desktop/src-tauri/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 cp "$ROOT/assets/branding/tosklight-mark-shadow.png" "$APP/Contents/Resources/mark.png"

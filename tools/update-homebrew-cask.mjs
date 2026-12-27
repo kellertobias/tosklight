@@ -11,7 +11,7 @@ export const assetName = "tosklight-bundle-macos_arm64.zip";
 const bundle = "tosklight-bundle-macos_arm64";
 
 // The launcher was first distributed in 1.8.0. Keep historical casks reproducible,
-// but never publish a modern cask with a missing launcher or update helper.
+// but never publish a modern cask with a missing launcher or signing script.
 function shipsLauncher(version) {
 	const [major, minor] = version.split(".").map(Number);
 	return major > 1 || (major === 1 && minor >= 8);
@@ -70,7 +70,6 @@ export function verifyBundle(archive, expectedChecksum, entries, version) {
 		"sign-macos-apps-locally.sh",
 		...(shipsLauncher(version) ? [
 			"ToskLight Launcher.app/Contents/MacOS/ToskLight Launcher",
-			"ToskLight Launcher.app/Contents/MacOS/tosklight-suite-update",
 			"ToskLight Launcher.app/Contents/Resources/products.json",
 			"ToskLight Launcher.app/Contents/Resources/sign-macos-apps-locally.sh",
 		] : []),

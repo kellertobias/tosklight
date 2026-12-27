@@ -69,7 +69,7 @@ struct PreparedSuiteUpdate {
     func cleanup() throws { try FileManager.default.removeItem(at: directory) }
 }
 
-/// Downloads and verifies a complete suite; application replacement belongs to the installer helper.
+/// Downloads and verifies a complete suite; the launcher then installs it in place.
 final class SuiteUpdateClient: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     static let releaseEndpoint = URL(string: "https://api.github.com/repos/kellertobias/tosklight/releases/latest")!
     static let applicationIdentifiers = [

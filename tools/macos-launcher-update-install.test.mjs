@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -24,14 +24,43 @@ describe("the macOS launcher update installer", { skip: process.platform !== "da
 		fs.mkdirSync(artifactPaths.tmp, { recursive: true });
 		root = fs.realpathSync(fs.mkdtempSync(path.join(artifactPaths.tmp, "launcher-update-installer-")));
 		installer = path.join(root, "InstallUpdate");
+		const harness = path.join(root, "main.swift");
+		fs.writeFileSync(harness, `import AppKit
+
+let plan = try JSONDecoder().decode(SuiteInstall.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+let result: InstallResult
+do {
+    result = try plan.install { _ in }
+} catch {
+    result = InstallResult(success: false, message: error.localizedDescription, backups: [])
+}
+if CommandLine.arguments.contains("--deny-open") && result.success {
+    plan.reopen(after: result, open: { url, configuration, completion in
+        precondition(url.path == plan.launcherURL && configuration.createsNewApplicationInstance)
+        precondition(configuration.promptsUserIfNeeded && !configuration.allowsRunningApplicationSubstitution)
+        precondition(configuration.arguments == ["--update-result", plan.resultURL])
+        for item in plan.items {
+            let marker = item.destination + "/Contents/Resources/generation"
+            let generation = try? String(contentsOfFile: marker, encoding: .utf8)
+            precondition(generation == "new")
+        }
+        completion(nil, NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError))
+    }, completion: { warning in
+        precondition(warning?.contains(plan.launcherURL) == true)
+        FileHandle.standardError.write(Data(warning!.utf8))
+    })
+}
+FileHandle.standardOutput.write(try JSONEncoder().encode(result))
+exit(result.success ? 0 : 1)
+`);
 		checked("xcrun", [
-			"swiftc", "-parse-as-library", "-swift-version", "5", "-framework", "AppKit",
+			"swiftc", "-swift-version", "5", "-framework", "AppKit",
 			"-module-cache-path", path.join(root, "swift-modules"),
-			path.join(repositoryRoot, "apps/macos-launcher/DeskTheme.swift"),
+			harness,
 			path.join(repositoryRoot, "apps/macos-launcher/InstallUpdate.swift"), "-o", installer,
 		]);
 		const source = path.join(root, "fixture.c");
-		fs.writeFileSync(source, "int main(void) { return 0; }\n");
+		fs.writeFileSync(source, '#include <stdio.h>\nint main(void) { puts("new launcher"); return 0; }\n');
 		executable = path.join(root, "fixture");
 		checked("/usr/bin/clang", [source, "-o", executable]);
 	});
@@ -65,18 +94,19 @@ describe("the macOS launcher update installer", { skip: process.platform !== "da
 		return { directory, applications, items, show };
 	}
 
-	function install(suite, overrides = {}) {
+	function install(suite, overrides = {}, selfUpdate = false) {
 		const resultURL = path.join(suite.directory, "result.json");
 		const manifest = {
-			launcherPID: 0, launcherURL: suite.items[3].destination, resultURL,
-			items: suite.items, reopen: false, ...overrides,
+			launcherURL: suite.items[3].destination, resultURL,
+			items: suite.items, ...overrides,
 		};
 		const input = path.join(suite.directory, "manifest.json");
 		fs.writeFileSync(input, JSON.stringify(manifest));
-		const process = spawnSync(installer, [input], { encoding: "utf8", timeout: 45_000 });
+		const command = selfUpdate ? path.join(suite.items[3].destination, "Contents/MacOS/fixture") : installer;
+		const process = spawnSync(command, selfUpdate ? [input, "--deny-open"] : [input], { encoding: "utf8", timeout: 45_000 });
 		assert.equal(process.signal, null, process.error?.message || process.stderr);
-		assert.ok(fs.existsSync(resultURL), process.stderr || process.stdout);
-		return { process, result: JSON.parse(fs.readFileSync(resultURL, "utf8")) };
+		assert.ok(process.stdout, process.stderr);
+		return { process, result: JSON.parse(process.stdout) };
 	}
 
 	function verifyGeneration(suite, expected) {
@@ -118,27 +148,20 @@ describe("the macOS launcher update installer", { skip: process.platform !== "da
 		verifyGeneration(suite, "old");
 	});
 
-	test("waits for the original launcher after an early validation failure", async (t) => {
+	test("replaces the running launcher before a denied reopen and runs the new executable on manual launch", (t) => {
 		const suite = fixture(t);
-		const previousLauncher = spawn("/bin/sleep", ["1"]);
-		let exited = false;
-		previousLauncher.on("exit", () => { exited = true; });
-		t.after(() => { if (!exited) previousLauncher.kill(); });
-		const resultURL = path.join(suite.directory, "early-result.json");
-		const manifest = path.join(suite.directory, "early-manifest.json");
-		fs.writeFileSync(manifest, JSON.stringify({
-			launcherPID: previousLauncher.pid, launcherURL: suite.items[3].destination,
-			resultURL, items: suite.items.slice(0, 3), reopen: false,
-		}));
-		const helper = spawn(installer, [manifest], { stdio: "ignore" });
-		const status = await new Promise((resolve, reject) => {
-			helper.on("error", reject);
-			helper.on("exit", resolve);
-		});
-		assert.equal(status, 1);
-		assert.equal(exited, true, "The helper must not reopen a launcher still waiting to quit");
-		assert.equal(JSON.parse(fs.readFileSync(resultURL)).success, false);
-		verifyGeneration(suite, "old");
+		const launcher = suite.items[3].destination;
+		const binary = path.join(launcher, "Contents/MacOS/fixture");
+		fs.unlinkSync(binary);
+		fs.copyFileSync(installer, binary);
+		checked("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", launcher]);
+		const { process, result } = install(suite, {}, true);
+		assert.equal(process.status, 0, result.message);
+		assert.equal(result.success, true);
+		assert.ok(process.stderr.includes("open " + launcher + " manually."), process.stderr);
+		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(suite.directory, "result.json"))), result);
+		verifyGeneration(suite, "new");
+		assert.equal(checked(binary, []).stdout.trim(), "new launcher");
 	});
 
 	test("rejects a source identity mismatch before changing installed applications", (t) => {
@@ -164,14 +187,9 @@ describe("the macOS launcher update installer", { skip: process.platform !== "da
 	test("never writes an update result inside an application bundle", (t) => {
 		const suite = fixture(t);
 		const resultURL = path.join(suite.items[0].destination, "Contents/Resources/result.json");
-		const input = path.join(suite.directory, "manifest.json");
-		fs.writeFileSync(input, JSON.stringify({
-			launcherPID: 0, launcherURL: suite.items[3].destination, resultURL,
-			items: suite.items, reopen: false,
-		}));
-		const result = spawnSync(installer, [input], { encoding: "utf8", timeout: 45_000 });
-		assert.equal(result.status, 1);
-		assert.match(result.stderr, /outside application bundles/);
+		const { result } = install(suite, { resultURL });
+		assert.equal(result.success, false);
+		assert.match(result.message, /outside application bundles/);
 		assert.equal(fs.existsSync(resultURL), false);
 		verifyGeneration(suite, "old");
 	});
