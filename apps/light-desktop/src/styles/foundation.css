@@ -1516,9 +1516,14 @@ button {
 	background: #10161b;
 	box-shadow: 0 24px 80px #000;
 }
+/* Sticky titles stop at the padded edge. Keep spacing below the bar instead. */
 .modal-card:where(:has(> .ui-modal-titlebar)) {
 	max-height: calc(100dvh - 36px);
+	padding-top: 0;
 	overflow: auto;
+}
+.modal-card > .ui-modal-titlebar {
+	margin-top: 0;
 }
 .modal-card h2:not(.ui-modal-title-heading) {
 	margin: 0 0 12px;

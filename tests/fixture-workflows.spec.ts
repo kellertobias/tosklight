@@ -25,6 +25,28 @@ async function flushTitle(frame: Locator) {
 	});
 	expect(edges).toEqual([0, 0, 0, 0, 0]);
 }
+
+test("Show title meets the frame before and after scrolling @ui", async ({
+	page,
+	desk,
+	bench,
+}) => {
+	await desk.enableControllableDesktop();
+	await desk.open(bench.baseUrl);
+	await page.getByRole("button", { name: /Open show menu/ }).click();
+	const menu = page.getByRole("dialog", { name: "Show", exact: true });
+	await expect(button(menu, "Add Screen")).toBeVisible();
+	await expect(button(menu, "Desk Status")).toBeVisible();
+	await flushTitle(menu);
+	await page.setViewportSize({ width: 910, height: 420 });
+	await flushTitle(menu);
+	await menu.evaluate((frame) => { frame.scrollTop = frame.scrollHeight; });
+	expect(await menu.evaluate((frame) => frame.scrollTop)).toBeGreaterThan(0);
+	await flushTitle(menu);
+	await button(menu, "Close Show").click();
+	await expect(menu).toBeHidden();
+});
+
 async function openPatch(page: Page) {
 	await page.setViewportSize(normal);
 
