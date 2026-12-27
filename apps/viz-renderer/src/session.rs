@@ -228,12 +228,13 @@ impl Session {
                 }
                 ProviderEvent::RendererSettings(_) => {}
                 ProviderEvent::ResyncRequired { reason } => {
+                    // The provider is already reconnecting. Echoing a request here would
+                    // tell the next connection to restart before it can deliver live values.
                     self.awaiting_snapshot = true;
                     self.connection = ConnectionState::Stale {
                         endpoint: self.diagnostics.endpoint.clone(),
                         reason,
                     };
-                    self.provider.request_resync();
                 }
             }
         }
@@ -639,6 +640,97 @@ mod tests {
             });
         }
         scene
+    }
+
+    #[test]
+    fn desk_show_switch_and_operator_resync_do_not_restart_the_next_connection() {
+        use std::sync::mpsc;
+        use viz_scene::uuid::Uuid;
+
+        struct Desk {
+            events: mpsc::Receiver<ProviderEvent>,
+            requests: mpsc::Sender<()>,
+        }
+        impl SceneProvider for Desk {
+            fn capabilities(&self) -> viz_scene::ProviderCapabilities {
+                viz_scene::ProviderCapabilities {
+                    kind: ProviderKind::LightingDesk,
+                    uses_network_input: false,
+                    ..DemoProvider::new().capabilities()
+                }
+            }
+            fn poll(&mut self) -> Vec<ProviderEvent> {
+                self.events.try_iter().collect()
+            }
+            fn request_resync(&mut self) {
+                self.requests.send(()).unwrap();
+            }
+            fn shutdown(&mut self) {}
+        }
+
+        let (send, events) = mpsc::channel();
+        let (requests, received) = mpsc::channel();
+        let now = Instant::now();
+        let mut session = Session::with_input_monitor(
+            Box::new(Desk { events, requests }),
+            ProviderKind::LightingDesk,
+            now,
+            None,
+        );
+        let snapshot = |id| {
+            let mut scene = one_fixture_scene(&[id]);
+            scene.show_id = Some(Uuid::from_u128(id));
+            send.send(ProviderEvent::Snapshot {
+                scene: Box::new(scene),
+                view: None,
+            })
+            .unwrap();
+        };
+        let values = |frame, intensity| {
+            let mut live = SceneValues {
+                frame,
+                ..Default::default()
+            };
+            live.resize(1);
+            live.emitters[0].intensity = intensity;
+            send.send(ProviderEvent::Values(Box::new(live))).unwrap();
+        };
+        snapshot(1);
+        values(50, 0.25);
+        session.pump(now);
+
+        send.send(ProviderEvent::ResyncRequired {
+            reason: "active_show_changed".into(),
+        })
+        .unwrap();
+        values(51, 0.9);
+        session.pump(now);
+        assert!(matches!(session.connection, ConnectionState::Stale { .. }));
+        assert_eq!(session.values.emitters[0].intensity, 0.25);
+        assert!(received.try_recv().is_err(), "show switch echoed a resync");
+
+        snapshot(2);
+        values(1, 0.75);
+        session.pump(now);
+        assert_eq!(session.scene.show_id, Some(Uuid::from_u128(2)));
+        assert_eq!(session.values.emitters[0].intensity, 0.75);
+        assert!(!session.waiting_for_dmx());
+
+        session.request_resync();
+        assert_eq!(received.try_recv(), Ok(()));
+        send.send(ProviderEvent::ResyncRequired {
+            reason: "operator requested".into(),
+        })
+        .unwrap();
+        session.pump(now);
+        assert!(
+            received.try_recv().is_err(),
+            "manual resync echoed a second request"
+        );
+        snapshot(2);
+        values(2, 0.5);
+        session.pump(now);
+        assert_eq!(session.values.emitters[0].intensity, 0.5);
     }
 
     #[test]

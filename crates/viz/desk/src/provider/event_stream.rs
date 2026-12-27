@@ -2,116 +2,222 @@
 
 use super::source_pacing::SourcePacing;
 use super::{
-    Command, ConnectionState, DeskConnection, Message, ProviderDiagnostics, ProviderOutbox,
-    read_scene, read_view, replaces_the_show, scene_affecting, view_affecting,
+    Command, ConnectionState, DeskConnection, Message, ProviderOutbox, read_scene, read_view,
+    replaces_the_show, scene_affecting, view_affecting,
 };
 use crate::client::DeskClient;
-use futures_util::StreamExt;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::{
-    future::Future,
-    pin::Pin,
-    time::{Duration, Instant},
-};
-
-type SourceRead<'a> =
-    Pin<Box<dyn Future<Output = (Instant, Option<super::output_demand::OutputRead>)> + Send + 'a>>;
+use futures_util::{SinkExt, StreamExt};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 type EventSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// Subscribe to revisioned configuration changes and apply them to the running scene.
-///
-/// A configuration change is re-read over the connection that is already open and sent on as a
-/// delta: the socket stays up, the session stays open, the receivers keep delivering, and the
-/// values are carried across. Only a change of show — or a re-read that fails — goes back through
-/// the full reconnect, because then the values genuinely belong to something else.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Subscription {
+    pub(super) show_id: Option<uuid::Uuid>,
+    pub(super) cursor: Option<u64>,
+}
+
+const SOURCE_TIMEOUT: Duration = Duration::from_secs(2);
+const MAX_FAILURES: u8 = 3;
+
+/// Configuration and internal output share the session, but neither waits for the
+/// other's network I/O. Dropping this scope cancels all outstanding work together.
 pub(super) async fn watch(
     client: &DeskClient,
-    endpoint: &str,
     connection: &DeskConnection,
     outbox: &ProviderOutbox,
     orders: &mut tokio::sync::mpsc::UnboundedReceiver<Command>,
     stop: &AtomicBool,
     demand: &super::output_demand::OutputDemand,
+    subscription: Subscription,
 ) {
-    let Some(mut socket) = open_event_stream(client, endpoint, outbox).await else {
-        return;
-    };
-    // Close the GET-to-WebSocket subscription gap: a settings write between the initial scene
-    // read and this subscription is still observed as the newest authoritative snapshot.
-    if let Some(settings) = client.renderer_settings().await {
-        let _ = outbox.send(Message::RendererSettings(Box::new(settings)));
+    let generation = AtomicU64::new(0);
+    let config = follow_configuration(
+        client,
+        client.endpoint(),
+        connection,
+        outbox,
+        subscription,
+        &generation,
+    );
+    let output = follow_output(client, outbox, demand, subscription.show_id, &generation);
+    tokio::pin!(config, output);
+    while !stop.load(Ordering::Relaxed) {
+        tokio::select! {
+            _ = &mut config => return,
+            _ = &mut output, if connection.input != crate::DeskInput::Network => return,
+            command = orders.recv() => match command {
+                None => return,
+                Some(Command::Resync) => {
+                    let _ = outbox.send(Message::Resync("operator requested".into()));
+                    return;
+                }
+                Some(Command::RendererSettings(intent)) => {
+                    if let Ok(update) = client.update_renderer_settings(&intent).await {
+                        let _ = outbox.send(Message::RendererSettings(Box::new(update)));
+                    }
+                }
+            },
+            _ = tokio::time::sleep(Duration::from_millis(250)) => {}
+        }
     }
+}
 
+async fn follow_output(
+    client: &DeskClient,
+    outbox: &ProviderOutbox,
+    demand: &super::output_demand::OutputDemand,
+    show: Option<uuid::Uuid>,
+    generation: &AtomicU64,
+) {
     let mut pacing = SourcePacing::new(Instant::now());
-    let mut source_read: Option<SourceRead<'_>> = None;
-    let mut source_read_matches_scene = true;
+    let mut failures = 0;
     loop {
-        if stop.load(Ordering::Relaxed) {
+        tokio::time::sleep_until(pacing.deadline().into()).await;
+        let started = Instant::now();
+        let scene = generation.load(Ordering::Relaxed);
+        let request = demand.snapshot();
+        let result = tokio::time::timeout(SOURCE_TIMEOUT, request.read(client)).await;
+        pacing.completed(started);
+        let Ok(Some(read)) = result else {
+            failures += 1;
+            if failures >= MAX_FAILURES {
+                let _ = outbox.send(Message::Resync(
+                    "internal output unavailable, reconnecting".into(),
+                ));
+                return;
+            }
+            continue;
+        };
+        failures = 0;
+        if generation.load(Ordering::Relaxed) != scene || !demand.accepts(request) {
+            continue;
+        }
+        // A switch can race the event subscription or occur while it is offline.
+        let current = read.output.native.as_ref().and_then(|lane| lane.show_id);
+        if matches!((show, current), (Some(a), Some(b)) if a != b) {
+            let _ = outbox.send(Message::Resync("internal output changed show".into()));
             return;
         }
-        let next = tokio::select! {
-            completed = async { source_read.as_mut().expect("guarded active source read").await }, if source_read.is_some() => {
-                let (started, read) = completed;
-                pacing.completed(started);
-                source_read = None;
-                if source_read_matches_scene && let Some(read) = read && demand.accepts(read.request) {
-                    let _ = outbox.send_output(read);
-                }
-                continue;
+        if outbox.send_output(read).is_err() {
+            return;
+        }
+    }
+}
+
+async fn follow_configuration(
+    client: &DeskClient,
+    endpoint: &str,
+    connection: &DeskConnection,
+    outbox: &ProviderOutbox,
+    mut subscription: Subscription,
+    generation: &AtomicU64,
+) {
+    let internal = connection.input != crate::DeskInput::Network;
+    let mut interrupted = false;
+    loop {
+        let socket = tokio::time::timeout(
+            Duration::from_secs(3),
+            open_event_stream(client, endpoint, subscription.cursor),
+        )
+        .await;
+        if matches!(socket, Ok(Err(StreamFailure::SessionExpired))) {
+            // Live output is readable without a session. A restarted desk can still
+            // answer it, but its frame counters and event cursor belong to a new epoch.
+            let _ = outbox.send(Message::Resync("desk session expired".into()));
+            return;
+        }
+        if let Ok(Ok(mut socket)) = socket {
+            if interrupted && subscription.cursor.is_none() {
+                // Older sources cannot replay the changes missed during an outage.
+                let _ = outbox.send(Message::Resync(
+                    "refreshing after event stream interruption".into(),
+                ));
+                return;
             }
-            _ = tokio::time::sleep_until(tokio::time::Instant::from_std(pacing.deadline())),
-                if connection.input != crate::DeskInput::Network && source_read.is_none() => {
-                source_read_matches_scene = true;
-                source_read = Some(Box::pin(async {
-                    // This instant is captured on the future's FIRST poll, not its creation:
-                    // configuration work may run before the HTTP future is first serviced.
-                    let started = Instant::now();
-                    let request = demand.snapshot();
-                    (started, request.read(client).await)
-                }));
-                continue;
+            if let Some(settings) = client.renderer_settings().await {
+                let _ = outbox.send(Message::RendererSettings(Box::new(settings)));
             }
-            command = orders.recv() => {
-                match command {
-                    None => return,
-                    Some(Command::Resync) => {
-                        let _ = outbox.send(Message::Resync("operator requested".into()));
+            while let Some(text) = next_event(&mut socket, internal).await {
+                let Some(frame) = crate::wire::EventFrame::parse(&text) else {
+                    if matches!(
+                        serde_json::from_str::<light_wire::v2::events::EventServerMessage>(&text),
+                        Ok(light_wire::v2::events::EventServerMessage::Gap { .. }
+                            | light_wire::v2::events::EventServerMessage::Error { .. })
+                    ) {
+                        let _ = outbox.send(Message::Resync(
+                            "configuration subscription needs a fresh snapshot".into(),
+                        ));
                         return;
                     }
-                    Some(Command::RendererSettings(intent)) => {
-                        if let Ok(update) = client.update_renderer_settings(&intent).await {
-                            let _ = outbox.send(Message::RendererSettings(Box::new(update)));
-                        }
-                        continue;
-                    }
+                    continue;
+                };
+                let structural = scene_affecting(&frame.kind);
+                let sequence = frame.sequence;
+                if !apply_configuration_event(
+                    frame,
+                    client,
+                    endpoint,
+                    connection,
+                    outbox,
+                    subscription.show_id,
+                )
+                .await
+                {
+                    return;
+                }
+                if structural {
+                    // Invalidate only reads that crossed the publication of a new scene.
+                    generation.fetch_add(1, Ordering::Relaxed);
+                }
+                if sequence > 0 {
+                    subscription.cursor = Some(sequence);
                 }
             }
-            message = socket.next() => message,
-            // Preserve non-embedded idle behavior and observe shutdown during slow HTTP.
-            _ = tokio::time::sleep(Duration::from_millis(500)) => continue,
-        };
-        let Some(Ok(message)) = next else {
+        }
+        if !internal {
             let _ = outbox.send(Message::Connection(ConnectionState::Stale {
                 endpoint: endpoint.to_owned(),
-                reason: "the configuration event stream closed".into(),
+                reason: "configuration stream unavailable, reconnecting".into(),
             }));
             return;
-        };
-        let Ok(text) = message.into_text() else {
-            continue;
-        };
-        let Some(frame) = crate::wire::EventFrame::parse(&text) else {
-            continue;
-        };
-        // An outstanding read began against the earlier scene. Keep its cadence accounting but
-        // do not publish its result after the new configuration is ordered.
-        if scene_affecting(&frame.kind) {
-            source_read_matches_scene = false;
         }
-        if !apply_configuration_event(frame, client, endpoint, connection, outbox).await {
-            return;
+        interrupted = true;
+        tokio::time::sleep(connection.retry).await;
+    }
+}
+
+/// Quiet shows are normal. Only an unanswered probe indicates a silent disconnect.
+async fn next_event(socket: &mut EventSocket, internal: bool) -> Option<String> {
+    use tokio_tungstenite::tungstenite::Message as Ws;
+    let mut probing = false;
+    loop {
+        let message = if internal {
+            match tokio::time::timeout(Duration::from_secs(3), socket.next()).await {
+                Ok(message) => message?.ok()?,
+                Err(_) if probing => return None,
+                Err(_) => {
+                    tokio::time::timeout(
+                        Duration::from_secs(1),
+                        socket.send(Ws::Ping(Default::default())),
+                    )
+                    .await
+                    .ok()?
+                    .ok()?;
+                    probing = true;
+                    continue;
+                }
+            }
+        } else {
+            socket.next().await?.ok()?
+        };
+        match message {
+            Ws::Close(_) => return None,
+            Ws::Text(text) => return Some(text.to_string()),
+            Ws::Pong(_) => probing = false,
+            _ => {}
         }
     }
 }
@@ -122,6 +228,7 @@ async fn apply_configuration_event(
     endpoint: &str,
     connection: &DeskConnection,
     outbox: &ProviderOutbox,
+    show: Option<uuid::Uuid>,
 ) -> bool {
     if frame.kind == "renderer_settings_changed" {
         if let Some(settings) = frame.renderer_settings {
@@ -162,7 +269,11 @@ async fn apply_configuration_event(
         return true;
     }
     match read_scene(client, endpoint, connection).await {
-        Ok((plan, mappings, diagnostics)) => {
+        Ok((plan, mappings, diagnostics, _)) => {
+            if plan.scene.show_id != show {
+                let _ = outbox.send(Message::Resync("scene changed show".into()));
+                return false;
+            }
             let _ = outbox.send(Message::delta(plan, mappings, diagnostics));
         }
         Err(error) => {
@@ -178,63 +289,66 @@ async fn apply_configuration_event(
     true
 }
 
+enum StreamFailure {
+    SessionExpired,
+    Unavailable,
+}
+
 /// Open the desk's event stream and subscribe to the projections the renderer follows.
-///
-/// Answers `None` once the failure has been reported, or silently when there is no session.
 async fn open_event_stream(
     client: &DeskClient,
     endpoint: &str,
-    outbox: &ProviderOutbox,
-) -> Option<EventSocket> {
-    use futures_util::SinkExt;
+    after_sequence: Option<u64>,
+) -> Result<EventSocket, StreamFailure> {
+    use light_wire::v2::events::{
+        EventCapability, EventClass, EventClientMessage, EventSubscriptionFilter,
+    };
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::http::header::SEC_WEBSOCKET_PROTOCOL;
 
-    let token = client.token()?;
+    let token = client.token().ok_or(StreamFailure::SessionExpired)?;
     let url = endpoint
         .replacen("http://", "ws://", 1)
         .replacen("https://", "wss://", 1);
-    let Ok(mut request) = format!("{url}/api/v2/events").into_client_request() else {
-        return None;
-    };
+    let mut request = format!("{url}/api/v2/events")
+        .into_client_request()
+        .map_err(|_| StreamFailure::Unavailable)?;
     let protocols = format!("light.events.v2, light.v2, light.token.{token}");
-    if let Ok(value) = protocols.parse() {
-        request.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, value);
-    }
-    let Ok((mut socket, _)) = tokio_tungstenite::connect_async(request).await else {
-        let _ = outbox.send(Message::Diagnostics(Box::new(ProviderDiagnostics {
-            endpoint: endpoint.to_owned(),
-            warnings: vec![
-                "The configuration event stream is unavailable; press R to resynchronise.".into(),
-            ],
-            ..ProviderDiagnostics::default()
-        })));
-        return None;
+    request.headers_mut().insert(
+        SEC_WEBSOCKET_PROTOCOL,
+        protocols
+            .parse()
+            .map_err(|_| StreamFailure::SessionExpired)?,
+    );
+    let (mut socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .map_err(|error| match error {
+            tokio_tungstenite::tungstenite::Error::Http(response)
+                if matches!(response.status().as_u16(), 401 | 403) =>
+            {
+                StreamFailure::SessionExpired
+            }
+            _ => StreamFailure::Unavailable,
+        })?;
+    let subscribe = EventClientMessage::Subscribe {
+        filter: EventSubscriptionFilter {
+            capabilities: vec![EventCapability::Show, EventCapability::Desk],
+            classes: vec![EventClass::Projection],
+            ..Default::default()
+        },
+        after_sequence,
+        capacity: Some(128),
+        rate_limits: Vec::new(),
     };
-
-    // A desk delivers events to a subscriber, not to whoever opens the socket: the first frame
-    // has to say what this client wants, or the desk answers with an error and closes. Everything
-    // the renderer follows is a projection of the show or of the desk's own configuration.
-    let subscribe = serde_json::json!({
-        "type": "subscribe",
-        "filter": {"capabilities": ["show", "desk"], "classes": ["projection"]},
-        "capacity": 128,
-        "rate_limits": [],
-    });
-    if socket
+    socket
         .send(tokio_tungstenite::tungstenite::Message::Text(
-            subscribe.to_string().into(),
+            serde_json::to_string(&subscribe)
+                .map_err(|_| StreamFailure::Unavailable)?
+                .into(),
         ))
         .await
-        .is_err()
-    {
-        let _ = outbox.send(Message::Connection(ConnectionState::Stale {
-            endpoint: endpoint.to_owned(),
-            reason: "the configuration event stream would not take a subscription".into(),
-        }));
-        return None;
-    }
-    Some(socket)
+        .map_err(|_| StreamFailure::Unavailable)?;
+    Ok(socket)
 }
 
 #[cfg(test)]

@@ -119,6 +119,8 @@ pub struct VisualizerCamera {
 
 #[derive(Debug, Deserialize)]
 pub struct PatchSnapshot {
+    #[serde(default)]
+    pub cursor: Option<light_wire::v2::events::EventSnapshotCursor>,
     pub show_id: Uuid,
     #[serde(default)]
     pub show_revision: u64,

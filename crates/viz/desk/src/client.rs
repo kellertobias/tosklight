@@ -29,6 +29,10 @@ impl DeskClient {
         })
     }
 
+    pub fn endpoint(&self) -> &str {
+        &self.base
+    }
+
     pub fn token(&self) -> Option<&str> {
         self.token.as_deref()
     }

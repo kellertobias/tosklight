@@ -29,16 +29,25 @@ async fn headers(stream: &mut TcpStream) -> String {
 async fn respond(stream: &mut TcpStream, status: &str, body: &str) {
     stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
 }
+async fn accept_events(stream: TcpStream) -> tokio_tungstenite::WebSocketStream<TcpStream> {
+    tokio_tungstenite::accept_hdr_async(
+        stream,
+        |_: &tokio_tungstenite::tungstenite::handshake::server::Request,
+         mut response: tokio_tungstenite::tungstenite::handshake::server::Response| {
+            response
+                .headers_mut()
+                .insert("sec-websocket-protocol", "light.events.v2".parse().unwrap());
+            Ok(response)
+        },
+    )
+    .await
+    .unwrap()
+}
 async fn serve(mut stream: TcpStream, started: Arc<Notify>, reads: Arc<AtomicUsize>) {
     let mut prefix = [0; 256];
     let size = stream.peek(&mut prefix).await.unwrap();
     if String::from_utf8_lossy(&prefix[..size]).starts_with("GET /api/v2/events ") {
-        let mut socket = tokio_tungstenite::accept_hdr_async(stream,
-            |_: &tokio_tungstenite::tungstenite::handshake::server::Request,
-             mut response: tokio_tungstenite::tungstenite::handshake::server::Response| {
-                response.headers_mut().insert("sec-websocket-protocol", "light.events.v2".parse().unwrap());
-                Ok(response)
-            }).await.unwrap();
+        let mut socket = accept_events(stream).await;
         let subscribe = socket.next().await.unwrap().unwrap().into_text().unwrap();
         assert!(subscribe.contains("subscribe"));
         started.notified().await;
@@ -105,12 +114,12 @@ async fn slow_source_http_does_not_block_configuration_or_resync_and_never_overl
         let demand = super::super::output_demand::OutputDemand::default();
         watch(
             &client,
-            &format!("http://127.0.0.1:{port}"),
             &connection,
             &outbox,
             &mut orders,
             &stop,
             &demand,
+            Subscription::default(),
         )
         .await;
     });
@@ -140,3 +149,5 @@ async fn slow_source_http_does_not_block_configuration_or_resync_and_never_overl
         .expect("resync must interrupt held source HTTP")
         .unwrap();
 }
+
+mod recovery;

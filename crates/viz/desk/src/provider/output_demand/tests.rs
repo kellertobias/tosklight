@@ -41,6 +41,8 @@ fn mock(bodies: Vec<String>) -> (DeskClient, std::thread::JoinHandle<Vec<String>
                     Err(error) => panic!("mock accept: {error}"),
                 }
             };
+            // Accepted sockets can inherit O_NONBLOCK on macOS. Only accept is polled.
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .unwrap();

@@ -90,7 +90,6 @@ enum Message {
         mappings: Vec<viz_dmx::InputMapping>,
         diagnostics: Box<ProviderDiagnostics>,
     },
-    Diagnostics(Box<ProviderDiagnostics>),
     /// What the planning window is driving the rig with, as read. Only a planning source ever
     /// sends this.
     Preview(Box<crate::wire::PreviewSnapshot>),
@@ -514,7 +513,6 @@ impl DeskProvider {
                         *diagnostics,
                     );
                 }
-                Ok(Message::Diagnostics(value)) => self.diagnostics = *value,
                 Ok(Message::Preview(value)) => self.preview = *value,
                 Ok(Message::Selection(value)) => {
                     if value.revision >= self.selection.revision {
@@ -885,7 +883,8 @@ async fn connect_once(
     let _ = outbox.send(Message::Connection(ConnectionState::LoadingScene {
         endpoint: endpoint.clone(),
     }));
-    let (plan, mappings, mut diagnostics) = read_scene(&client, &endpoint, connection).await?;
+    let (plan, mappings, mut diagnostics, cursor) =
+        read_scene(&client, &endpoint, connection).await?;
     if !read_only {
         diagnostics.warnings.push(
             "This desk does not support the read-only visualizer role; the renderer still never \
@@ -897,6 +896,10 @@ async fn connect_once(
         let _ = outbox.send(Message::View(Box::new(view)));
     }
     let revision = plan.scene.revision;
+    let subscription = event_stream::Subscription {
+        show_id: plan.scene.show_id,
+        cursor,
+    };
     let _ = outbox.send(Message::Scene {
         plan: Box::new(plan.scene),
         bindings: plan.bindings,
@@ -917,8 +920,18 @@ async fn connect_once(
     if let Some(selection) = client.selection().await {
         let _ = outbox.send(Message::Selection(Box::new(selection)));
     }
-    watch(&client, &endpoint, connection, outbox, orders, stop, demand).await;
-    client.close_session().await;
+    watch(
+        &client,
+        connection,
+        outbox,
+        orders,
+        stop,
+        demand,
+        subscription,
+    )
+    .await;
+    // A disconnected desk may also leave the best-effort session close unanswered.
+    let _ = tokio::time::timeout(Duration::from_secs(2), client.close_session()).await;
     Ok(())
 }
 
@@ -934,10 +947,12 @@ async fn read_scene(
         viz_project::ScenePlan,
         Vec<viz_dmx::InputMapping>,
         ProviderDiagnostics,
+        Option<u64>,
     ),
     ProviderError,
 > {
     let models = read_models(client, endpoint).await?;
+    let cursor = models.patch.cursor.map(|cursor| cursor.sequence);
     let plan = scene_build::build(&models);
     let mut diagnostics = ProviderDiagnostics {
         endpoint: endpoint.to_owned(),
@@ -957,7 +972,7 @@ async fn read_scene(
     };
     if connection.input != DeskInput::Network {
         diagnostics.interface = "Internal output".into();
-        return Ok((plan, Vec::new(), diagnostics));
+        return Ok((plan, Vec::new(), diagnostics, cursor));
     }
     let route_objects = client.objects("route").await?.objects;
     let input_objects = client
@@ -977,7 +992,7 @@ async fn read_scene(
                 .into(),
         );
     }
-    Ok((plan, mappings, diagnostics))
+    Ok((plan, mappings, diagnostics, cursor))
 }
 
 async fn read_models(client: &DeskClient, endpoint: &str) -> Result<DeskReadModels, ProviderError> {
