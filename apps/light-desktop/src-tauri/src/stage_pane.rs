@@ -390,6 +390,20 @@ impl StagePane {
             surface_service,
         });
         running.refresh_visibility();
+        self.restore_camera(&mut running)?;
+        eprintln!(
+            "stage pane: embedded with {} over {transport:?}",
+            running.identity.renderer
+        );
+        *self.inner.lock().map_err(|_| "the Stage pane")? = Some(running);
+        self.drawing
+            .store(true, std::sync::atomic::Ordering::Release);
+        *self.trouble.lock().map_err(|_| "the Stage pane")? = None;
+        wake_pump();
+        Ok(())
+    }
+
+    fn restore_camera(&self, running: &mut Running) -> Result<(), String> {
         // A renderer starts looking wherever its defaults put it. An operator who aimed this pane,
         // switched to another built-in and came back should find their view, not a reset one — so
         // the camera the last renderer reported is given straight back to this one.
@@ -407,15 +421,6 @@ impl StagePane {
                 },
             });
         }
-        eprintln!(
-            "stage pane: embedded with {} over {transport:?}",
-            running.identity.renderer
-        );
-        *self.inner.lock().map_err(|_| "the Stage pane")? = Some(running);
-        self.drawing
-            .store(true, std::sync::atomic::Ordering::Release);
-        *self.trouble.lock().map_err(|_| "the Stage pane")? = None;
-        wake_pump();
         Ok(())
     }
 
