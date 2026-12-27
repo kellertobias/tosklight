@@ -62,11 +62,15 @@ describe("serialized native Stage attachment", () => {
 		const next = new NativeStageAttachment(desktop, "same-pane", true, serialize, currentAttached, vi.fn());
 		next.update(geometry, false);
 		finishFirst();
+		await serialize(async () => {});
+		expect(calls).toEqual(["open", "close"]);
+		expect(currentAttached).not.toHaveBeenCalled();
+		next.update(geometry, true);
 		await vi.waitFor(() => expect(currentAttached).toHaveBeenCalledOnce());
 		expect(calls).toEqual(["open", "close", "open"]);
 		expect(staleAttached).not.toHaveBeenCalled();
 		expect(desktop.setStagePaneVisibility).toHaveBeenCalledOnce();
-		expect(desktop.setStagePaneVisibility).toHaveBeenCalledWith("same-pane", false);
+		expect(desktop.setStagePaneVisibility).toHaveBeenCalledWith("same-pane", true);
 		next.dispose();
 	});
 

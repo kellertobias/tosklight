@@ -311,7 +311,17 @@ impl StageCompositor {
     }
 
     pub fn has_front_picture(&self) -> bool {
-        !self.detached && self.pictures.front.is_some()
+        self.front_sequence().is_some()
+    }
+
+    pub fn front_sequence(&self) -> Option<u64> {
+        if self.detached {
+            return None;
+        }
+        self.pictures
+            .front
+            .as_ref()
+            .map(|picture| picture.frame.sequence)
     }
 
     pub fn next_poll_delay(&self) -> std::time::Duration {

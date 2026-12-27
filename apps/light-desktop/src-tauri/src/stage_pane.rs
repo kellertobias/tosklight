@@ -244,10 +244,17 @@ struct Running {
     identity: HelperIdentity,
     transport: FrameTransport,
     benchmark: Option<BenchmarkAttachment>,
+    startup: Option<StartupTrace>,
     pane: PaneRect,
     scale: f32,
     surface_size: (u32, u32),
     visibility: PaneVisibility,
+}
+
+struct StartupTrace {
+    target: String,
+    opened: std::time::Instant,
+    populated: Option<u64>,
 }
 
 impl StagePane {
@@ -273,6 +280,11 @@ impl StagePane {
             + Sync
             + 'static,
     {
+        let startup = std::env::var_os("LIGHT_STAGE_STARTUP_TRACE").map(|_| StartupTrace {
+            target: target.clone(),
+            opened: std::time::Instant::now(),
+            populated: None,
+        });
         self.close()?;
         self.assert_openable()?;
         let benchmark = benchmark_attachment()?;
@@ -319,6 +331,14 @@ impl StagePane {
                 return Err(error);
             }
         };
+        let compositor_started = std::time::Instant::now();
+        if let Some(trace) = &startup {
+            eprintln!(
+                "stage startup: {target} helper handshake and channel={:?} at={:?}",
+                trace.opened.elapsed(),
+                std::time::SystemTime::now()
+            );
+        }
         let compositor =
             match StageCompositor::attach(window, surface_size.0, surface_size.1, scale) {
                 Ok(compositor) => compositor,
@@ -329,7 +349,14 @@ impl StagePane {
                 }
             };
 
+        if startup.is_some() {
+            eprintln!(
+                "stage startup: {target} host compositor={:?}",
+                compositor_started.elapsed()
+            );
+        }
         let mut running = Running {
+            startup,
             helper: Some(helper),
             #[cfg(target_os = "macos")]
             rendezvous,

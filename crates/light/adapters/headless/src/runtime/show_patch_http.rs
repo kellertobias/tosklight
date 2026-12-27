@@ -15,13 +15,14 @@ use light_application::{
 use light_core::ShowId;
 use light_wire::v2::patch::{
     PatchErrorResponse, PatchFixturePolicyActionRequest, PatchFixtureUpdateRequest,
-    PatchFixturesRequest,
+    PatchFixturesRequest, STAGE_SCENE_KINDS, StageSceneSnapshot,
 };
 use uuid::Uuid;
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v2/patch", get(patch_snapshot))
+        .route("/api/v2/stage-scene", get(stage_scene))
         .route("/api/v2/patch/fixtures", post(patch_fixtures))
         .route(
             "/api/v2/patch/fixtures/{fixture_id}/policy",
@@ -47,6 +48,62 @@ async fn patch_snapshot(
     let snapshot = run_patch_snapshot(state, context, show_id).await?;
     let response = super::show_patch_wire::wire_snapshot(snapshot);
     Ok(json_with_etag(response.patch_revision, response))
+}
+
+/// One validated active-show read for patch, scene objects and event subscription.
+async fn stage_scene(
+    State(state): State<AppState>,
+    show: ShowContext,
+    headers: HeaderMap,
+) -> Result<Response, PatchHttpError> {
+    let session = authenticate(&state, &headers).map_err(PatchHttpError::api)?;
+    let show_id = show.resolve(&state).map_err(PatchHttpError::api)?;
+    if state.active_show.in_recovery() {
+        return Ok(Json(StageSceneSnapshot {
+            patch: recovery_patch_snapshot(&state, show_id),
+            collections: empty_scene_collections(),
+        })
+        .into_response());
+    }
+    let context = http_context(&session);
+    let active_show = state.active_show.clone();
+    tokio::task::spawn_blocking(move || {
+        let ports = ServerShowPatchPorts::new(state);
+        let scene = active_show
+            .project_patch_snapshot(&context, show_id, &ports, |snapshot, document| {
+                let mut collections = empty_scene_collections();
+                for object in document.objects() {
+                    let key = object.key();
+                    if let Some(records) = collections.get_mut(key.kind()) {
+                        records.push(light_wire::v2::show_objects::ShowObjectRecord {
+                            kind: key.kind().to_owned(),
+                            id: key.id().to_owned(),
+                            revision: object.revision(),
+                            updated_at: object.updated_at().to_owned(),
+                            body: object.body().clone(),
+                            validation_error: None,
+                        });
+                    }
+                }
+                StageSceneSnapshot {
+                    patch: super::show_patch_wire::wire_snapshot(snapshot),
+                    collections,
+                }
+            })
+            .map_err(PatchHttpError::application)?;
+        // Large fixture profiles must not occupy a Tokio worker while serializing.
+        Ok(Json(scene).into_response())
+    })
+    .await
+    .map_err(PatchHttpError::blocking)?
+}
+
+fn empty_scene_collections()
+-> std::collections::BTreeMap<String, Vec<light_wire::v2::show_objects::ShowObjectRecord>> {
+    STAGE_SCENE_KINDS
+        .into_iter()
+        .map(|kind| (kind.to_owned(), Vec::new()))
+        .collect()
 }
 
 /// Show recovery patches nothing: the failed show's fixtures are not running.

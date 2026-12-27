@@ -1,0 +1,1819 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StageSceneSnapshot",
+  "description": "Renderer inputs from the same immutable document as the patch and its event cursor.\nOnly scene object kinds are included, with an empty list for each missing kind.",
+  "type": "object",
+  "properties": {
+    "collections": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShowObjectRecord"
+        }
+      }
+    },
+    "patch": {
+      "$ref": "#/$defs/PatchSnapshot"
+    }
+  },
+  "required": [
+    "patch",
+    "collections"
+  ],
+  "$defs": {
+    "EventSnapshotCursor": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "sequence"
+      ]
+    },
+    "PatchAxisCalibration": {
+      "type": "object",
+      "properties": {
+        "invert": {
+          "type": "boolean"
+        },
+        "node_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "zero_degrees": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "node_id",
+        "zero_degrees",
+        "invert"
+      ]
+    },
+    "PatchAxisOverrides": {
+      "type": "object",
+      "properties": {
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchAxisCalibration"
+          }
+        },
+        "source_identity": {
+          "$ref": "#/$defs/PatchPositionCalibrationIdentity"
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "version",
+        "source_identity",
+        "axes"
+      ]
+    },
+    "PatchCalibrationQuality": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "estimated",
+        "manufacturer",
+        "measured"
+      ]
+    },
+    "PatchChainBottomEnd": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "steelflex_loop",
+        "motor"
+      ]
+    },
+    "PatchChainTopEnd": {
+      "type": "string",
+      "enum": [
+        "motor",
+        "direct",
+        "steelflex_loop"
+      ]
+    },
+    "PatchColorCalibration": {
+      "description": "Installed optical observations. Every path is bound to an immutable source profile.",
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchColorPathCalibration"
+          }
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "version",
+        "revision",
+        "paths"
+      ]
+    },
+    "PatchColorPathCalibration": {
+      "type": "object",
+      "properties": {
+        "emitters": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PatchEmitterCalibration"
+          }
+        },
+        "measurements": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PatchColorRecipeMeasurement"
+          }
+        },
+        "source_identity": {
+          "$ref": "#/$defs/PatchNativeColorIdentity"
+        }
+      },
+      "required": [
+        "source_identity",
+        "emitters",
+        "measurements"
+      ]
+    },
+    "PatchColorRecipeMeasurement": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "$ref": "#/$defs/PatchOpticalProvenance",
+          "default": {
+            "quality": "unknown",
+            "revision": 0
+          }
+        },
+        "recipe": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchNativeColorValue"
+          }
+        },
+        "xyz": {
+          "$ref": "#/$defs/PatchColorXyz"
+        }
+      },
+      "required": [
+        "recipe",
+        "xyz",
+        "provenance"
+      ]
+    },
+    "PatchColorXyz": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "type": "number",
+          "format": "float"
+        },
+        "z": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ]
+    },
+    "PatchDirectControlEndpoint": {
+      "type": "object",
+      "properties": {
+        "http_port": {
+          "description": "Native HTTP endpoint port, defaulting to 8080 for older patches.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "default": null,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "ip_address": {
+          "description": "Transport adapters validate this as an IP address before invoking the application service.",
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "protocol": {
+          "$ref": "#/$defs/PatchDirectControlProtocol"
+        }
+      },
+      "required": [
+        "protocol",
+        "ip_address",
+        "port",
+        "http_port"
+      ]
+    },
+    "PatchDirectControlProtocol": {
+      "type": "string",
+      "enum": [
+        "citp"
+      ]
+    },
+    "PatchEmitterCalibration": {
+      "type": "object",
+      "properties": {
+        "emitter_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "output_gain": {
+          "type": "number",
+          "format": "float"
+        },
+        "provenance": {
+          "$ref": "#/$defs/PatchOpticalProvenance",
+          "default": {
+            "quality": "unknown",
+            "revision": 0
+          }
+        }
+      },
+      "required": [
+        "emitter_id",
+        "output_gain",
+        "provenance"
+      ]
+    },
+    "PatchFixtureFreezeFamily": {
+      "type": "string",
+      "enum": [
+        "intensity",
+        "color",
+        "position",
+        "beam"
+      ]
+    },
+    "PatchFixtureFreezeTargetProjection": {
+      "type": "object",
+      "properties": {
+        "families": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchFixtureFreezeFamily"
+          }
+        },
+        "fixture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "full": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fixture_id",
+        "full",
+        "families"
+      ]
+    },
+    "PatchFixtureLocation": {
+      "description": "Stage position in integer millimetres.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "z": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ]
+    },
+    "PatchFixtureProjection": {
+      "description": "Portable, authoritative Patch representation of one fixture without an inline definition.",
+      "type": "object",
+      "properties": {
+        "bracket_angle": {
+          "type": "number",
+          "format": "float"
+        },
+        "color_calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchColorCalibration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direct_control": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchDirectControlEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fixture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "fixture_number": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "fixture_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "freeze_targets": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PatchFixtureFreezeTargetProjection"
+          }
+        },
+        "grand_master_enabled": {
+          "type": "boolean"
+        },
+        "group_masters_enabled": {
+          "type": "boolean"
+        },
+        "highlight_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchHighlightOverrideProjection"
+          }
+        },
+        "installed_appearance": {
+          "$ref": "#/$defs/PatchInstalledFixtureAppearance"
+        },
+        "internal_bindings": {
+          "$ref": "#/$defs/PatchInternalFixtureBindings",
+          "default": {
+            "library": null,
+            "output": null
+          }
+        },
+        "invert_pan": {
+          "type": "boolean"
+        },
+        "invert_tilt": {
+          "type": "boolean"
+        },
+        "layer_id": {
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/$defs/PatchFixtureLocation"
+        },
+        "logical_heads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchLogicalHeadProjection"
+          }
+        },
+        "mode_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "model_scale": {
+          "description": "How many times its built size a placed Venue object is drawn. Absent is the size it was\nbuilt at.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "move_in_black_delay_millis": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "move_in_black_enabled": {
+          "type": "boolean"
+        },
+        "multipatch": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchMultiPatchProjection"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "description": "An operator's own note against this fixture.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position_calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchPositionCalibration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position_master": {
+          "description": "The 3D Point this fixture is slaved to. A client that cannot read this back could not tell\na slaved fixture from a loose one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "profile_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "profile_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "rotation": {
+          "$ref": "#/$defs/PatchFixtureRotation"
+        },
+        "scenery_options": {
+          "description": "What an operator chose for a generated Venue object beyond its size. Absent keeps the\nkind's own defaults.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchSceneryOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scenery_size_metres": {
+          "description": "The size a generated Venue object was placed at, in millimetres, like every other\nmeasurement the patch carries. Absent means the profile's own default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchFixtureLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shaper_angle": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "split_patches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchSplitAssignment"
+          }
+        },
+        "stage_position_set": {
+          "type": "boolean"
+        },
+        "virtual_fixture_number": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "fixture_id",
+        "fixture_revision",
+        "fixture_number",
+        "virtual_fixture_number",
+        "name",
+        "profile_id",
+        "profile_revision",
+        "mode_id",
+        "split_patches",
+        "layer_id",
+        "direct_control",
+        "internal_bindings",
+        "location",
+        "stage_position_set",
+        "rotation",
+        "logical_heads",
+        "multipatch",
+        "group_masters_enabled",
+        "grand_master_enabled",
+        "invert_pan",
+        "invert_tilt",
+        "bracket_angle",
+        "shaper_angle",
+        "installed_appearance",
+        "move_in_black_enabled",
+        "move_in_black_delay_millis",
+        "highlight_overrides",
+        "freeze_targets"
+      ]
+    },
+    "PatchFixtureRotation": {
+      "description": "Stage rotation in degrees.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "type": "number",
+          "format": "float"
+        },
+        "z": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ]
+    },
+    "PatchGelAssignment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "open_white"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "catalog_id": {
+              "type": "string"
+            },
+            "embedded_fallback": {
+              "$ref": "#/$defs/PatchGelDefinitionSnapshot"
+            },
+            "entry_id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "built_in"
+            }
+          },
+          "required": [
+            "type",
+            "catalog_id",
+            "entry_id",
+            "embedded_fallback"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color_srgb": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "custom"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "color_srgb",
+            "note"
+          ]
+        }
+      ]
+    },
+    "PatchGelDefinitionSnapshot": {
+      "type": "object",
+      "properties": {
+        "display_srgb": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "visualizer_srgb": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "display_srgb",
+        "visualizer_srgb"
+      ]
+    },
+    "PatchHighlightOverrideProjection": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "raw_value": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "channel_id",
+        "raw_value"
+      ]
+    },
+    "PatchInstalledFixtureAppearance": {
+      "description": "Portable installed lamp/filter/static-shaper appearance for one physical fixture instance.",
+      "type": "object",
+      "properties": {
+        "color_temperature_kelvin": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "gel": {
+          "$ref": "#/$defs/PatchGelAssignment",
+          "default": {
+            "type": "open_white"
+          }
+        },
+        "light_source": {
+          "$ref": "#/$defs/PatchInstalledLightSource",
+          "default": {
+            "type": "profile_default"
+          }
+        },
+        "luminous_output_lumens": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        },
+        "manual_optics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchInstalledManualOptics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shaper_angles_degrees": {
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      },
+      "required": [
+        "light_source",
+        "color_temperature_kelvin",
+        "luminous_output_lumens",
+        "gel",
+        "shaper_angles_degrees"
+      ]
+    },
+    "PatchInstalledLightSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "profile_default"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "tungsten"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "halogen"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "discharge"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "led"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "fluorescent"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "arc"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "other"
+            }
+          },
+          "required": [
+            "type",
+            "label"
+          ]
+        }
+      ]
+    },
+    "PatchInstalledManualOptics": {
+      "type": "object",
+      "properties": {
+        "shaper_blades": {
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "zoom_degrees": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        }
+      },
+      "required": [
+        "zoom_degrees",
+        "shaper_blades"
+      ]
+    },
+    "PatchInternalFixtureBindings": {
+      "description": "Portable names resolved to machine-local audio resources by each desk.",
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "library",
+        "output"
+      ]
+    },
+    "PatchLogicalHeadProjection": {
+      "type": "object",
+      "properties": {
+        "fixture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "head_index": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "profile_head_id": {
+          "description": "Stable semantic head identity from the selected immutable profile revision.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "profile_head_id",
+        "head_index",
+        "fixture_id"
+      ]
+    },
+    "PatchModeProjection": {
+      "type": "object",
+      "properties": {
+        "mode_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "native_color_identities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchNativeColorIdentity"
+          }
+        },
+        "position_calibration_identity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchPositionCalibrationIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "splits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchModeSplitProjection"
+          }
+        }
+      },
+      "required": [
+        "mode_id",
+        "name",
+        "splits"
+      ]
+    },
+    "PatchModeSplitProjection": {
+      "type": "object",
+      "properties": {
+        "footprint": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "split": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "split",
+        "footprint"
+      ]
+    },
+    "PatchMultiPatchProjection": {
+      "type": "object",
+      "properties": {
+        "bracket_angle": {
+          "type": "number",
+          "format": "float"
+        },
+        "color_calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchColorCalibration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "installed_appearance": {
+          "$ref": "#/$defs/PatchInstalledFixtureAppearance"
+        },
+        "invert_pan": {
+          "type": "boolean"
+        },
+        "invert_tilt": {
+          "type": "boolean"
+        },
+        "location": {
+          "$ref": "#/$defs/PatchFixtureLocation"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position_calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchPositionCalibration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "$ref": "#/$defs/PatchFixtureRotation"
+        },
+        "scenery_size_metres": {
+          "description": "The size a generated Venue object was placed at, in millimetres, like every other\nmeasurement the patch carries. Absent means the profile's own default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchFixtureLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shaper_angle": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "split_patches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchSplitAssignment"
+          }
+        },
+        "stage_position_set": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "split_patches",
+        "location",
+        "stage_position_set",
+        "rotation",
+        "invert_pan",
+        "invert_tilt",
+        "bracket_angle",
+        "shaper_angle",
+        "installed_appearance"
+      ]
+    },
+    "PatchNativeColorIdentity": {
+      "type": "object",
+      "properties": {
+        "head_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "mode_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "model_revision": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "native_layout_signature": {
+          "type": "string"
+        },
+        "path_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "profile_digest": {
+          "type": "string"
+        },
+        "profile_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "profile_revision": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_revision",
+        "profile_digest",
+        "mode_id",
+        "head_id",
+        "path_id",
+        "model_revision",
+        "native_layout_signature"
+      ]
+    },
+    "PatchNativeColorValue": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "function_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "raw": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "channel_id",
+        "function_id",
+        "raw"
+      ]
+    },
+    "PatchOpticalProvenance": {
+      "type": "object",
+      "properties": {
+        "quality": {
+          "$ref": "#/$defs/PatchCalibrationQuality",
+          "default": "unknown"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "quality",
+        "revision"
+      ]
+    },
+    "PatchPositionCalibration": {
+      "description": "Saved installation zero correction for one physical fixture; live integration is separate.",
+      "type": "object",
+      "properties": {
+        "axis_overrides": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchAxisOverrides"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pan_zero_degrees": {
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "quality": {
+          "$ref": "#/$defs/PatchCalibrationQuality",
+          "default": "unknown"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tilt_zero_degrees": {
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        }
+      },
+      "required": [
+        "revision",
+        "quality",
+        "pan_zero_degrees",
+        "tilt_zero_degrees"
+      ]
+    },
+    "PatchPositionCalibrationIdentity": {
+      "type": "object",
+      "properties": {
+        "geometry_digest": {
+          "type": "string"
+        },
+        "mode_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "profile_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "profile_id",
+        "mode_id",
+        "geometry_digest"
+      ]
+    },
+    "PatchProfilePolicy": {
+      "type": "string",
+      "enum": [
+        "dmx",
+        "visual_only",
+        "internal"
+      ]
+    },
+    "PatchProfileRevisionProjection": {
+      "description": "Deduplicated, Patch-only metadata for one immutable profile revision.",
+      "type": "object",
+      "properties": {
+        "content_digest": {
+          "type": "string"
+        },
+        "fixture_type": {
+          "type": "string"
+        },
+        "manufacturer": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "patch_policy": {
+          "$ref": "#/$defs/PatchProfilePolicy"
+        },
+        "profile_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "profile_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "profile_snapshot": {
+          "description": "Server-resolved parameterized profile snapshot for this revision. Patch programmer-surface\nconsumers build head parameters, channels, and control actions from it client-side without\nthe fixture catalog. Carried server->client only; the patch *request* boundary still\nexcludes fixture definitions. Absent (null) on older payloads, so clients must tolerate it."
+        },
+        "referenced_modes": {
+          "description": "Only modes referenced by fixtures in the containing snapshot or delta, never the catalog.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchModeProjection"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "profile_id",
+        "profile_revision",
+        "content_digest",
+        "manufacturer",
+        "name",
+        "fixture_type",
+        "patch_policy",
+        "referenced_modes"
+      ]
+    },
+    "PatchSceneryOptions": {
+      "description": "Per-placement choices for a generated Venue object beyond its size.",
+      "type": "object",
+      "properties": {
+        "architecture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VenueArchitecture"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chain_bottom": {
+          "description": "What the bottom of a chain holds.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchChainBottomEnd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chain_top": {
+          "description": "What the top of a chain hangs from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchChainTopEnd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "colour_srgb": {
+          "description": "The object's colour as `#RRGGBB` in sRGB. Absent keeps its kind's own material.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "handrails": {
+          "description": "Which sides of a flight of stairs carry a handrail. Absent keeps what the profile declares.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchStairHandrails"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PatchSnapshot": {
+      "description": "Authoritative current Patch projection used for initial load and sequence-gap repair.",
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/EventSnapshotCursor"
+        },
+        "fixtures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchFixtureProjection"
+          }
+        },
+        "patch_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "profile_revisions": {
+          "description": "Exactly one entry per profile revision referenced by `fixtures`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchProfileRevisionProjection"
+          }
+        },
+        "show_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "show_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "show_id",
+        "show_revision",
+        "patch_revision",
+        "cursor",
+        "fixtures",
+        "profile_revisions"
+      ]
+    },
+    "PatchSplitAssignment": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "split": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "universe": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "split",
+        "universe",
+        "address"
+      ]
+    },
+    "PatchStairHandrails": {
+      "description": "Which sides of a flight of stairs a handrail runs up, as seen climbing it.",
+      "type": "string",
+      "enum": [
+        "none",
+        "left",
+        "right",
+        "both"
+      ]
+    },
+    "ShowObjectRecord": {
+      "type": "object",
+      "properties": {
+        "body": true,
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "validation_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "updated_at",
+        "body"
+      ]
+    },
+    "VenueArchitecture": {
+      "description": "Parametric construction choices. This is authoring data, not a promise that a renderer or\nediting surface implements a kind yet. An absent contract keeps existing scenery unchanged.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ceiling_height_millimetres": {
+              "description": "Height of a ceiling generated when this wall participates in a closed room.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "wall"
+            },
+            "openings": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/WallOpening"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "openings"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "elevation_millimetres": {
+              "description": "Bottom face above the placement's floor datum; independent slabs can be stacked.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "kind": {
+              "type": "string",
+              "const": "slab"
+            },
+            "outline_millimetres": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/VenuePlanPoint"
+              }
+            },
+            "purpose": {
+              "$ref": "#/$defs/VenueSlabPurpose"
+            },
+            "thickness_millimetres": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "purpose",
+            "outline_millimetres",
+            "elevation_millimetres",
+            "thickness_millimetres"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pillar"
+            },
+            "shape": {
+              "$ref": "#/$defs/VenueFootprint"
+            }
+          },
+          "required": [
+            "kind",
+            "shape"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "table"
+            },
+            "shape": {
+              "$ref": "#/$defs/VenueTableShape"
+            }
+          },
+          "required": [
+            "kind",
+            "shape"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "chair"
+            },
+            "style": {
+              "$ref": "#/$defs/VenueChairStyle"
+            }
+          },
+          "required": [
+            "kind",
+            "style"
+          ]
+        },
+        {
+          "description": "A solid flight sized by the placement's width, rise and horizontal run.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "stairs"
+            },
+            "steps": {
+              "type": "integer",
+              "format": "uint32",
+              "maximum": 256,
+              "minimum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "steps"
+          ]
+        },
+        {
+          "description": "A closed, solid counter; its width, height and depth belong to the placement.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "bar"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "VenueChairStyle": {
+      "type": "string",
+      "enum": [
+        "black_metal",
+        "white",
+        "bar_stool"
+      ]
+    },
+    "VenueDoorHinge": {
+      "description": "Viewed from the wall's local front. Double doors have one hinge at each outer jamb.",
+      "type": "string",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "VenueDoorLeaves": {
+      "type": "string",
+      "enum": [
+        "single",
+        "double"
+      ]
+    },
+    "VenueDoorSwing": {
+      "type": "string",
+      "enum": [
+        "inward",
+        "outward"
+      ]
+    },
+    "VenueFootprint": {
+      "type": "string",
+      "enum": [
+        "round",
+        "square",
+        "rectangular"
+      ]
+    },
+    "VenuePlanPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "VenueSlabPurpose": {
+      "type": "string",
+      "enum": [
+        "floor",
+        "roof",
+        "balcony"
+      ]
+    },
+    "VenueTableShape": {
+      "type": "string",
+      "enum": [
+        "round",
+        "rectangular"
+      ]
+    },
+    "VenueWindowShape": {
+      "type": "string",
+      "enum": [
+        "rectangular",
+        "round",
+        "arched"
+      ]
+    },
+    "WallOpening": {
+      "description": "An opening's origin is its lower-left corner measured from the wall's local start and base.\nIts stable identity survives resizing and reordering; it is not a separate patch fixture.",
+      "type": "object",
+      "properties": {
+        "height_millimetres": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "offset_millimetres": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "opening": {
+          "$ref": "#/$defs/WallOpeningKind"
+        },
+        "sill_millimetres": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "width_millimetres": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "offset_millimetres",
+        "sill_millimetres",
+        "width_millimetres",
+        "height_millimetres",
+        "opening"
+      ]
+    },
+    "WallOpeningKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "window"
+            },
+            "shape": {
+              "$ref": "#/$defs/VenueWindowShape"
+            }
+          },
+          "required": [
+            "kind",
+            "shape"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hinge": {
+              "$ref": "#/$defs/VenueDoorHinge"
+            },
+            "kind": {
+              "type": "string",
+              "const": "door"
+            },
+            "leaves": {
+              "$ref": "#/$defs/VenueDoorLeaves"
+            },
+            "swing": {
+              "$ref": "#/$defs/VenueDoorSwing"
+            }
+          },
+          "required": [
+            "kind",
+            "leaves",
+            "swing",
+            "hinge"
+          ]
+        }
+      ]
+    }
+  }
+}

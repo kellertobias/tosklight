@@ -57,6 +57,10 @@ const IDLE_SLEEP: Duration = Duration::from_millis(2);
 /// Run the embedded pane until the desk's channel ends.
 pub fn run(mut source: HelperSource) -> Result<(), String> {
     let embedding = wait_for_embedding(&mut source)?;
+    // The provider owns its connection thread. Begin fetching the immutable scene
+    // while the render thread creates its GPU resources.
+    let epoch = Instant::now();
+    let mut rig = embedded_desk_provider(&embedding, epoch);
     let mut state = match PaneState::new(&embedding) {
         Ok(state) => state,
         Err(detail) => {
@@ -64,22 +68,20 @@ pub fn run(mut source: HelperSource) -> Result<(), String> {
             return Ok(());
         }
     };
-    let epoch = Instant::now();
+    if std::env::var_os("LIGHT_STAGE_STARTUP_TRACE").is_some() {
+        let target = embedding
+            .desk
+            .as_ref()
+            .map_or("embedded", |desk| desk.target.as_str());
+        eprintln!(
+            "stage startup: {target} helper GPU setup={:?}",
+            epoch.elapsed()
+        );
+    }
     let mut heartbeat_clock = BenchmarkHeartbeatClock::new(state.benchmark.is_some());
     // An explicit matched-rate benchmark condition remains validated, while all production
     // rendering now observes the same 60 Hz ceiling.
     benchmark_pacing::validate_environment(state.benchmark.is_some())?;
-
-    /*
-     * The rig comes from the desk's own server, through the same provider the standalone
-     * visualizer uses. The channel carries what only the desk knows — where the pane is, how to
-     * hand a picture back, what the operator did over it — and not the show, which the server
-     * already serves to anything that asks.
-     *
-     * Without an endpoint the pane draws an empty stage, which is what a desk too old to send one
-     * would produce and is a picture rather than a failure.
-     */
-    let mut rig = embedded_desk_provider(&embedding, epoch);
 
     loop {
         if let Some(rig) = rig.as_mut() {

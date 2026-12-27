@@ -945,6 +945,7 @@ fn patch(config: &Config) -> Vec<String> {
         PatchDelta::decl(config),
         PatchFixturesOutcome::decl(config),
         PatchSnapshot::decl(config),
+        StageSceneSnapshot::decl(config),
     ]
 }
 

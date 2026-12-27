@@ -116,3 +116,60 @@ async fn show_recovery_serves_no_objects_of_the_show_that_failed_to_load() {
     assert_eq!(groups["show_revision"], stored_revision);
     let _ = std::fs::remove_dir_all(data_dir);
 }
+
+#[tokio::test]
+async fn stage_scene_projects_only_renderer_objects_from_the_patch_revision() {
+    let (state, data_dir) = test_state_with_clock(Arc::new(ManualClock::new(fixed_test_time())));
+    let app = router(state.clone());
+    let path = "/api/v2/stage-scene";
+    let denied = app
+        .clone()
+        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    let (token, _) = login(&app, "Operator").await;
+    let show = create_show(&app, &token, "Stage projection").await;
+    let show_id = show["id"].as_str().unwrap();
+    let opened = app
+        .clone()
+        .oneshot(open_show_request(&token, show_id))
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+    let wrong_show = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header("x-tosk-show", uuid::Uuid::new_v4().to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wrong_show.status(), StatusCode::CONFLICT);
+    for id in ["b", "a"] {
+        post(
+            &app,
+            &token,
+            show_id,
+            &format!("/api/v2/test/shows/{show_id}/objects/media_source/{id}"),
+            serde_json::json!({"expected_revision":0,"action":{"type":"put","body":{"name": id}}}),
+        )
+        .await;
+        let scene = read(&app, &token, show_id, path).await;
+        let patch = read(&app, &token, show_id, "/api/v2/patch").await;
+        assert_eq!(scene["patch"], patch);
+        let listed = read(&app, &token, show_id, "/api/v2/objects/media_source").await;
+        assert_eq!(listed["show_revision"], patch["show_revision"]);
+        assert_eq!(scene["collections"]["media_source"], listed["objects"]);
+        assert_eq!(scene["collections"].as_object().unwrap().len(), 13);
+        assert!(scene["collections"].get("cue_list").is_none());
+    }
+    state.active_show.set_error(Some("failed to open".into()));
+    let empty = read(&app, &token, show_id, path).await;
+    assert_eq!(empty["patch"]["show_revision"], 0);
+    assert_eq!(empty["collections"]["media_source"], serde_json::json!([]));
+    let _ = std::fs::remove_dir_all(data_dir);
+}

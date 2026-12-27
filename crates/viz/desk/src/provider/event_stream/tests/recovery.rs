@@ -9,6 +9,9 @@ use viz_scene::{ProviderEvent, SceneProvider};
 #[derive(Default)]
 struct Desk {
     sessions: AtomicUsize,
+    combined: AtomicBool,
+    scene_reads: AtomicUsize,
+    separate_reads: AtomicUsize,
     show: AtomicUsize,
     level: AtomicUsize,
     failure: AtomicBool,
@@ -78,7 +81,19 @@ impl Desk {
                 self.sessions.fetch_add(1, Ordering::SeqCst);
                 json!({"session_id":Uuid::new_v4(),"token":"test","role":"visualizer"})
             }
+            "/api/v2/stage-scene" if self.combined.load(Ordering::SeqCst) => {
+                self.scene_reads.fetch_add(1, Ordering::SeqCst);
+                let mut patch = patch.clone();
+                patch["show_id"] = json!(show);
+                patch["fixtures"][0]["fixture_id"] = json!(fixture);
+                let collections: serde_json::Map<_, _> = light_wire::v2::patch::STAGE_SCENE_KINDS
+                    .into_iter()
+                    .map(|kind| (kind.to_owned(), json!([])))
+                    .collect();
+                json!({"patch": patch, "collections": collections})
+            }
             "/api/v2/patch" => {
+                self.separate_reads.fetch_add(1, Ordering::SeqCst);
                 let mut patch = patch.clone();
                 patch["show_id"] = json!(show);
                 patch["fixtures"][0]["fixture_id"] = json!(fixture);
@@ -93,7 +108,13 @@ impl Desk {
                         "fixture_id":fixture,"instance_id":fixture,"native_identity":identity,
                         "raw":[self.level.load(Ordering::SeqCst)]}]}})
             }
-            "/api/v2/objects/stage_layout" => json!({"objects":[]}),
+            kind if kind.starts_with("/api/v2/objects/") => {
+                self.separate_reads.fetch_add(1, Ordering::SeqCst);
+                if kind != "/api/v2/objects/stage_layout" {
+                    return respond(&mut stream, "404 Not Found", "{}").await;
+                }
+                json!({"objects":[]})
+            }
             _ => return respond(&mut stream, "404 Not Found", "{}").await,
         };
         respond(&mut stream, "200 OK", &reply.to_string()).await;
@@ -173,6 +194,25 @@ async fn level(provider: &mut DeskProvider, desk: &Desk, raw: usize) {
     })
     .await
     .unwrap_or_else(|_| panic!("missing level {raw}, last event {last:.350}"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stage_scene_load_is_one_request_and_resumes_from_its_patch_cursor() {
+    let desk = Arc::new(Desk::default());
+    desk.combined.store(true, Ordering::SeqCst);
+    let (mut provider, _server) = start(desk.clone()).await;
+    level(&mut provider, &desk, 40).await;
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while desk.cursors.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(desk.scene_reads.load(Ordering::SeqCst), 1);
+    assert_eq!(desk.separate_reads.load(Ordering::SeqCst), 0);
+    assert_eq!(*desk.cursors.lock().unwrap(), [42]);
+    provider.shutdown();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

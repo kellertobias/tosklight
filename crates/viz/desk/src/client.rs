@@ -190,8 +190,19 @@ impl DeskClient {
         .map(|snapshot| snapshot.projection)
     }
 
-    pub async fn objects(&self, kind: &str) -> Result<ObjectCollection, ProviderError> {
-        self.get_json(&format!("/api/v2/objects/{kind}"), "show objects")
+    pub async fn stage_scene(
+        &self,
+    ) -> Result<Option<crate::provider::scene_read::SceneRead>, ProviderError> {
+        self.read_json("/api/v2/stage-scene", "scene snapshot", true)
+            .await
+    }
+
+    pub async fn objects(
+        &self,
+        kind: &str,
+        optional: bool,
+    ) -> Result<Option<ObjectCollection>, ProviderError> {
+        self.read_json(&format!("/api/v2/objects/{kind}"), "show objects", optional)
             .await
     }
 
@@ -200,6 +211,17 @@ impl DeskClient {
         path: &str,
         boundary: &'static str,
     ) -> Result<T, ProviderError> {
+        self.read_json(path, boundary, false)
+            .await?
+            .ok_or_else(|| ProviderError::new(boundary, "missing response", false))
+    }
+
+    async fn read_json<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        boundary: &'static str,
+        optional: bool,
+    ) -> Result<Option<T>, ProviderError> {
         let mut request = self.http.get(format!("{}{path}", self.base));
         if let Some(token) = &self.token {
             request = request.bearer_auth(token);
@@ -209,6 +231,9 @@ impl DeskClient {
             .await
             .map_err(|error| ProviderError::new(boundary, error.to_string(), true))?;
         let status = response.status();
+        if optional && status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
             return Err(ProviderError::new(
@@ -220,6 +245,7 @@ impl DeskClient {
         response
             .json()
             .await
+            .map(Some)
             .map_err(|error| ProviderError::new(boundary, error.to_string(), false))
     }
 }

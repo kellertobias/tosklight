@@ -648,6 +648,31 @@ pub struct PatchSnapshot {
     pub profile_revisions: Vec<PatchProfileRevisionProjection>,
 }
 
+/// Only renderer-owned inputs may cross the stage-scene read boundary.
+pub const STAGE_SCENE_KINDS: [&str; 13] = [
+    "stage_layout",
+    "venue",
+    "fixture_visibility",
+    "patch_layer",
+    "media_server",
+    "media_fallback_asset",
+    "media_source",
+    "led_module_type",
+    "media_surface",
+    "media_projector",
+    "cad_venue_groups",
+    "route",
+    "visualizer_input",
+];
+
+/// Renderer inputs from the same immutable document as the patch and its event cursor.
+/// Only scene object kinds are included, with an empty list for each missing kind.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct StageSceneSnapshot {
+    pub patch: PatchSnapshot,
+    pub collections: std::collections::BTreeMap<String, Vec<super::show_objects::ShowObjectRecord>>,
+}
+
 /// Targeted post-mutation projection suitable for a Patch store and a typed patch-change event.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PatchDelta {

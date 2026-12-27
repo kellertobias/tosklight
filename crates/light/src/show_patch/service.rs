@@ -45,6 +45,18 @@ impl ShowPatchService {
         show_id: light_core::ShowId,
         ports: &P,
     ) -> Result<PatchSnapshot, ActionError> {
+        self.project_snapshot(context, show_id, ports, |patch, _| patch)
+    }
+
+    /// Build related read models from the exact patch document and event cursor.
+    /// The immutable projection runs after releasing the active-show mutation gate.
+    pub fn project_snapshot<P: ShowPatchPorts, T>(
+        &self,
+        context: &crate::ActionContext,
+        show_id: light_core::ShowId,
+        ports: &P,
+        project: impl FnOnce(PatchSnapshot, &light_show::PortableShowDocument) -> T,
+    ) -> Result<T, ActionError> {
         ports.authorize_patch_read(context)?;
         let (document, event_sequence) = self
             .active_show
@@ -52,7 +64,7 @@ impl ShowPatchService {
         validate_active_show_id(&document, show_id)?;
         let mut snapshot = build_snapshot(&document)?;
         snapshot.event_sequence = event_sequence;
-        Ok(snapshot)
+        Ok(project(snapshot, &document))
     }
 
     pub fn handle<P: ShowPatchPorts>(

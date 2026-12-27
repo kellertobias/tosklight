@@ -1293,6 +1293,7 @@ export type PatchSnapshot = { show_id: string, show_revision: number, patch_revi
  * Exactly one entry per profile revision referenced by `fixtures`.
  */
 profile_revisions: Array<PatchProfileRevisionProjection>, };
+export type StageSceneSnapshot = { patch: PatchSnapshot, collections: { [key in string]: Array<ShowObjectRecord> }, };
 export type PsnCalibrationProjection = {
 /**
  * Where the tracking system's origin is in the show, in metres.

@@ -4,7 +4,7 @@
 use crate::client::DeskClient;
 use crate::routes;
 use crate::scene_build::{self, DeskReadModels};
-use crate::wire::StageLayoutBody;
+pub(crate) mod scene_read;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -951,9 +951,20 @@ async fn read_scene(
     ),
     ProviderError,
 > {
-    let models = read_models(client, endpoint).await?;
+    let started = Instant::now();
+    let inputs = scene_read::read(client, endpoint, connection.input == DeskInput::Network).await?;
+    let models = inputs.models;
+    let read = started.elapsed();
     let cursor = models.patch.cursor.map(|cursor| cursor.sequence);
     let plan = scene_build::build(&models);
+    if std::env::var_os("LIGHT_STAGE_STARTUP_TRACE").is_some() {
+        eprintln!(
+            "stage startup: {} fixtures={} snapshot={read:?} build={:?}",
+            connection.target,
+            models.patch.fixtures.len(),
+            started.elapsed().saturating_sub(read)
+        );
+    }
     let mut diagnostics = ProviderDiagnostics {
         endpoint: endpoint.to_owned(),
         resolved_address: endpoint.to_owned(),
@@ -974,15 +985,9 @@ async fn read_scene(
         diagnostics.interface = "Internal output".into();
         return Ok((plan, Vec::new(), diagnostics, cursor));
     }
-    let route_objects = client.objects("route").await?.objects;
-    let input_objects = client
-        .objects(viz_document::LIVE_DMX_INPUT_KIND)
-        .await
-        .map(|collection| collection.objects)
-        .unwrap_or_default();
     let (mappings, input_warnings) = routes::apply_document_inputs(
-        routes::mappings(&route_objects, connection.bind_interface),
-        &input_objects,
+        routes::mappings(&inputs.routes, connection.bind_interface),
+        &inputs.inputs,
         connection.bind_interface,
     );
     diagnostics.warnings.extend(input_warnings);
@@ -993,56 +998,6 @@ async fn read_scene(
         );
     }
     Ok((plan, mappings, diagnostics, cursor))
-}
-
-async fn read_models(client: &DeskClient, endpoint: &str) -> Result<DeskReadModels, ProviderError> {
-    let patch = client.patch().await?;
-    let stage_layout = client
-        .objects("stage_layout")
-        .await?
-        .objects
-        .into_iter()
-        .find(|object| object.id == "main")
-        .and_then(|object| serde_json::from_value::<StageLayoutBody>(object.body).ok())
-        .unwrap_or_default();
-    let venue_objects = client
-        .objects("venue")
-        .await
-        .map(|collection| collection.objects)
-        .unwrap_or_default();
-    let fixture_visibility = optional_objects(client, "fixture_visibility").await;
-    let patch_layers = optional_objects(client, "patch_layer").await;
-    let media_servers = optional_objects(client, "media_server").await;
-    let media_fallback_assets = optional_objects(client, "media_fallback_asset").await;
-    let media_sources = optional_objects(client, "media_source").await;
-    let led_module_types = optional_objects(client, "led_module_type").await;
-    let media_surfaces = optional_objects(client, "media_surface").await;
-    let media_projectors = optional_objects(client, "media_projector").await;
-    let venue_groups = optional_objects(client, "cad_venue_groups").await;
-    Ok(DeskReadModels {
-        show_name: patch.show_id.to_string(),
-        server_identity: endpoint.to_owned(),
-        patch,
-        stage_layout,
-        venue_objects,
-        fixture_visibility,
-        patch_layers,
-        media_servers,
-        media_fallback_assets,
-        media_sources,
-        led_module_types,
-        media_surfaces,
-        media_projectors,
-        venue_groups,
-    })
-}
-
-async fn optional_objects(client: &DeskClient, kind: &str) -> Vec<crate::wire::ObjectRecord> {
-    client
-        .objects(kind)
-        .await
-        .map(|collection| collection.objects)
-        .unwrap_or_default()
 }
 
 fn apply_selection(values: &mut SceneValues, selection: &crate::wire::SelectionSnapshot) {

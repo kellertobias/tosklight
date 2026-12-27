@@ -136,6 +136,17 @@ impl ActiveShowResource {
         self.patch.snapshot(context, show_id, ports)
     }
 
+    pub(in crate::runtime) fn project_patch_snapshot<P: light_application::ShowPatchPorts, T>(
+        &self,
+        context: &light_application::ActionContext,
+        show_id: light_core::ShowId,
+        ports: &P,
+        project: impl FnOnce(light_application::PatchSnapshot, &light_show::PortableShowDocument) -> T,
+    ) -> Result<T, light_application::ActionError> {
+        self.patch
+            .project_snapshot(context, show_id, ports, project)
+    }
+
     pub(in crate::runtime) fn patch_fixtures<P: light_application::ShowPatchPorts>(
         &self,
         action: light_application::ActionEnvelope<light_application::PatchFixturesCommand>,

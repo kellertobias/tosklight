@@ -161,6 +161,12 @@ impl SupervisedHelper {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        // Only a requested Stage startup trace interleaves helper and host timings.
+        if self.arguments.iter().any(|arg| arg == "--embed")
+            && std::env::var_os("LIGHT_STAGE_STARTUP_TRACE").is_some()
+        {
+            command.stderr(Stdio::inherit());
+        }
         #[cfg(target_os = "windows")]
         command.creation_flags(CREATE_NO_WINDOW);
         let child = command

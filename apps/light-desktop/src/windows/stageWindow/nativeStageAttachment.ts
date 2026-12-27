@@ -53,7 +53,9 @@ export class NativeStageAttachment {
 	private async flush() {
 		while (!this.disposed) {
 			const version = this.version;
-			if (!this.opened && this.geometry) {
+			// A hidden layout may already have positive bounds. Delay GPU and helper
+			// setup until first reveal, then retain the suspended attachment.
+			if (!this.opened && this.geometry && this.visible) {
 				const geometry = this.geometry;
 				this.attempted = true;
 				await this.bridge.openStagePane(this.id, this.live3d, geometry);

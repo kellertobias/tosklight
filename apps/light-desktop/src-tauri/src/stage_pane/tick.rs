@@ -41,6 +41,21 @@ impl StagePane {
         } else {
             let result = running.compositor.draw();
             let ready = running.compositor.has_front_picture();
+            if let Some(trace) = &running.startup
+                && let Some(sequence) = trace.populated
+                && running
+                    .compositor
+                    .front_sequence()
+                    .is_some_and(|front| front >= sequence)
+            {
+                eprintln!(
+                    "stage startup: {} native open to populated front={:?} at={:?}",
+                    trace.target,
+                    trace.opened.elapsed(),
+                    std::time::SystemTime::now()
+                );
+                running.startup = None;
+            }
             if let Some(benchmark) = running.benchmark.as_mut() {
                 benchmark.source_ready = ready;
                 benchmark.draw_healthy = result.is_ok() && ready;
@@ -100,6 +115,20 @@ fn accept_message(
         } => Some(running.compositor.accept_copy(frame, width, height, rgba)),
         FromRenderer::FrameReady(frame) => Some(running.compositor.mark_ready(frame)),
         FromRenderer::Presented(sample) => {
+            if let Some(trace) = &mut running.startup
+                && trace.populated.is_none()
+                && sample.instances > 0
+                && sample.source_frame > 0
+            {
+                trace.populated = Some(sample.sequence);
+                eprintln!(
+                    "stage startup: {} first populated submission={:?} renderer={}us instances={}",
+                    trace.target,
+                    trace.opened.elapsed(),
+                    sample.cpu_micros,
+                    sample.instances
+                );
+            }
             pane.record_benchmark_frame(running, sample)?;
             None
         }

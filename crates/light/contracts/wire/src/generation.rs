@@ -38,7 +38,7 @@ use crate::v2::group_recording::{
 use crate::v2::patch::{
     PatchDelta, PatchErrorResponse, PatchFixturePolicyActionRequest, PatchFixtureProjection,
     PatchFixtureUpdateRequest, PatchFixturesOutcome, PatchFixturesRequest,
-    PatchProfileRevisionProjection, PatchSnapshot,
+    PatchProfileRevisionProjection, PatchSnapshot, StageSceneSnapshot,
 };
 use crate::v2::playback::{
     PlaybackActionOutcome, PlaybackActionRequest, PlaybackErrorResponse, PlaybackRuntimeSnapshot,
@@ -320,6 +320,7 @@ fn playback_and_show_artifacts() -> Vec<GeneratedArtifact> {
         patch_response_schema::<PatchFixturesOutcome>("patch-fixtures-outcome"),
         patch_response_schema::<PatchErrorResponse>("patch-error-response"),
         patch_response_schema::<PatchSnapshot>("patch-snapshot"),
+        patch_response_schema::<StageSceneSnapshot>("stage-scene-snapshot"),
         patch_response_schema::<PatchDelta>("patch-delta"),
         patch_response_schema::<PatchFixtureProjection>("patch-fixture-projection"),
         patch_response_schema::<PatchProfileRevisionProjection>(
