@@ -94,6 +94,7 @@ describe("Solo cell draft", () => {
 		await act(async () => result.current.create());
 		expect(result.current.selecting).toBe(true);
 		rerender({ generation: 2 });
+		expect(result.current.name).toBe("");
 		expect(result.current.selecting).toBe(false);
 		expect(result.current.selected).toEqual([]);
 	});

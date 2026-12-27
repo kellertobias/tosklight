@@ -30,6 +30,8 @@ const CUE_LIST_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const CUE_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const CUE_KINDS = ["cue_list", "playback_page"] as const;
 
+let switchShow: (id: string) => void;
+
 const boundaries = vi.hoisted(() => ({
 	loadCollection: vi.fn(),
 	loadObjectSnapshot: vi.fn(),
@@ -63,14 +65,14 @@ vi.mock("../features/server/useServerConnection", async () => {
 					rows: 1,
 					buttons: 1,
 				};
-				state.setBootstrap({
+				switchShow = (id) => state.setBootstrap({
 					api_version: "2",
 					attribute_registry: [],
 					users: [user],
 					desks: [desk],
 					clients: [],
 					active_show: {
-						id: SHOW_ID,
+						id,
 						name: "Show",
 						path: "show",
 						revision: 1,
@@ -94,6 +96,7 @@ vi.mock("../features/server/useServerConnection", async () => {
 					active_show_error: null,
 					hardware_connected: false,
 				});
+				switchShow(SHOW_ID);
 				state.setSession({
 					session_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
 					client_id: "99999999-9999-4999-8999-999999999999",
@@ -278,6 +281,13 @@ function objectsFor(kind: ShowObjectKind, revision: number, label: string) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("ServerRuntime Cue recording boundary", () => {
+	it("keeps mounted desk surfaces alive across Show switches", () => {
+		render(<ServerRuntime><div data-testid="stage-pane" /></ServerRuntime>);
+		const pane = screen.getByTestId("stage-pane");
+		act(() => switchShow("abababab-abab-4bab-8bab-abababababab"));
+		expect(screen.getByTestId("stage-pane")).toBe(pane);
+	});
+
 	it("stays dormant until a Cue view mounts and isolates page-owned outcomes and events", async () => {
 		boundaries.loadCollection.mockReset();
 		boundaries.loadObjectSnapshot.mockReset();

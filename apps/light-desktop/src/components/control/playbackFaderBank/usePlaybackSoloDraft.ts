@@ -23,6 +23,7 @@ export function usePlaybackSoloDraft(
 		draftVersion.current += 1;
 		createPending.current = null;
 		setCreating(false);
+		setName("");
 		draftId.current = null;
 		setEditingId(null);
 		setSelecting(false);

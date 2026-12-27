@@ -47,8 +47,9 @@ export class PlaybackSoloEditorRegistry {
 }
 
 const Context = createContext<PlaybackSoloEditorRegistry | null>(null);
-export function PlaybackSoloEditorProvider({ children }: PropsWithChildren) {
-	const registry = useMemo(() => new PlaybackSoloEditorRegistry(), []);
+export function PlaybackSoloEditorProvider({ children, showId }: PropsWithChildren<{ showId?: string | null }>) {
+	// Replace only the Show's editors. Keying this provider also tears down every Stage surface.
+	const registry = useMemo(() => new PlaybackSoloEditorRegistry(), [showId]);
 	return <Context.Provider value={registry}>{children}</Context.Provider>;
 }
 export function usePlaybackSoloEditorRegistry() {

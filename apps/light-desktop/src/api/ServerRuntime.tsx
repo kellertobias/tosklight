@@ -565,7 +565,7 @@ function ServerShowProviderStack({
 								authority={boundaries.playbackSoloAuthority}
 								transport={boundaries.playbackSoloTransport}
 							>
-								<PlaybackSoloEditorProvider key={showId ?? "no-show"}>
+								<PlaybackSoloEditorProvider showId={showId}>
 								<GroupRecordingProvider
 									showId={showId}
 									store={state.showObjectsStore}
