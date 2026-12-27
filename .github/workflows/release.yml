@@ -356,7 +356,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - label: macOS
+          - label: macOS + USB DMX
             runner: macos-15
           - label: Windows
             runner: windows-2022
@@ -384,6 +384,16 @@ jobs:
       - name: Lint the portable extension boundary
         run: cargo clippy -p light-extensions-contract -p light-extensions-host --all-targets --locked -- -D warnings
 
+      # Share the Apple Silicon runner. A second simultaneous macOS request
+      # repeatedly expired in the hosted queue before the USB tests could start.
+      - name: Verify USB DMX protocol and serial adapters
+        if: runner.os == 'macOS'
+        run: &usb-dmx-test cargo test -p light-usb-dmx-core -p light-usb-dmx-serial --locked
+
+      - name: Lint USB DMX protocol and serial adapters
+        if: runner.os == 'macOS'
+        run: &usb-dmx-lint cargo clippy -p light-usb-dmx-core -p light-usb-dmx-serial --all-targets --locked -- -D warnings
+
   usb-dmx:
     name: Tests / USB DMX / ${{ matrix.label }}
     if: github.ref == 'refs/heads/main'
@@ -394,8 +404,6 @@ jobs:
         include:
           - label: Linux
             runner: ubuntu-22.04
-          - label: macOS
-            runner: macos-15
           - label: Windows
             runner: windows-2022
     steps:
@@ -444,10 +452,10 @@ jobs:
           exit 1
 
       - name: Verify USB DMX protocol and serial adapters
-        run: cargo test -p light-usb-dmx-core -p light-usb-dmx-serial --locked
+        run: *usb-dmx-test
 
       - name: Lint USB DMX protocol and serial adapters
-        run: cargo clippy -p light-usb-dmx-core -p light-usb-dmx-serial --all-targets --locked -- -D warnings
+        run: *usb-dmx-lint
 
   e2e-build:
     name: Tests / Build Playwright application
