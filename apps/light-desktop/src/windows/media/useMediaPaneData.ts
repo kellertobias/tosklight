@@ -139,101 +139,16 @@ function mediaServerEndpointKey(server: MediaServerFixture | undefined) {
 		: "";
 }
 
-export function useMediaPaneData({
-	active,
-	server,
-	layerId,
-	inspect,
-	refreshPreview,
-	refreshThumbnails,
-	loadThumbnail,
-}: MediaPaneDataInput) {
-	const fixtureId = server?.fixture_id;
-	const endpointKey = mediaServerEndpointKey(server);
-	const serverRef = useRef(server);
-	serverRef.current = server;
-	const inspectRef = useRef(inspect);
-	inspectRef.current = inspect;
+function useOutputPreviews(
+	active: boolean,
+	fixtureId: string | undefined,
+	endpointKey: string,
+	inspection: MediaServerInspection,
+	refreshPreview: MediaPaneDataInput["refreshPreview"],
+) {
 	const refreshPreviewRef = useRef(refreshPreview);
 	refreshPreviewRef.current = refreshPreview;
-	const refreshThumbnailsRef = useRef(refreshThumbnails);
-	refreshThumbnailsRef.current = refreshThumbnails;
-	const loadThumbnailRef = useRef(loadThumbnail);
-	loadThumbnailRef.current = loadThumbnail;
 	const hasRefreshPreview = Boolean(refreshPreview);
-	const hasRefreshThumbnails = Boolean(refreshThumbnails);
-	const hasLoadThumbnail = Boolean(loadThumbnail);
-	// Do not poll a new fixture with the previous fixture’s source IDs during
-	// the render before its first inspection completes.
-	const [snapshot, setSnapshot] = useState<{
-		endpointKey: string;
-		inspection: MediaServerInspection;
-	} | null>(null);
-	const inspection = snapshot?.endpointKey === endpointKey
-		? snapshot.inspection
-		: EMPTY_MEDIA_INSPECTION;
-	const setInspection = useCallback(
-		(next: MediaServerInspection) => setSnapshot({ endpointKey, inspection: next }),
-		[endpointKey],
-	);
-	const [inspectionError, setInspectionError] = useState<string | null>(null);
-	const [draftFolderId, setDraftFolderId] = useState("");
-	const [draftFileId, setDraftFileId] = useState<string | null>(null);
-	const initializedDraftScope = useRef<string | null>(null);
-	const [thumbnailUrls, setThumbnailUrls] = useState<Record<string, string>>(
-		{},
-	);
-	const thumbnailUrlsRef = useRef(thumbnailUrls);
-	thumbnailUrlsRef.current = thumbnailUrls;
-
-	const reset = useCallback(() => {
-		setSnapshot(null);
-		setInspectionError(null);
-		setDraftFolderId("");
-		setDraftFileId(null);
-		initializedDraftScope.current = null;
-	}, []);
-
-	const initializeLayer = useCallback(
-		(nextLayerId: string) => {
-			if (nextLayerId === "master") {
-				setDraftFolderId("1");
-				setDraftFileId(null);
-				initializedDraftScope.current = fixtureId
-					? JSON.stringify([endpointKey, nextLayerId])
-					: null;
-				return;
-			}
-			const draft = mediaDraftForLayer(
-				inspection,
-				serverRef.current?.layers ?? [],
-				nextLayerId,
-			);
-			setDraftFolderId(draft?.folderId ?? "");
-			setDraftFileId(draft?.fileId ?? null);
-			initializedDraftScope.current = draft
-				? JSON.stringify([endpointKey, nextLayerId])
-				: null;
-		},
-		[endpointKey, fixtureId, inspection],
-	);
-
-	useInspectionPolling({
-		active,
-		fixtureId,
-		endpointKey,
-		serverRef,
-		layerId,
-		inspect: inspectRef,
-		hasInspect: Boolean(inspect),
-		reset,
-		setInspection,
-		setInspectionError,
-		setDraftFolderId,
-		setDraftFileId,
-		initializedDraftScope,
-	});
-
 	const previewSourceIds = inspection.preview_sources
 		.map((source) => source.id)
 		.join(",");
@@ -270,8 +185,29 @@ export function useMediaPaneData({
 		previewSourceIds,
 		refreshPreviewRef,
 	]);
+}
 
-	const draftFolder = Number(draftFolderId);
+function useMediaThumbnails(
+	active: boolean,
+	fixtureId: string | undefined,
+	endpointKey: string,
+	inspection: MediaServerInspection,
+	draftFolder: number,
+	refreshThumbnails: MediaPaneDataInput["refreshThumbnails"],
+	loadThumbnail: MediaPaneDataInput["loadThumbnail"],
+) {
+	const refreshThumbnailsRef = useRef(refreshThumbnails);
+	refreshThumbnailsRef.current = refreshThumbnails;
+	const loadThumbnailRef = useRef(loadThumbnail);
+	loadThumbnailRef.current = loadThumbnail;
+	const hasRefreshThumbnails = Boolean(refreshThumbnails);
+	const hasLoadThumbnail = Boolean(loadThumbnail);
+	const [thumbnailUrls, setThumbnailUrls] = useState<Record<string, string>>(
+		{},
+	);
+	const thumbnailUrlsRef = useRef(thumbnailUrls);
+	thumbnailUrlsRef.current = thumbnailUrls;
+
 	const visibleFiles = useMemo(
 		() => inspection.files.filter((file) => file.folder_id === draftFolder),
 		[draftFolder, inspection.files],
@@ -343,6 +279,96 @@ export function useMediaPaneData({
 				URL.revokeObjectURL(url);
 		},
 		[],
+	);
+	return { thumbnailUrls, visibleFiles };
+}
+
+export function useMediaPaneData({
+	active,
+	server,
+	layerId,
+	inspect,
+	refreshPreview,
+	refreshThumbnails,
+	loadThumbnail,
+}: MediaPaneDataInput) {
+	const fixtureId = server?.fixture_id;
+	const endpointKey = mediaServerEndpointKey(server);
+	const serverRef = useRef(server);
+	serverRef.current = server;
+	const inspectRef = useRef(inspect);
+	inspectRef.current = inspect;
+	// Do not poll a new fixture with the previous fixture’s source IDs during
+	// the render before its first inspection completes.
+	const [snapshot, setSnapshot] = useState<{
+		endpointKey: string;
+		inspection: MediaServerInspection;
+	} | null>(null);
+	const inspection = snapshot?.endpointKey === endpointKey
+		? snapshot.inspection
+		: EMPTY_MEDIA_INSPECTION;
+	const setInspection = useCallback(
+		(next: MediaServerInspection) => setSnapshot({ endpointKey, inspection: next }),
+		[endpointKey],
+	);
+	const [inspectionError, setInspectionError] = useState<string | null>(null);
+	const [draftFolderId, setDraftFolderId] = useState("");
+	const [draftFileId, setDraftFileId] = useState<string | null>(null);
+	const initializedDraftScope = useRef<string | null>(null);
+
+	const reset = useCallback(() => {
+		setSnapshot(null);
+		setInspectionError(null);
+		setDraftFolderId("");
+		setDraftFileId(null);
+		initializedDraftScope.current = null;
+	}, []);
+
+	const initializeLayer = useCallback(
+		(nextLayerId: string) => {
+			if (nextLayerId === "master") {
+				setDraftFolderId("1");
+				setDraftFileId(null);
+				initializedDraftScope.current = fixtureId
+					? JSON.stringify([endpointKey, nextLayerId])
+					: null;
+				return;
+			}
+			const draft = mediaDraftForLayer(
+				inspection,
+				serverRef.current?.layers ?? [],
+				nextLayerId,
+			);
+			setDraftFolderId(draft?.folderId ?? "");
+			setDraftFileId(draft?.fileId ?? null);
+			initializedDraftScope.current = draft
+				? JSON.stringify([endpointKey, nextLayerId])
+				: null;
+		},
+		[endpointKey, fixtureId, inspection],
+	);
+
+	useInspectionPolling({
+		active,
+		fixtureId,
+		endpointKey,
+		serverRef,
+		layerId,
+		inspect: inspectRef,
+		hasInspect: Boolean(inspect),
+		reset,
+		setInspection,
+		setInspectionError,
+		setDraftFolderId,
+		setDraftFileId,
+		initializedDraftScope,
+	});
+
+	const draftFolder = Number(draftFolderId);
+	useOutputPreviews(active, fixtureId, endpointKey, inspection, refreshPreview);
+	const { thumbnailUrls, visibleFiles } = useMediaThumbnails(
+		active, fixtureId, endpointKey, inspection, draftFolder,
+		refreshThumbnails, loadThumbnail,
 	);
 
 	return {

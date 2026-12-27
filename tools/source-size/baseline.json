@@ -17,7 +17,6 @@
     "apps/light-desktop/src/windows/MacrosWindow.tsx::javascript:function:MacrosWindow:5b369b29975b:1": 218,
     "apps/light-desktop/src/windows/media/MediaPaneSurface.tsx::javascript:function:MediaPaneSurface:06a5f3ccb809:1": 247,
     "apps/light-desktop/src/windows/media/useMediaPaneActions.ts::javascript:function:useMediaPaneActions:416e44b57e4b:1": 171,
-    "apps/light-desktop/src/windows/media/useMediaPaneData.ts::javascript:function:useMediaPaneData:9153a6569927:1": 210,
     "apps/light-desktop/src/windows/MediaPaneWindow.tsx::javascript:function:MediaPaneWindow:524b4c7a99c2:1": 196,
     "apps/light-desktop/src/windows/stageWindow/StageVizSettings.tsx::javascript:function:StageVizSettings:1bf5d18db46a:1": 200,
     "apps/light-desktop/src/windows/TimecodeRuntimeWindow.tsx::javascript:function:TimecodeEditor:7b955907b986:1": 292,
