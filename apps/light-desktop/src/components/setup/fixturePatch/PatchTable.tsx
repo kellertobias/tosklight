@@ -26,7 +26,7 @@ import {
 	beginSplitAddressEditFromContextMenu,
 	selectSplitAddress,
 } from "./editSession";
-import { requestFixtureDelete, selectPatchFixture } from "./fixtureActions";
+import { requestFixtureDelete } from "./fixtureActions";
 import { FixtureIcon, MultiPatchBranch } from "./fixtureDisplay";
 import { fixtureDisplayId } from "./fixtureIds";
 import { LightSourceCell } from "./LightSourceAppearance";
@@ -35,7 +35,7 @@ import { showPatchDeleteTargetProps } from "./showPatchDelete";
 import {
 	beginMultipatchEdit,
 	beginMultipatchEditFromContextMenu,
-	beginMultipatchVectorEditFromContextMenu,
+	beginPhysicalVectorEdit,
 	PRIMARY_PHYSICAL_PATCH,
 	selectPhysicalPatchRow,
 } from "./multipatchActions";
@@ -82,7 +82,12 @@ function PatchColumnHeader({ column }: { column: string }) {
 	);
 }
 
-function selectPatchRows(controller: PatchController, ids: string[], additive: boolean) {
+function selectPatchRows(
+	controller: PatchController,
+	ids: string[],
+	additive: boolean,
+	physicalRows: (string | null)[],
+) {
 	const { selection, ui } = controller;
 	if (!selection.actions || !selection.orderedFixtureIds) return;
 	const hits = new Set(ids);
@@ -92,10 +97,24 @@ function selectPatchRows(controller: PatchController, ids: string[], additive: b
 	ui.setSelectedFixture(last);
 	ui.selectionAnchor.current = last;
 	ui.setEditingSplit(null);
-	ui.physicalSelectionAnchor.current = last ? PRIMARY_PHYSICAL_PATCH : null;
+	// Within one fixture, every hit row is an independent physical target.
+	// Across fixtures the existing logical selection still addresses primaries.
+	const targets = fixtures.length === 1
+		? physicalRows.map((copy) => copy ?? PRIMARY_PHYSICAL_PATCH)
+		: last ? [PRIMARY_PHYSICAL_PATCH] : [];
+	const physical = applyMarqueeSelection(
+		ui.physicalSelectionIds,
+		targets,
+		additive && ui.physicalSelectionFixture === last,
+	);
+	const anchor = targets.at(-1) ?? null;
+	ui.physicalSelectionAnchor.current = anchor;
 	ui.setPhysicalSelectionFixture(last);
-	ui.setPhysicalSelectionIds(last ? [PRIMARY_PHYSICAL_PATCH] : []);
-	controller.patch.selectPatchInstance(last ? { fixtureId: last, multipatchInstanceId: null } : null);
+	ui.setPhysicalSelectionIds(physical);
+	controller.patch.selectPatchInstance(last ? {
+		fixtureId: last,
+		multipatchInstanceId: anchor === PRIMARY_PHYSICAL_PATCH ? null : anchor,
+	} : null);
 	void selection.actions.replace({
 		resolvedFixtures: applyMarqueeSelection(
 			[...selection.orderedFixtureIds], orderedFixtureSelectionIds(fixtures), additive,
@@ -108,7 +127,7 @@ export function PatchTable() {
 	const marquee = useFixtureMarquee(
 		".patch-table-wrap",
 		controller.selection.actions && !controller.appState.patchSetArmed && !controller.deleteTarget.armed
-			? (ids, additive) => selectPatchRows(controller, ids, additive)
+			? (...args) => selectPatchRows(controller, ...args)
 			: null,
 	);
 	return (
@@ -168,7 +187,9 @@ function FixtureRow({ fixture }: { fixture: PatchedFixture }) {
 	const controller = usePatchController();
 	const selectedFixtureIds = controller.selection.fixtureIds;
 	const selected =
-		selectedFixtureIds?.has(fixture.fixture_id) ||
+		controller.ui.physicalSelectionFixture === fixture.fixture_id && fixture.multipatch?.length
+		? controller.ui.physicalSelectionIds.includes(PRIMARY_PHYSICAL_PATCH)
+		: selectedFixtureIds?.has(fixture.fixture_id) ||
 		fixture.logical_heads.some((head) =>
 			selectedFixtureIds?.has(head.fixture_id),
 		) ||
@@ -183,19 +204,9 @@ function FixtureRow({ fixture }: { fixture: PatchedFixture }) {
 			aria-busy={pending || undefined}
 			tabIndex={-1}
 			{...showPatchDeleteTargetProps(controller.deleteTarget.armed && !pending, () => requestFixtureDelete(controller, fixture))}
-			onClick={(event) => {
-				controller.patch.selectPatchInstance({
-					fixtureId: fixture.fixture_id,
-					multipatchInstanceId: null,
-				});
-				selectPhysicalPatchRow(
-					controller,
-					fixture,
-					PRIMARY_PHYSICAL_PATCH,
-					event,
-				);
-				selectPatchFixture(controller, fixture, event);
-			}}
+			onClick={(event) =>
+				selectPhysicalPatchRow(controller, fixture, PRIMARY_PHYSICAL_PATCH, event)
+			}
 		>
 			<FixtureIdentityCells fixture={fixture} />
 			<Shown column="patch">
@@ -363,55 +374,9 @@ function FixturePatchCell({ fixture }: { fixture: PatchedFixture }) {
 }
 
 function FixtureTransformCells({ fixture }: { fixture: PatchedFixture }) {
-	const controller = usePatchController();
 	return (
 		<>
-			{(["x", "y", "z"] as const).map((axis) => (
-				<Shown column={`location_${axis}`} key={`location-${axis}`}>
-				<td className="patch-secondary">
-					<Button
-						className="patch-value"
-						aria-label={`Location ${axis.toUpperCase()} ${fixtureDisplayId(fixture)}`}
-						onClick={() => armEdit(controller, fixture, "location", axis)}
-						onContextMenu={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-							beginFixtureEdit(
-								controller,
-								fixture,
-								"location",
-								axis,
-							);
-						}}
-					>
-						{((fixture.location?.[axis] ?? 0) / 1000).toFixed(3)} m
-					</Button>
-				</td>
-				</Shown>
-			))}
-			{(["x", "y", "z"] as const).map((axis) => (
-				<Shown column={`rotation_${axis}`} key={`rotation-${axis}`}>
-				<td className="patch-secondary">
-					<Button
-						className="patch-value"
-						aria-label={`Rotation ${axis.toUpperCase()} ${fixtureDisplayId(fixture)}`}
-						onClick={() => armEdit(controller, fixture, "rotation", axis)}
-						onContextMenu={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-							beginFixtureEdit(
-								controller,
-								fixture,
-								"rotation",
-								axis,
-							);
-						}}
-					>
-						{Number((fixture.rotation?.[axis] ?? 0).toFixed(3))}°
-					</Button>
-				</td>
-				</Shown>
-			))}
+			<VectorCells fixture={fixture} />
 			<FootprintCells fixture={fixture} />
 			<SceneryOptionCells fixture={fixture} />
 			<ModelScaleCell fixture={fixture} />
@@ -687,23 +652,21 @@ function MultiPatchRow({
 }) {
 	const controller = usePatchController();
 	const selected =
-		controller.patch.selectedPatchInstance?.fixtureId === fixture.fixture_id &&
+		controller.ui.physicalSelectionFixture === fixture.fixture_id
+			? controller.ui.physicalSelectionIds.includes(instance.id)
+			: controller.patch.selectedPatchInstance?.fixtureId === fixture.fixture_id &&
 		controller.patch.selectedPatchInstance.multipatchInstanceId === instance.id;
 	return (
 		<tr
 			data-multipatch-owner={fixture.fixture_id}
+			data-multipatch-id={instance.id}
 			className={`multipatch-row${selected ? " selected" : ""}`}
 			aria-label={`Multi-patch ${instance.name || instance.id}`}
 			tabIndex={-1}
 			{...showPatchDeleteTargetProps(controller.deleteTarget.armed && !controller.patch.pendingFixtureIds.has(fixture.fixture_id), () => requestFixtureDelete(controller, fixture, instance))}
-			onClick={(event) => {
-				controller.patch.selectPatchInstance({
-					fixtureId: fixture.fixture_id,
-					multipatchInstanceId: instance.id,
-				});
-				selectPhysicalPatchRow(controller, fixture, instance.id, event);
-				selectPatchFixture(controller, fixture, event);
-			}}
+			onClick={(event) =>
+				selectPhysicalPatchRow(controller, fixture, instance.id, event)
+			}
 		>
 			<Shown column="type">
 				<td className="patch-tree-cell">
@@ -757,7 +720,7 @@ function MultiPatchRow({
 			<Shown column="light_source">
 				<LightSourceCell fixture={fixture} instance={instance} />
 			</Shown>
-			<MultiPatchVectorCells fixture={fixture} instance={instance} />
+			<VectorCells fixture={fixture} instance={instance} />
 			<Shown column="footprint_width">{NO_MEASUREMENT}</Shown>
 			<Shown column="footprint_height">{NO_MEASUREMENT}</Shown>
 			<Shown column="footprint_depth">{NO_MEASUREMENT}</Shown>
@@ -776,79 +739,50 @@ function MultiPatchRow({
 	);
 }
 
-/** A multi-patch copy's own location and rotation, one cell per axis. */
-function MultiPatchVectorCells({
+/** Primary and copy rows share the same selection and SET/right-click path. */
+function VectorCells({
 	fixture,
-	instance,
+	instance = null,
 }: {
 	fixture: PatchedFixture;
-	instance: MultiPatchInstance;
+	instance?: MultiPatchInstance | null;
 }) {
 	const controller = usePatchController();
+	const target = instance ?? fixture;
+	const label = instance
+		? `multi-patch ${fixtureDisplayId(fixture)}`
+		: fixtureDisplayId(fixture);
 	return (
 		<>
-			{(["x", "y", "z"] as const).map((axis) => (
-				<Shown column={`location_${axis}`} key={`location-${axis}`}>
-				<td className="patch-secondary">
-					<Button
-						className="patch-value"
-						onClick={() =>
-							beginMultipatchEdit(
-								controller,
-								fixture,
-								instance,
-								"location",
-								axis,
-							)
-						}
-						onContextMenu={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-							beginMultipatchVectorEditFromContextMenu(
-								controller,
-								fixture,
-								instance,
-								"location",
-								axis,
-							);
-						}}
-					>
-						{(instance.location[axis] / 1000).toFixed(3)} m
-					</Button>
-				</td>
-				</Shown>
-			))}
-			{(["x", "y", "z"] as const).map((axis) => (
-				<Shown column={`rotation_${axis}`} key={`rotation-${axis}`}>
-				<td className="patch-secondary">
-					<Button
-						className="patch-value"
-						onClick={() =>
-							beginMultipatchEdit(
-								controller,
-								fixture,
-								instance,
-								"rotation",
-								axis,
-							)
-						}
-						onContextMenu={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-							beginMultipatchVectorEditFromContextMenu(
-								controller,
-								fixture,
-								instance,
-								"rotation",
-								axis,
-							);
-						}}
-					>
-						{Number(instance.rotation[axis].toFixed(3))}°
-					</Button>
-				</td>
-				</Shown>
-			))}
+			{(["location", "rotation"] as const).flatMap((kind) =>
+				(["x", "y", "z"] as const).map((axis) => {
+					const value = target[kind]?.[axis] ?? 0;
+					const name = kind === "location" ? "Location" : "Rotation";
+					const edit = () => beginPhysicalVectorEdit(controller, fixture, instance, kind, axis);
+					return (
+						<Shown column={`${kind}_${axis}`} key={`${kind}-${axis}`}>
+							<td className="patch-secondary">
+								<Button
+									className="patch-value"
+									aria-label={`${name} ${axis.toUpperCase()} ${label}`}
+									onClick={() => {
+										if (controller.appState.patchSetArmed) edit();
+									}}
+									onContextMenu={(event) => {
+										event.preventDefault();
+										event.stopPropagation();
+										edit();
+									}}
+								>
+									{kind === "location"
+										? `${(value / 1000).toFixed(3)} m`
+										: `${Number(value.toFixed(3))}°`}
+								</Button>
+							</td>
+						</Shown>
+					);
+				}),
+			)}
 		</>
 	);
 }

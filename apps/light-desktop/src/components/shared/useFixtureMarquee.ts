@@ -6,7 +6,11 @@ import {
 } from "react";
 import "./fixtureMarquee.css";
 
-type SelectRows = (ids: string[], additive: boolean) => void;
+type SelectRows = (
+	ids: string[],
+	additive: boolean,
+	physicalRows: (string | null)[],
+) => void;
 
 function rectangle(start: PointerEvent, end: PointerEvent, bounds: DOMRect) {
 	const left = Math.max(bounds.left, Math.min(start.clientX, end.clientX));
@@ -24,6 +28,9 @@ function hitRows(viewport: HTMLElement, box: ReturnType<typeof rectangle>) {
 		header?.getBoundingClientRect().bottom ?? box.top,
 	);
 	const ids = new Set<string>();
+	// Keep copy identity for Show Patch. The Programmer and Fixture Sheet
+	// still see a single logical owner for all physical copies.
+	const physicalRows: (string | null)[] = [];
 	const rows = viewport.querySelectorAll<HTMLElement>(
 		"[data-fixture-id], [data-multipatch-owner]",
 	);
@@ -37,9 +44,12 @@ function hitRows(viewport: HTMLElement, box: ReturnType<typeof rectangle>) {
 		)
 			continue;
 		const id = row.dataset.fixtureId ?? row.dataset.multipatchOwner;
-		if (id) ids.add(id);
+		if (id) {
+			ids.add(id);
+			physicalRows.push(row.dataset.multipatchId ?? null);
+		}
 	}
-	return [...ids];
+	return { ids: [...ids], physicalRows };
 }
 
 function beginMarquee(
@@ -92,8 +102,8 @@ function beginMarquee(
 		const dragging = overlay.isConnected;
 		cancel();
 		if (dragging) {
-			const ids = hitRows(viewport, rectangle(start, event, bounds));
-			commit(ids, start.ctrlKey || start.metaKey);
+			const { ids, physicalRows } = hitRows(viewport, rectangle(start, event, bounds));
+			commit(ids, start.ctrlKey || start.metaKey, physicalRows);
 		}
 	}
 
@@ -168,7 +178,7 @@ export function useFixtureMarquee(
 				() => {
 					cancel.current = null;
 				},
-				(ids, additive) => current.current?.(ids, additive),
+				(...args) => current.current?.(...args),
 			);
 		},
 		onClickCapture(event: MouseEvent<HTMLElement>) {

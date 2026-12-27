@@ -18,6 +18,10 @@ DMX output or configuring a network route. The window keeps its own camera.
 
 In **Show Patch**, select the fixtures, then right-click the **Layer** cell of any selected fixture or press `[SET]` and touch the cell. Choose a layer in the sidebar. The whole selection moves together, including selected fixtures hidden by the current layer filter. Choose **Default** to return them to the default layer. Editing a row outside the selection moves just that fixture.
 
+## Spread physical copies
+
+In **Show Patch**, select the main row and its multi-patch copies together. Open a Location or Rotation axis on a selected row and enter a range. Each selected physical lamp takes one position in the spread. The copies still share one programming ID.
+
 ## Leave a gap in a spread
 
 Select six fixtures in order. Open **Location X** on a selected row and enter \`-4 THRU -2 + 2 THRU 4\`. Press Enter. The first three fixtures go to −4, −3 and −2 metres. The next three go to 2, 3 and 4 metres.

@@ -1,4 +1,7 @@
 import { splitSpread, splitSpreadError } from "@tosklight/ui/input";
+import { applyStageSelection } from "../../../windows/stageSelection";
+import { beginFixtureEdit } from "./editSession";
+import { selectPatchFixture } from "./fixtureActions";
 import { isVisualOnly } from "../patchUtils";
 import type { MultiPatchInstance, SplitPatch } from "../../../api/types";
 import { defaultInstalledFixtureAppearance } from "../../../features/patch/model";
@@ -57,23 +60,38 @@ export function selectPhysicalPatchRow(
 	physicalId: string,
 	event: PatchRowMouseEvent,
 ) {
+	const { ui } = controller;
+	if (controller.appState.patchSetArmed) return;
 	const ordered = [
 		PRIMARY_PHYSICAL_PATCH,
 		...(fixture.multipatch ?? []).map((instance) => instance.id),
 	];
-	const sameFixture =
-		controller.ui.physicalSelectionFixture === fixture.fixture_id;
-	const anchor = controller.ui.physicalSelectionAnchor.current;
-	if (event.shiftKey && sameFixture && anchor) {
-		const from = ordered.indexOf(anchor);
-		const to = ordered.indexOf(physicalId);
-		if (from >= 0 && to >= 0)
-			controller.ui.setPhysicalSelectionIds(
-				ordered.slice(Math.min(from, to), Math.max(from, to) + 1),
-			);
-	} else controller.ui.setPhysicalSelectionIds([physicalId]);
-	controller.ui.setPhysicalSelectionFixture(fixture.fixture_id);
-	controller.ui.physicalSelectionAnchor.current = physicalId;
+	const sameFixture = ui.physicalSelectionFixture === fixture.fixture_id;
+	const additive = event.ctrlKey || event.metaKey;
+	const ids = applyStageSelection({
+		fixtureId: physicalId,
+		orderedFixtureIds: ordered,
+		selectedFixtureIds: sameFixture
+			? ui.physicalSelectionIds.filter((id) => ordered.includes(id))
+			: [],
+		anchorFixtureId: sameFixture ? ui.physicalSelectionAnchor.current : null,
+		additive,
+		range: event.shiftKey,
+	});
+	ui.setPhysicalSelectionIds(ids);
+	ui.setPhysicalSelectionFixture(fixture.fixture_id);
+	if (!event.shiftKey || !sameFixture) ui.physicalSelectionAnchor.current = physicalId;
+	const last = ids.at(-1);
+	controller.patch.selectPatchInstance(last ? {
+		fixtureId: fixture.fixture_id,
+		multipatchInstanceId: last === PRIMARY_PHYSICAL_PATCH ? null : last,
+	} : null);
+	// Adding another copy or removing one of several must not toggle the
+	// logical fixture out of the Programmer while a physical row remains.
+	if (sameFixture && additive && ids.length && ui.physicalSelectionIds.length)
+		return;
+	selectPatchFixture(controller, fixture, event);
+
 }
 
 export function beginMultipatchEdit(
@@ -170,28 +188,32 @@ function panTiltChoice(
 	);
 }
 
-export function beginMultipatchVectorEditFromContextMenu(
+export function beginPhysicalVectorEdit(
 	controller: PatchController,
 	fixture: PatchController["data"]["all"][number],
-	instance: MultiPatchInstance,
+	instance: MultiPatchInstance | null,
 	kind: "location" | "rotation",
 	axis: "x" | "y" | "z",
 ) {
+	const { ui } = controller;
+	const id = instance?.id ?? PRIMARY_PHYSICAL_PATCH;
 	const selected =
-		controller.ui.physicalSelectionFixture === fixture.fixture_id &&
-		controller.ui.physicalSelectionIds.includes(instance.id)
-			? controller.ui.physicalSelectionIds
-			: [instance.id];
-	controller.ui.setEditError("");
-	controller.ui.setSelectedFixture(fixture.fixture_id);
-	controller.ui.setEditText(
-		String(
-			kind === "location" ? instance[kind][axis] / 1_000 : instance[kind][axis],
-		),
-	);
-	controller.ui.setMultipatchEdit({
+		ui.physicalSelectionFixture === fixture.fixture_id &&
+		ui.physicalSelectionIds.includes(id)
+			? ui.physicalSelectionIds
+			: [id];
+	if (!instance && selected.length === 1) {
+		beginFixtureEdit(controller, fixture, kind, axis);
+		return;
+	}
+	const vector = (instance ?? fixture)[kind] ?? { x: 0, y: 0, z: 0 };
+	ui.setEditError("");
+	ui.setSelectedFixture(fixture.fixture_id);
+	ui.setVector(vector);
+	ui.setEditText(String(kind === "location" ? vector[axis] / 1_000 : vector[axis]));
+	ui.setMultipatchEdit({
 		fixtureId: fixture.fixture_id,
-		instanceId: instance.id,
+		instanceId: id,
 		kind,
 		axis,
 		physicalTargets: selected,
@@ -218,6 +240,11 @@ export async function saveMultipatchVectorInput(
 	const targets = edit.physicalTargets?.length
 		? edit.physicalTargets
 		: [edit.instanceId];
+	const available = new Set((fixture.multipatch ?? []).map((copy) => copy.id));
+	if (targets.some((id) => id !== PRIMARY_PHYSICAL_PATCH && !available.has(id))) {
+		controller.ui.setEditError("A selected copy was removed. Select the rows again.");
+		return;
+	}
 	const points = /THRU|\+/i.test(value)
 		? splitSpread(value, targets.length)
 		: value.trim() && Number.isFinite(Number(value))
@@ -247,7 +274,7 @@ export async function saveMultipatchVectorInput(
 						degrees: values[0],
 					},
 		);
-		if (changed) controller.ui.setMultipatchEdit(null);
+		if (changed) closeMultipatchEdit(controller);
 		return;
 	}
 	let primary = fixture[kind] ?? { x: 0, y: 0, z: 0 };
@@ -269,10 +296,14 @@ export async function saveMultipatchVectorInput(
 			: instance,
 	);
 	const changes = byTarget.has(PRIMARY_PHYSICAL_PATCH)
-		? { [kind]: primary, multipatch }
+		? {
+				[kind]: primary,
+				...(kind === "location" ? { stage_position_set: true } : {}),
+				multipatch,
+			}
 		: { multipatch };
 	if (await controller.patch.updateFixture(fixture.fixture_id, changes))
-		controller.ui.setMultipatchEdit(null);
+		closeMultipatchEdit(controller);
 }
 
 export async function saveMultipatchEdit(
@@ -472,6 +503,8 @@ function singleAddressChanges(
 }
 
 export function closeMultipatchEdit(controller: PatchController) {
+	if (controller.appState?.patchSetArmed)
+		controller.dispatch({ type: "SET_PATCH_ARMED", value: false });
 	controller.ui.setEditError("");
 	controller.ui.setMultipatchEdit(null);
 }
