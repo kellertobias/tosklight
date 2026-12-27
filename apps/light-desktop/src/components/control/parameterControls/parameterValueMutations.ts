@@ -1,3 +1,4 @@
+import { parameterGroupId, parameterReadIds } from "./positionTargets";
 import type { ColorAdoptionInput } from "../../../api/colorAdoptionWire";
 import type { ProgrammingComponentEdit } from "../../../api/familyEncoderModels";
 import type { ProgrammerValueIntentOperation } from "../../../api/programmingComponentEditWire";
@@ -54,7 +55,7 @@ type IndexedPresetMutationTargets = ReadonlyArray<{
 }>;
 
 function fixtureTargets(projection: ParameterProjection, attribute: string) {
-	return projection.selectedGroupId
+	return parameterGroupId(projection, attribute)
 		? []
 		: (projection.supportedFixtureIdsByAttribute.get(attribute) ?? []);
 }
@@ -75,13 +76,14 @@ export function setParameterMutations(
 	value: AttributeValue,
 	timingOverride?: ProgrammerValueTiming,
 ) {
+	const groupId = parameterGroupId(projection, attribute);
 	const timing =
 		timingOverride ?? parameterValueTiming(projection.programmerFadeMillis);
-	if (projection.selectedGroupId)
+	if (groupId)
 		return [
 			{
 				action: "set_group",
-				groupId: projection.selectedGroupId,
+				groupId,
 				attribute,
 				value,
 				timing,
@@ -103,8 +105,9 @@ export function setParameterRangeMutations(
 	attribute: string,
 	percentages: readonly number[],
 ) {
+	const groupId = parameterGroupId(projection, attribute);
 	const points = percentages.map(normalizePercentage);
-	if (projection.selectedGroupId)
+	if (groupId)
 		return setParameterMutations(projection, attribute, {
 			kind: "spread",
 			value: points,
@@ -139,14 +142,15 @@ export function releaseParameterMutations(
 	projection: ParameterProjection,
 	attribute: string,
 ) {
-	if (projection.selectedGroupId)
+	const groupId = parameterGroupId(projection, attribute);
+	if (groupId)
 		return projection.groupProgrammerValues.some(
 			(entry) => entry.attribute === attribute,
 		)
 			? ([
 					{
 						action: "release_group",
-						groupId: projection.selectedGroupId,
+						groupId,
 						attribute,
 					},
 				] satisfies ProgrammerValuesMutation[])
@@ -156,7 +160,7 @@ export function releaseParameterMutations(
 			.filter((entry) => entry.attribute === attribute)
 			.map((entry) => entry.fixtureId),
 	);
-	return projection.selectedFixtureIds.flatMap((fixtureId) =>
+	return parameterReadIds(projection, attribute).flatMap((fixtureId) =>
 		valuedFixtures.has(fixtureId)
 			? ([
 					{
@@ -186,9 +190,10 @@ export function submitParameterStep(
 	requestId: () => string = () => crypto.randomUUID(),
 	undoGroup?: string | null,
 ) {
+	const groupId = parameterGroupId(projection, attribute);
 	if (
 		!actions ||
-		(!projection.selectedGroupId && fixtureTargets(projection, attribute).length === 0)
+		(!groupId && fixtureTargets(projection, attribute).length === 0)
 	)
 		return Promise.resolve(null);
 	if (!actions.applyIntent) {
@@ -214,8 +219,8 @@ export function submitParameterStep(
 	return actions.applyIntent({
 		requestId: requestId(),
 		fixtureIds: fixtureTargets(projection, attribute),
-		...(projection.selectedGroupId
-			? { groupId: projection.selectedGroupId }
+		...(groupId
+			? { groupId }
 			: {}),
 		attribute,
 		operation: { type: "relative_step", delta },
@@ -235,16 +240,17 @@ export function submitParameterAbsoluteIntent(
 	requestId: () => string = () => crypto.randomUUID(),
 	undoGroup?: string | null,
 ) {
+	const groupId = parameterGroupId(projection, attribute);
 	if (
 		!actions?.applyIntent ||
-		(!projection.selectedGroupId && fixtureTargets(projection, attribute).length === 0)
+		(!groupId && fixtureTargets(projection, attribute).length === 0)
 	)
 		return null;
 	return actions.applyIntent({
 		requestId: requestId(),
 		fixtureIds: fixtureTargets(projection, attribute),
-		...(projection.selectedGroupId
-			? { groupId: projection.selectedGroupId }
+		...(groupId
+			? { groupId }
 			: {}),
 		attribute,
 		operation: { type: "absolute_set", value },
@@ -273,17 +279,18 @@ export function submitParameterComponentEdits(
 		displayedSource?: DisplayedSource | null;
 	} = {},
 ) {
+	const groupId = parameterGroupId(projection, attribute, fixtureIds);
 	if (
 		!actions?.applyIntent ||
 		edits.length === 0 ||
-		(!projection.selectedGroupId && fixtureIds.length === 0)
+		(!groupId && fixtureIds.length === 0)
 	)
 		return null;
 	return actions.applyIntent({
 		requestId: options.requestId ?? crypto.randomUUID(),
-		fixtureIds: projection.selectedGroupId ? [] : fixtureIds,
-		...(projection.selectedGroupId
-			? { groupId: projection.selectedGroupId }
+		fixtureIds: groupId ? [] : fixtureIds,
+		...(groupId
+			? { groupId }
 			: {}),
 		attribute,
 		operation: { type: "component_edits", edits },

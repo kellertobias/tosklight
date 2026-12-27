@@ -141,6 +141,7 @@ fn pages(
 ) -> FamilyEncoderPagesSnapshot {
     let requested: Vec<FixtureId> = fixtures.iter().map(|f| f.fixture_id).collect();
     family_encoder_pages(&FamilyEncoderInputs {
+        position_controls: &|_| false,
         fixtures,
         requested: &requested,
         supported_contract: contract,
@@ -365,6 +366,7 @@ fn unknown_and_unsupporting_fixtures_are_kept_in_the_request_but_not_targeted() 
     let mut requested = vec![fixtures[0].fixture_id, FixtureId::new()];
     requested.push(fixtures[0].fixture_id);
     let snapshot = family_encoder_pages(&FamilyEncoderInputs {
+        position_controls: &|_| false,
         fixtures: &fixtures,
         requested: &requested,
         supported_contract: 1,
@@ -378,5 +380,61 @@ fn unknown_and_unsupporting_fixtures_are_kept_in_the_request_but_not_targeted() 
     );
     for family in &snapshot.families {
         assert!(family.fixture_ids.is_empty(), "{:?}", family.family);
+    }
+}
+
+#[test]
+fn shared_pan_tilt_follows_yokes_in_first_selected_order_while_color_stays_on_cells() {
+    let mut profile = read_fixture_package(include_bytes!(
+        "../../../../../../../assets/fixture-library/robe--robin-600x-ledwash.toskfixture"
+    ))
+    .unwrap();
+    profile.modes.retain(|mode| mode.name == "Mode 6");
+    apply_runtime_profile_compatibility(&mut profile);
+    let mut fixtures = Vec::new();
+    for number in 1..=2 {
+        let mut fixture = blank_patched(profile.resolved_definition(profile.modes[0].id).unwrap());
+        fixture.fixture_number = Some(number);
+        fixture.address = None;
+        fixture.universe = None;
+        reconcile_logical_heads(&mut fixture);
+        fixtures.push(fixture);
+    }
+    let engine = light_engine::Engine::new(light_programmer::ProgrammerRegistry::default());
+    engine
+        .replace_snapshot(light_engine::EngineSnapshot {
+            fixtures: fixtures.into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let snapshot = engine.snapshot();
+    let first = &snapshot.fixtures[0];
+    let second = &snapshot.fixtures[1];
+    let cells = [
+        second.logical_heads[0].fixture_id,
+        first.logical_heads[2].fixture_id,
+        second.logical_heads[1].fixture_id,
+        first.logical_heads[1].fixture_id,
+    ];
+    let pages = family_encoder_pages(&FamilyEncoderInputs {
+        fixtures: &snapshot.fixtures,
+        requested: &cells,
+        position_controls: &|id| engine.position_has_native_controls(&snapshot, id),
+        supported_contract: light_core::programming::PROGRAMMING_CONTRACT_VERSION,
+        presentation: ColorEncoderPresentation::EasyRgbw,
+        show_revision: snapshot.revision,
+    });
+    let yokes = [second.fixture_id.0, first.fixture_id.0];
+    let position = group(&pages, FamilyEncoderFamily::Position);
+    assert_eq!(position.fixture_ids, yokes);
+    for id in ["position.pan", "position.tilt", "position.target"] {
+        assert_eq!(component(position, id).fixture_ids, yokes);
+    }
+    let ids = cells.map(|id| id.0);
+    assert_eq!(pages.fixture_ids, ids);
+    assert_eq!(group(&pages, FamilyEncoderFamily::Color).fixture_ids, ids);
+    for owner in [first.fixture_id, second.fixture_id] {
+        assert!(engine.position_has_native_controls(&snapshot, owner));
+        assert!(engine.declared_default_position(&snapshot, owner).is_some());
     }
 }

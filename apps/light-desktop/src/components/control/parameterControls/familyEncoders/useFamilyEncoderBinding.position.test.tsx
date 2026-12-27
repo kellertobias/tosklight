@@ -98,13 +98,14 @@ function context(lane: "normal" | "preload", available = true): FamilyEncodersCo
 	};
 }
 
-async function mount(route: "normal" | "preload", values: unknown[], available = true, group?: typeof groupTarget) {
+async function mount(route: "normal" | "preload", values: unknown[], available = true, group?: typeof groupTarget, cells = false) {
 	const legacy = vi.fn(async () => null as unknown);
 	const value = context(route, available);
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<FamilyEncodersContextProvider value={value}>{children}</FamilyEncodersContextProvider>
 	);
 	const view = projection(route, values, group);
+	if (cells) view.selectedFixtureIds = ["cell-a", "cell-b", "cell-c"];
 	const hook = renderHook(
 		() => {
 			const familyEncoders = useFamilyEncoderBinding(view, "Position");
@@ -181,6 +182,16 @@ describe("Position encoders under the semantic contract", () => {
 		await waitFor(() => expect(sent(normal).at(-1)).toMatchObject({
 			operation: { edits: [{ kind: "scalar", component: { kind: component }, operation: { kind: "set", value: { kind: "value", value } } }] },
 		}));
+	});
+
+	it("addresses the two movement owners when hardware selects a group of three cells", async () => {
+		const normal = fakeWriter();
+		writers.normal = normal;
+		const { hook } = await mount("normal", [], true, groupTarget, true);
+		expect(hook.result.current.positionOwners).toEqual([FIXTURE_A, FIXTURE_B]);
+		hardware("encode/1", "up");
+		expect(sent(normal)[0]).toMatchObject({ fixtureIds: [FIXTURE_A, FIXTURE_B] });
+		expect(sent(normal)[0]).not.toMatchObject({ groupId: "7" });
 	});
 
 	it("hardware encode/1 while Target is active adopts the displayed pose with one activate_angles", async () => {

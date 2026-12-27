@@ -1,3 +1,4 @@
+import { parameterReadIds } from "./positionTargets";
 import { useEffect, useRef } from "react";
 import { attributeBands, steppedValue } from "./attributeBands";
 import {
@@ -134,7 +135,7 @@ export function useHardwareParameterEncoders(
 						value,
 						selectedChannelUnit(
 							projection.selectedFixtures,
-							projection.selectedFixtureIds,
+							parameterReadIds(projection, attribute),
 							attribute,
 						)?.unit ?? projection.attributeUnits.get(attribute),
 					)
@@ -143,7 +144,7 @@ export function useHardwareParameterEncoders(
 			// A wheel steps one slot per detent whichever surface the detent came from.
 			const bands = attributeBands(
 				projection.selectedFixtures,
-				projection.selectedFixtureIds,
+				parameterReadIds(projection, attribute),
 				attribute,
 			);
 			if (bands) {

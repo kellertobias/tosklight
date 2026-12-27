@@ -1,3 +1,4 @@
+import { positionGroupId } from "../../../control/parameterControls/positionTargets";
 import { useMemo, useRef } from "react";
 import { useProgrammerFadeMillis } from "../../../../features/configuration/ConfigurationState";
 import {
@@ -93,12 +94,12 @@ export function usePositionSpecialDialog(
 	selectedFixtureIds: readonly string[],
 ): Omit<PositionDialogProps, "onClose"> {
 	const selection = useProgrammingSelectionView(true);
-	const groupId = selectedGroupId(selection);
-	const { lane, values: fixtureValues, groupValues } = useLaneValues(selectedFixtureIds, groupId);
 	const group = positionFamilyGroup(useFamilyEncoderPages(selectedFixtureIds, true));
 	const panSlot = positionAxisSlot(group, "pan");
 	const tiltSlot = positionAxisSlot(group, "tilt");
 	const fixtureIds = panSlot?.fixture_ids ?? tiltSlot?.fixture_ids ?? EMPTY;
+	const groupId = positionGroupId(selectedGroupId(selection), selectedFixtureIds, fixtureIds);
+	const { lane, values: fixtureValues, groupValues } = useLaneValues(fixtureIds, groupId);
 	// TL-652: a group-held Position reads and edits like a fixture-held one.
 	const values = useMemo(
 		() => selectionPositionEntries({ fixtureValues, groupValues, groupId, fixtureIds }),

@@ -268,6 +268,7 @@ fn published_slots(
     let pages = super::family_encoder_pages::family_encoder_pages(
         &super::family_encoder_pages::FamilyEncoderInputs {
             fixtures: &snapshot.fixtures,
+            position_controls: &|id| engine.position_has_native_controls(&snapshot, id),
             requested: selected,
             supported_contract: engine.supported_programming_contract(),
             presentation: state.installation.configuration().color_presentation,
@@ -423,14 +424,22 @@ pub(super) fn apply_family_values_to_selection(
         delay_millis: timing.delay_millis,
     };
     for owner in &owners {
-        let lanes: Vec<(Option<String>, Vec<light_core::FixtureId>)> = if groups.is_empty() {
-            vec![(None, owner.fixtures.clone())]
-        } else {
-            groups
+        // A live group of cells does not include their yokes. Address the actual
+        // Position owners in this case without replacing the selection or group.
+        let shared_position = owner.owner == ProgrammingOwner::Position
+            && owner
+                .fixtures
                 .iter()
-                .map(|group| (Some(group.clone()), Vec::new()))
-                .collect()
-        };
+                .any(|id| !current.selected.contains(id));
+        let lanes: Vec<(Option<String>, Vec<light_core::FixtureId>)> =
+            if groups.is_empty() || shared_position {
+                vec![(None, owner.fixtures.clone())]
+            } else {
+                groups
+                    .iter()
+                    .map(|group| (Some(group.clone()), Vec::new()))
+                    .collect()
+            };
         for (group_id, fixture_ids) in lanes {
             let intent = light_application::ProgrammingValueIntent {
                 fixture_ids,

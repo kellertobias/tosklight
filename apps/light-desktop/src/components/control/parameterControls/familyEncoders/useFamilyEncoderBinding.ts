@@ -1,3 +1,4 @@
+import { positionGroupId } from "../positionTargets";
 import { useProgrammerCaptureModeView } from "../../../../features/programmerCaptureMode/ProgrammerCaptureModeView";
 import { capturesProgrammerWrites } from "../../../../features/programmerCaptureMode/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -90,6 +91,7 @@ export interface FamilyEncoderController {
 	semantic: boolean;
 	/** A semantic layout is in force for the current family. */
 	active: boolean;
+	positionOwners?: readonly string[];
 	page: number;
 	pageCountFor(family: ParameterFamily): number | null;
 	selectPage(family: ParameterFamily, page: number): void;
@@ -216,7 +218,7 @@ function programmedValues(
 	return selectionPositionEntries({
 		fixtureValues: projection.programmerValues as readonly ProgrammerValueEntry[],
 		groupValues: projection.groupProgrammerValues as readonly ProgrammerGroupValueEntry[],
-		groupId: projection.selectedGroupId,
+		groupId: positionGroupId(projection.selectedGroupId, projection.selectedFixtureIds, positionFixtures),
 		fixtureIds: positionFixtures,
 	});
 }
@@ -308,6 +310,7 @@ export function useFamilyEncoderBinding(
 			projection.programmerValues,
 			projection.groupProgrammerValues,
 			projection.selectedGroupId,
+			projection.selectedFixtureIds,
 			positionFixtures,
 		],
 	);
@@ -315,7 +318,14 @@ export function useFamilyEncoderBinding(
 	// uses ordinary centers, and Pending never borrows a Live frame.
 	const centers = projection.programmerValuesRoute === "normal" ? projection.centers : undefined;
 	const displayValues = useMemo(() => withDynamicCenters(values, centers), [values, centers]);
-	const target = () => editTarget(projection, values, positionFixtures);
+	const target = () => {
+		const edit = editTarget(projection, values, positionFixtures);
+		if (!edit || layout?.family !== "position") return edit;
+		return {
+			...edit,
+			groupId: positionGroupId(edit.groupId, projection.selectedFixtureIds, positionFixtures),
+		};
+	};
 	const withSlot = (
 		index: number,
 		run: (slot: FamilyEncoderComponentSlot, target: FamilyEncoderTarget) => void,
@@ -333,6 +343,7 @@ export function useFamilyEncoderBinding(
 	return {
 		semantic,
 		active: Boolean(layout),
+		positionOwners: layout?.family === "position" ? positionFixtures : undefined,
 		page,
 		pageCountFor: (name) => layouts.get(name)?.pages.length ?? null,
 		selectPage: (name, next) => {

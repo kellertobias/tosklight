@@ -53,6 +53,24 @@ function projection(
 }
 
 describe("parameter value mutation builders", () => {
+	it("releases the programmed movement owners without changing the selected group", () => {
+		const view = projection({
+			selectedGroupId: "zones",
+			selectedFixtureIds: ["a.1", "a.2"],
+			supportedFixtureIdsByAttribute: new Map([["position", ["a"]]]),
+			programmerValues: [{
+				fixtureId: "a", attribute: "position",
+				value: { kind: "normalized", value: 0.5 },
+				fade: false, fadeMillis: null, delayMillis: null, programmerOrder: 1,
+			}],
+		});
+		expect(releaseParameterMutations(view, "position")).toEqual([
+			{ action: "release_fixture", fixtureId: "a", attribute: "position" },
+		]);
+		expect(setParameterMutations(view, "intensity", { kind: "normalized", value: 1 })[0])
+			.toMatchObject({ action: "set_group", groupId: "zones" });
+	});
+
 	it("keeps ordered fixture writes in one explicitly timed mutation list", () => {
 		expect(
 			setParameterMutations(projection(), "intensity", {

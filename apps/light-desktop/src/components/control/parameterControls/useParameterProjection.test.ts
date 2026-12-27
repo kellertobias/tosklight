@@ -29,6 +29,33 @@ function fixture(
 }
 
 describe("fixtureParameterTargets", () => {
+	it("uses shared motion once per fixture without absorbing other shared channels", () => {
+		const washes = ["a", "b"].map((id) =>
+			fixture(id, [
+				{ index: 0, shared: true, attributes: ["pan", "tilt", "intensity"] },
+				{ index: 1, shared: false, attributes: ["color.red"] },
+				{ index: 2, shared: false, attributes: ["color.red"] },
+			]),
+		);
+		const targets = fixtureParameterTargets(["b.2", "a.1", "b.1"], washes);
+		expect(targets.get("pan")).toEqual(["b", "a"]);
+		expect(targets.get("tilt")).toEqual(["b", "a"]);
+		expect(targets.has("intensity")).toBe(false);
+		expect(targets.get("color.red")).toEqual(["b.2", "a.1", "b.1"]);
+	});
+
+	it("keeps local axes and never borrows a sibling's movement", () => {
+		const targets = fixtureParameterTargets(["a.2"], [
+			fixture("a", [
+				{ index: 0, shared: true, attributes: ["pan"] },
+				{ index: 1, shared: false, attributes: ["tilt"] },
+				{ index: 2, shared: false, attributes: ["pan"] },
+			]),
+		]);
+		expect(targets.get("pan")).toEqual(["a.2"]);
+		expect(targets.has("tilt")).toBe(false);
+	});
+
 	it("preserves selection order while excluding fixtures and heads without an attribute", () => {
 		const fixtures = [
 			fixture("wash", [

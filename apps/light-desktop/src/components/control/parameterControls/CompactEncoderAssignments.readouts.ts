@@ -1,3 +1,4 @@
+import { parameterGroupId, parameterReadIds } from "./positionTargets";
 import { attributeScale } from "./attributeScale";
 import { formatNormalizedValue, parameterLabels } from "./model";
 import { familySlotUnsupported } from "./familyEncoders/familyEncoderBinding";
@@ -31,9 +32,9 @@ function legacyReadout(controller: ParameterController, attribute: string) {
 	if (discrete !== undefined) return { label, text: discrete };
 	const value = controller.programmerTarget(attribute) ?? controller.normalized.get(attribute);
 	const scale = attributeScale(controller, attribute, value ?? 0);
-	const entries = controller.selectedGroupId
+	const entries = parameterGroupId(controller, attribute)
 		? controller.groupProgrammerValues.filter((entry) => entry.attribute === attribute)
-		: controller.selectedFixtureIds.flatMap((id) => controller.programmerValues.filter((entry) => entry.fixtureId === id && entry.attribute === attribute));
+		: parameterReadIds(controller, attribute).flatMap((id) => controller.programmerValues.filter((entry) => entry.fixtureId === id && entry.attribute === attribute));
 	const spreads = entries.map((entry) => spreadPoints(entry.value));
 	if (spreads.some(Boolean)) {
 		const first = spreads[0];

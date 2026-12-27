@@ -1,3 +1,4 @@
+import { parameterGroupId, parameterReadIds } from "./positionTargets";
 import { type AttributeDomain, PERCENT_DOMAIN } from "./attributeDomain";
 import {
 	discreteProgrammerTarget,
@@ -49,9 +50,9 @@ export function normalizedParameterTarget(
 	projection: ParameterProjection,
 	attribute: string,
 ) {
-	if (projection.selectedGroupId)
+	if (parameterGroupId(projection, attribute))
 		return normalizedProgrammerTarget(groupEntry(projection, attribute)?.value);
-	for (const fixtureId of projection.selectedFixtureIds) {
+	for (const fixtureId of parameterReadIds(projection, attribute)) {
 		const target = normalizedProgrammerTarget(
 			fixtureEntry(projection, fixtureId, attribute)?.value,
 		);
@@ -63,9 +64,9 @@ export function discreteParameterTarget(
 	projection: ParameterProjection,
 	attribute: string,
 ) {
-	if (projection.selectedGroupId)
+	if (parameterGroupId(projection, attribute))
 		return discreteProgrammerTarget(groupEntry(projection, attribute)?.value);
-	for (const fixtureId of projection.selectedFixtureIds) {
+	for (const fixtureId of parameterReadIds(projection, attribute)) {
 		const target = discreteProgrammerTarget(
 			fixtureEntry(projection, fixtureId, attribute)?.value,
 		);
@@ -117,21 +118,21 @@ export function normalizedParameterDisplay(
 		normalizedProgrammerTarget(
 			fixtureEntry(projection, fixtureId, attribute)?.value,
 		) ?? projection.normalizedByFixture.get(fixtureId)?.get(attribute);
-	if (projection.selectedGroupId) {
+	if (parameterGroupId(projection, attribute)) {
 		const target = normalizedParameterTarget(projection, attribute);
 		if (target == null) return undefined;
 		return (
 			formatMediaAddresses([target]) ??
 			indexedFunctionLabel(
 				projection.selectedFixtures,
-				projection.selectedFixtureIds,
+				parameterReadIds(projection, attribute),
 				attribute,
 				() => target,
 			) ??
 			format(formatNormalizedValue(target, domain))
 		);
 	}
-	const values = projection.selectedFixtureIds.flatMap((fixtureId) => {
+	const values = parameterReadIds(projection, attribute).flatMap((fixtureId) => {
 		const value = valueFor(fixtureId);
 		return value == null ? [] : [value];
 	});
@@ -139,7 +140,7 @@ export function normalizedParameterDisplay(
 		formatMediaAddresses(values) ??
 		indexedFunctionLabel(
 			projection.selectedFixtures,
-			projection.selectedFixtureIds,
+			parameterReadIds(projection, attribute),
 			attribute,
 			valueFor,
 		) ??
@@ -151,10 +152,10 @@ export function discreteParameterDisplay(
 	projection: ParameterProjection,
 	attribute: string,
 ) {
-	if (projection.selectedGroupId)
+	if (parameterGroupId(projection, attribute))
 		return discreteParameterTarget(projection, attribute);
 	return formatDiscreteValues(
-		projection.selectedFixtureIds.flatMap((fixtureId) => {
+		parameterReadIds(projection, attribute).flatMap((fixtureId) => {
 			const entry = fixtureEntry(projection, fixtureId, attribute);
 			const value = entry
 				? discreteProgrammerTarget(entry.value)
@@ -168,7 +169,7 @@ export function hasParameterValue(
 	projection: ParameterProjection,
 	attribute: string,
 ) {
-	return projection.selectedGroupId
+	return parameterGroupId(projection, attribute)
 		? projection.groupProgrammerValues.some(
 				(entry) => entry.attribute === attribute,
 			)

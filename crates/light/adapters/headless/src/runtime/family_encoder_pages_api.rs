@@ -51,6 +51,7 @@ async fn family_encoder_pages(
     let pages = super::family_encoder_pages::family_encoder_pages(
         &super::family_encoder_pages::FamilyEncoderInputs {
             fixtures: &snapshot.fixtures,
+            position_controls: &|id| engine.position_has_native_controls(&snapshot, id),
             requested: &requested,
             supported_contract: engine.supported_programming_contract(),
             presentation,

@@ -23,6 +23,7 @@ import {
 	projectPushTurnPlacements,
 	resolveAnchoredEncoderPage,
 } from "./attributeEncoderPages";
+import { isPositionAttribute } from "./positionTargets";
 import { dynamicCenters } from "./dynamicCenters";
 import { type ParameterFamily, parameterFamilies } from "./model";
 import {
@@ -93,10 +94,19 @@ export function fixtureParameterTargets(
 					(head) => head.index === logicalHead.head_index,
 				)
 			: fixture.definition.heads.filter((head) => head.shared);
-		for (const parameter of heads.flatMap((head) => head.parameters)) {
-			const targets = result.get(parameter.attribute) ?? [];
-			if (!targets.includes(selectedFixtureId)) targets.push(selectedFixtureId);
-			result.set(parameter.attribute, targets);
+		const own = new Set(heads.flatMap((head) => head.parameters.map((p) => p.attribute)));
+		const add = (attribute: string, id: string) => {
+			const targets = result.get(attribute) ?? [];
+			if (!targets.includes(id)) targets.push(id);
+			result.set(attribute, targets);
+		};
+		for (const attribute of own) add(attribute, selectedFixtureId);
+		if (!logicalHead) continue;
+		for (const head of fixture.definition.heads) {
+			if (!head.shared) continue;
+			for (const { attribute } of head.parameters)
+				if (isPositionAttribute(attribute) && !own.has(attribute))
+					add(attribute, fixture.fixture_id);
 		}
 	}
 	return result;
@@ -106,9 +116,12 @@ export function useResolvedValues(
 	visualization: VisualizationSnapshot | null,
 	selectedFixtureIds: readonly string[],
 	fixtures: ReturnType<typeof useSelectedPatchedFixtures>,
+	selection?: ReadonlySet<string>,
 ) {
 	return useMemo(() => {
 		const selected = new Set(selectedFixtureIds);
+		const relevant = (id: string, attribute: string) =>
+			!selection || selection.has(id) || isPositionAttribute(attribute);
 		const centers = dynamicCenters(visualization?.dynamic_stack, selected);
 		const normalized = new Map<string, number>();
 		const normalizedByFixture = new Map<string, Map<string, number>>();
@@ -118,11 +131,14 @@ export function useResolvedValues(
 		for (const fixtureId of selectedFixtureIds) {
 			const defaults = defaultsByFixture.get(fixtureId);
 			if (!defaults) continue;
-			normalizedByFixture.set(fixtureId, new Map(defaults));
+			normalizedByFixture.set(fixtureId, selection && !selection.has(fixtureId)
+				? new Map([...defaults].filter(([key]) => isPositionAttribute(key)))
+				: new Map(defaults));
 		}
 		// Animated attributes read their ordinary base even when two heads have
 		// different phases. A missing base leaves the profile default in place.
 		const apply = (entry: VisualizationSnapshot["values"][number]) => {
+			if (!relevant(entry.fixture_id, entry.attribute)) return;
 			if (entry.value.kind === "normalized") {
 				const values = normalizedByFixture.get(entry.fixture_id) ?? new Map();
 				values.set(entry.attribute, entry.value.value);
@@ -156,7 +172,7 @@ export function useResolvedValues(
 			discreteByFixture,
 			centers,
 		};
-	}, [visualization, selectedFixtureIds, fixtures]);
+	}, [visualization, selectedFixtureIds, fixtures, selection]);
 }
 
 function fixtureParameterDefaults(
@@ -229,6 +245,56 @@ function placedRegistry(
 	return projectPushTurnPlacements(placed);
 }
 
+function useScopedProgrammer(
+	selectedFixtureIds: readonly string[],
+	selectedGroup: string | null,
+	supported: ReturnType<typeof useSupportedAttributes>,
+	active: boolean,
+) {
+	// Subscribe to shared movement owners without adding their other channels
+	// to the selection, color controls or intensity readouts.
+	const scope = useMemo(() => {
+		const selected = new Set(selectedFixtureIds);
+		const ids = new Set(selected);
+		for (const [attribute, owners] of supported.fixtureIdsByAttribute)
+			if (isPositionAttribute(attribute))
+				for (const id of owners) ids.add(id);
+		return {
+			ids: ids.size === selected.size ? selectedFixtureIds : [...ids],
+			selected,
+		};
+	}, [selectedFixtureIds, supported]);
+	const captureMode = useProgrammerCaptureModeView(active);
+	const preloadCaptureActive = capturesProgrammerWrites(captureMode);
+	const normalValuesView = useParameterProgrammerValues(
+		scope.ids,
+		selectedGroup,
+		active && captureMode !== null && !preloadCaptureActive,
+	);
+	const preloadValuesView = useParameterPreloadValues(
+		scope.ids,
+		selectedGroup,
+		active && preloadCaptureActive,
+	);
+	const programmerValuesView = captureMode
+		? preloadCaptureActive
+			? preloadValuesView
+			: normalValuesView
+		: null;
+	const programmer = useMemo(() => {
+		const view = programmerValuesView;
+		if (!view || scope.ids === selectedFixtureIds) return view;
+		const relevant = (entry: { fixtureId: string; attribute: string }) =>
+			scope.selected.has(entry.fixtureId) || isPositionAttribute(entry.attribute);
+		return {
+			...view,
+			fixtureValues: view.fixtureValues.filter(relevant),
+			dynamicValues: view.dynamicValues.filter(relevant),
+		};
+	}, [programmerValuesView, scope, selectedFixtureIds]);
+	return { scope, captureMode, preloadCaptureActive, programmer };
+}
+
 export function useParameterProjection(
 	family: ParameterFamily,
 	page = 1,
@@ -263,37 +329,23 @@ export function useParameterProjection(
 		() => positionAxisRepresentation(selectedFixtures, "tilt"),
 		[selectedFixtures],
 	);
-	const captureMode = useProgrammerCaptureModeView(active);
-	const preloadCaptureActive = capturesProgrammerWrites(captureMode);
-	const normalValuesView = useParameterProgrammerValues(
-		selectedFixtureIds,
-		selectedGroup,
-		active && captureMode !== null && !preloadCaptureActive,
-	);
-	const preloadValuesView = useParameterPreloadValues(
-		selectedFixtureIds,
-		selectedGroup,
-		active && preloadCaptureActive,
-	);
-	const programmerValuesView = captureMode
-		? preloadCaptureActive
-			? preloadValuesView
-			: normalValuesView
-		: null;
-	const visualization = useVisualization(active, selectedFixtureIds);
 	const supported = useSupportedAttributes(
 		selectedFixtures,
 		selectedFixtureIds,
 		selectedGroup,
 		active,
 	);
+	const { scope, captureMode, preloadCaptureActive, programmer } =
+		useScopedProgrammer(selectedFixtureIds, selectedGroup, supported, active);
+	const visualization = useVisualization(active, scope.ids);
 	const programmerFadeMillis = useProgrammerFadeMillis();
 	const directEntryUsesProgrammerFade = useDirectEntryUsesProgrammerFade();
 	const registry = useAttributeRegistry();
 	const values = useResolvedValues(
 		visualization,
-		selectedFixtureIds,
+		scope.ids,
 		selectedFixtures,
+		scope.selected,
 	);
 	const encoderGroups = useMemo(
 		() =>
@@ -356,13 +408,13 @@ export function useParameterProjection(
 				? ("preload" as const)
 				: ("normal" as const)
 			: null,
-		programmerValuesReady: programmerValuesView?.ready ?? false,
+		programmerValuesReady: programmer?.ready ?? false,
 		programmerValues:
-			programmerValuesView?.fixtureValues ?? EMPTY_PROGRAMMER_VALUES,
+			programmer?.fixtureValues ?? EMPTY_PROGRAMMER_VALUES,
 		groupProgrammerValues:
-			programmerValuesView?.groupValues ?? EMPTY_PROGRAMMER_VALUES,
+			programmer?.groupValues ?? EMPTY_PROGRAMMER_VALUES,
 		dynamicProgrammerValues:
-			programmerValuesView?.dynamicValues ?? EMPTY_PROGRAMMER_VALUES,
+			programmer?.dynamicValues ?? EMPTY_PROGRAMMER_VALUES,
 		...values,
 		encoderGroups,
 		encoderPage: resolvedPage,

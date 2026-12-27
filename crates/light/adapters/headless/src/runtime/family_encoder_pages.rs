@@ -28,6 +28,7 @@ use light_wire::v2::programming_intent as intent;
 pub(super) struct FamilyEncoderInputs<'a> {
     pub fixtures: &'a [PatchedFixture],
     pub requested: &'a [FixtureId],
+    pub position_controls: &'a dyn Fn(FixtureId) -> bool,
     pub supported_contract: u16,
     pub presentation: wire::ColorEncoderPresentation,
     pub show_revision: u64,
@@ -39,7 +40,7 @@ pub(super) fn family_encoder_pages(
     let selection: Vec<SelectedFixture<'_>> = inputs
         .requested
         .iter()
-        .filter_map(|id| SelectedFixture::resolve(inputs.fixtures, *id))
+        .filter_map(|id| SelectedFixture::resolve(inputs, *id))
         .collect();
     let semantic_contract = light_core::programming::PROGRAMMING_CONTRACT_VERSION;
     wire::FamilyEncoderPagesSnapshot {
@@ -62,27 +63,49 @@ struct SelectedFixture<'a> {
     id: FixtureId,
     definition: &'a FixtureDefinition,
     head: Option<u16>,
+    position_owner: Option<FixtureId>,
 }
 
 impl<'a> SelectedFixture<'a> {
-    fn resolve(fixtures: &'a [PatchedFixture], id: FixtureId) -> Option<Self> {
-        fixtures.iter().find_map(|fixture| {
-            if fixture.fixture_id == id {
-                return Some(Self {
-                    id,
-                    definition: &fixture.definition,
-                    head: None,
-                });
-            }
-            fixture
-                .logical_heads
-                .iter()
-                .find(|head| head.fixture_id == id)
-                .map(|head| Self {
-                    id,
-                    definition: &fixture.definition,
-                    head: Some(head.head_index),
-                })
+    fn resolve(inputs: &FamilyEncoderInputs<'a>, id: FixtureId) -> Option<Self> {
+        inputs.fixtures.iter().find_map(|fixture| {
+            let head = if fixture.fixture_id == id {
+                None
+            } else {
+                Some(
+                    fixture
+                        .logical_heads
+                        .iter()
+                        .find(|head| head.fixture_id == id)?
+                        .head_index,
+                )
+            };
+            let mut selected = Self {
+                id,
+                definition: &fixture.definition,
+                head,
+                position_owner: None,
+            };
+            // A lens can own the physical Position model even when the channels are
+            // on a shared head. Otherwise a cell without motors uses its own yoke,
+            // never a sibling's independently movable head.
+            selected.position_owner =
+                if selected.has("pan") || selected.has("tilt") || (inputs.position_controls)(id) {
+                    Some(id)
+                } else if head.is_some()
+                    && fixture.definition.heads.iter().any(|head| {
+                        head.shared
+                            && head
+                                .parameters
+                                .iter()
+                                .any(|parameter| matches!(&*parameter.attribute.0, "pan" | "tilt"))
+                    })
+                {
+                    Some(fixture.fixture_id)
+                } else {
+                    None
+                };
+            Some(selected)
         })
     }
 
@@ -101,7 +124,7 @@ impl<'a> SelectedFixture<'a> {
 
     fn has_owner(&self, owner: ProgrammingOwner) -> bool {
         match owner {
-            ProgrammingOwner::Position => self.has("pan") || self.has("tilt"),
+            ProgrammingOwner::Position => self.position_owner.is_some(),
             ProgrammingOwner::Focus => self.has("focus"),
             ProgrammingOwner::Zoom => self.has("zoom"),
             ProgrammingOwner::Color => self.parameters().any(|parameter| {
@@ -311,6 +334,21 @@ fn page(
 
 fn position_group(selection: &[SelectedFixture<'_>]) -> wire::FamilyEncoderGroup {
     use ProgrammingComponent as P;
+    // Keep the first occurrence of each mechanism in selection order for spreads
+    // and relative edits. Other families continue to address the selected cells.
+    let mut seen = std::collections::HashSet::new();
+    let owners: Vec<_> = selection
+        .iter()
+        .filter_map(|fixture| {
+            let id = fixture.position_owner?;
+            seen.insert(id).then_some(SelectedFixture {
+                id,
+                head: if id == fixture.id { fixture.head } else { None },
+                ..*fixture
+            })
+        })
+        .collect();
+    let selection = &owners;
     let slot = |s: SlotSpec| component_slot(selection, &s);
     wire::FamilyEncoderGroup {
         family: wire::FamilyEncoderFamily::Position,

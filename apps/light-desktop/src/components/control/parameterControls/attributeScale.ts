@@ -1,3 +1,4 @@
+import { parameterReadIds } from "./positionTargets";
 import { attributeBands, bandLabel, steppedValue } from "./attributeBands";
 import {
 	type AttributeDomain,
@@ -32,7 +33,7 @@ export function attributeScale(
 ): AttributeScale {
 	const channelUnit = selectedChannelUnit(
 		controller.selectedFixtures,
-		controller.selectedFixtureIds,
+		parameterReadIds(controller, attribute),
 		attribute,
 	);
 	const domain = attributeDomain(
@@ -42,7 +43,7 @@ export function attributeScale(
 	);
 	const bands = attributeBands(
 		controller.selectedFixtures,
-		controller.selectedFixtureIds,
+		parameterReadIds(controller, attribute),
 		attribute,
 	);
 	return {

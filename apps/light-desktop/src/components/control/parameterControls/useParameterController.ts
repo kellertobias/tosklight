@@ -49,6 +49,14 @@ export function parameterTargetForShiftDigit(
 	return family[key] ? { type: "family", family: family[key] } : null;
 }
 
+// The semantic Position slot owns release and held-value checks too.
+function withPositionOwners(projection: ParameterProjection, owners?: readonly string[]) {
+	if (!owners) return projection;
+	const targets = new Map(projection.supportedFixtureIdsByAttribute);
+	targets.set("position", [...owners]);
+	return { ...projection, supportedFixtureIdsByAttribute: targets };
+}
+
 function createParameterActions(
 	projection: ParameterProjection,
 	valueActions: ReturnType<typeof useParameterValueActions>,
@@ -139,10 +147,10 @@ export function useParameterController(
 		active,
 		effectiveAnchor,
 	);
-	const valueActions = useParameterValueActions(projection);
-	const rawActions = createParameterActions(projection, valueActions);
-	const actions = rawActions;
 	const familyEncoders = useFamilyEncoderBinding(projection, family);
+	const valueProjection = withPositionOwners(projection, familyEncoders.positionOwners);
+	const valueActions = useParameterValueActions(valueProjection);
+	const actions = createParameterActions(valueProjection, valueActions);
 	useHardwareParameterEncoders(
 		{ ...projection, ...familyEncoders.overrides, active: projection.active && bindHardware && encoderContext === "programmer" && !dynamicsMode },
 		{ ...actions, familyEncoderDetent: familyEncoders.detent },
