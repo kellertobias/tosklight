@@ -35,6 +35,8 @@ import {
 	frameOverlapsShowSwitch,
 	laneSourceCadenceGaps,
 	latestChangingFrameDidNotSettle,
+	nativeLiveRecreation,
+	nativeContinuityFrames,
 } from "./stage-frame-continuity.mjs";
 import {
 	countFixtureInstances,
@@ -2558,14 +2560,16 @@ function evaluateNativeStage(
 		visibleChanged:
 			presentedSources.has(frame) && Number.isFinite(frame.sourceToSettledCanvasMs),
 	}));
+	const liveRecreation = nativeLiveRecreation(changeMarkedFrames, complete.nativeStage?.liveRecreation);
+	const continuous = nativeContinuityFrames(changeMarkedFrames, liveRecreation);
 	const presentationGaps = changingPresentationGaps(
-		changeMarkedFrames,
+		continuous,
 		runtime.applicationSuspend,
 		runtime.showSwitch,
 		null,
 	);
 	const sourceCadenceGaps = laneSourceCadenceGaps(
-		changeMarkedFrames,
+		continuous,
 		runtime.applicationSuspend,
 		runtime.showSwitch,
 		null,
@@ -2593,7 +2597,7 @@ function evaluateNativeStage(
 		);
 	failures.push(...controlStageFrameFailures(frames));
 	const rendererRestarts = countNativeRendererRestarts(frames);
-	if (rendererRestarts < 1)
+	if (rendererRestarts < 1 || !liveRecreation)
 		failures.push(
 			"the native renderer teardown/recreation exercise did not recover",
 		);
@@ -2695,6 +2699,7 @@ function evaluateNativeStage(
 		resources: {
 			frames: frames.length,
 			rendererRestarts,
+			liveRecreation,
 			nativeSurfaceSizes: [...liveSizes],
 			cpuFrameP95Ms: percentile(cpuSamples, 95),
 			// Historical source-deduplicated rows cannot estimate GPU-frame percentiles.
@@ -2725,7 +2730,7 @@ function evaluateNativeStage(
 function firstSourcePresentations(frames) {
 	const presented = new Set();
 	return frames.filter((frame) => {
-		const identity = `${frame.paneId}\u0000${frame.sourceFrame}`;
+		const identity = `${frame.paneId}\u0000${frame.attachmentId}\u0000${frame.sourceFrame}`;
 		if (presented.has(identity)) return false;
 		presented.add(identity);
 		return true;

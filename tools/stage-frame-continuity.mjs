@@ -170,3 +170,35 @@ function frameSourceAt(frame) {
 	const parsed = Date.parse(frame.sourceGeneratedAt);
 	return Number.isFinite(parsed) ? parsed : frame.receivedAt;
 }
+
+// The benchmark explicitly unmounts only the Live pane. Require evidence on
+// both sides of that action before splitting continuity. An unexpected helper
+// restart (or a Preload stall at the same time) is still a measured gap.
+export function nativeLiveRecreation(frames, action) {
+	const { releasedAt, requestedAt } = action ?? {};
+	if (!Number.isFinite(releasedAt) || !Number.isFinite(requestedAt) || requestedAt <= releasedAt)
+		return null;
+	const live = frames.filter((frame) => frame.lane === "normal" && frame.attachmentId &&
+		Number.isFinite(frame.sourceToSettledCanvasMs) && Number.isFinite(frame.settledCanvasSubmittedAt))
+		.sort((a, b) => a.settledCanvasSubmittedAt - b.settledCanvasSubmittedAt);
+	const previous = live.findLast((frame) => frame.settledCanvasSubmittedAt <= releasedAt);
+	const next = live.find((frame) => frame.settledCanvasSubmittedAt >= requestedAt);
+	if (!previous || !next || previous.attachmentId === next.attachmentId) return null;
+	return {
+		releasedAt, requestedAt,
+		previousAttachment: previous.attachmentId,
+		nextAttachment: next.attachmentId,
+		firstPresentationAt: next.settledCanvasSubmittedAt,
+		reopenToFirstFrameMs: next.settledCanvasSubmittedAt - requestedAt,
+		sourceGapMs: frameSourceAt(next) - frameSourceAt(previous),
+		presentationGapMs: next.settledCanvasSubmittedAt - previous.settledCanvasSubmittedAt,
+	};
+}
+
+export function nativeContinuityFrames(frames, recreation) {
+	if (!recreation) return frames;
+	return frames.map((frame) =>
+		frame.lane === "normal" && frame.settledCanvasSubmittedAt >= recreation.firstPresentationAt
+			? { ...frame, claimActivation: 1 }
+			: frame);
+}

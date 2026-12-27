@@ -165,6 +165,20 @@ describe("packaged benchmark Stage mode", () => {
 		).toHaveLength(1);
 	});
 
+	it("records actual Live release and recreation times separately from continuous Preload", async () => {
+		await mount(true);
+		const start = Date.now() + config.controlDurationSeconds * 1_000;
+		await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+		await act(async () => { await vi.advanceTimersByTimeAsync(1_050); });
+		expect(screen.getAllByTestId("stage")).toHaveLength(1);
+		await act(async () => { await vi.advanceTimersByTimeAsync(375); });
+		expect(screen.getAllByTestId("stage")).toHaveLength(2);
+		await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+		expect(samples().find((sample) => sample.kind === "complete")).toMatchObject({
+			nativeStage: { liveRecreation: { releasedAt: start + 1_050, requestedAt: start + 1_425 } },
+		});
+	});
+
 	it("records host query errors without inventing successful empty observations", async () => {
 		mock.take.mockRejectedValueOnce(new Error("host unavailable"));
 		await mount();

@@ -6,6 +6,8 @@ import {
 	frameOverlapsContextRecovery,
 	laneSourceCadenceGaps,
 	latestChangingFrameDidNotSettle,
+	nativeLiveRecreation,
+	nativeContinuityFrames,
 } from "./stage-frame-continuity.mjs";
 
 test("a superseded interpolation still contributes its first visible canvas submission", () => {
@@ -136,3 +138,22 @@ function frame(sourceFrame, sourceOffset, firstLatency, settledLatency) {
 		visibleChanged: true,
 	};
 }
+
+test("only the commanded Live teardown splits the lane and retains the actual reopen delay", () => {
+	const live = (id, offset, attachmentId) => ({
+		...frame(id, offset, 5, 5), lane: "normal", attachmentId, sourceToSettledCanvasMs: 5,
+	});
+	const frames = [
+		live(1, 0, "before"), live(2, 100, "before"), live(3, 1500, "after"),
+		live(4, 1900, "unexpected"), frame(1, 0, 5, 5), frame(2, 1500, 5, 5),
+	];
+	const action = { releasedAt: 1150, requestedAt: 2150 };
+	const recovery = nativeLiveRecreation(frames, action);
+	assert.equal(recovery.reopenToFirstFrameMs, 355);
+	assert.equal(recovery.sourceGapMs, 1400);
+	assert.deepEqual(laneSourceCadenceGaps(nativeContinuityFrames(frames, recovery)), [100, 400, 1500]);
+	assert.equal(nativeLiveRecreation(frames, null), null);
+	assert.equal(nativeLiveRecreation(frames.slice(0, 2), action), null);
+	assert.equal(nativeLiveRecreation(frames.map((f) => ({ ...f, attachmentId: "same" })), action), null);
+	assert.deepEqual(laneSourceCadenceGaps(nativeContinuityFrames(frames, null)), [100, 1400, 400, 1500]);
+});

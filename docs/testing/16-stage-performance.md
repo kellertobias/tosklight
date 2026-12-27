@@ -20,6 +20,8 @@ Run active, static, camera-moving, hidden and revealed conditions separately. St
 
 ## STAGE-PERF-001 — Default Stage latency and output isolation
 
+During the deliberate Live pane teardown, record the release and reopen times, both attachment IDs, the full source and presentation gaps and the time to the first populated frame. Split Live cadence only across that recorded transition. Require a new attachment and populated frames on both sides. Continue measuring Preload, unexpected restarts and output scheduling throughout the exercise.
+
 Build the packaged desk through the authoritative build workflow, then run `npm run benchmark:packaged-stage -- 300 default-stage`. Record application identity, OS, native GPU/backend, drawable resolution, Control wireframe view, and show/look. Both Live and Follow Preload lanes must sustain the 10 Hz source cadence independently. Source-to-reported-native-frame p95 must be at most 120 ms; no changing frame or presentation gap may exceed 200 ms. Verify every presented Control frame is Draft quality in wireframe 3D or one of the five orthographic 2D views; full rendering belongs to Architect. Exercise native drawable resize/recovery, renderer teardown/recreation, a paused visualization consumer, show switching, and application suspension where supported. The five-minute Stage window must not introduce output deadline misses/send errors or regress scheduler p99 by more than 1 ms or 5 percent against the paired no-Stage window.
 
 ## STAGE-PERF-002 — 500-instance bounded delivery and resource release

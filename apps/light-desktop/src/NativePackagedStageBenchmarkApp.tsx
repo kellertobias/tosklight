@@ -66,6 +66,7 @@ function appendNativeFrames(
 		const previous = latestByPane.get(frame.paneId);
 		if (
 			previous &&
+			frame.attachmentId === previous.attachmentId &&
 			frame.sequence > previous.sequence &&
 			frame.sourceFrame === previous.sourceFrame &&
 			frame.quality === previous.quality &&
@@ -103,7 +104,13 @@ function retainNativeObservations(
 	}
 }
 
+interface LiveRecreation {
+	releasedAt: number;
+	requestedAt: number | null;
+}
+
 interface NativeObservationContext {
+	liveRecreation: { current: LiveRecreation | null };
 	captureExercise?: PackagedStageCaptureExercise | null;
 	phases: { current: BaselinePhaseReport | null };
 	phaseRun: { current: Promise<void> | null };
@@ -297,6 +304,7 @@ async function finishNativeBenchmark(
 		activeUiSurfaces: benchmarkSurfaces(config),
 		nativeStage: {
 			stageStartedEpochMillis: context.stageBeganAt.current,
+			liveRecreation: context.liveRecreation.current,
 			stageCompletedEpochMillis,
 			requestedStageDurationMillis: config.durationSeconds * 1_000,
 			observationPolicy: nativeBenchmarkObservationPolicy(config),
@@ -399,6 +407,7 @@ function NativeBenchmark({ config, captureExercise }: { config: PackagedStageBen
 	const finishing = useRef(false);
 	const readiness = useRef(new NativeStageReadiness());
 	const stageBeganAt = useRef<number | null>(null);
+	const liveRecreation = useRef<LiveRecreation | null>(null);
 	const latestFrameByPane = useRef(new Map<string, NativeFrameSample>());
 	const timeline = useRef<Array<Record<string, unknown>>>([]);
 	const startedAt = useRef<string | null>(null);
@@ -406,6 +415,7 @@ function NativeBenchmark({ config, captureExercise }: { config: PackagedStageBen
 		config.baselineQuality ?? "draft",
 	);
 	const observation: NativeObservationContext = {
+		liveRecreation,
 		captureExercise,
 		phases, phaseRun, samplingPaused,
 		config,
@@ -489,7 +499,7 @@ function NativeBenchmark({ config, captureExercise }: { config: PackagedStageBen
 		return () => window.clearTimeout(finish);
 	}, [config, desktop, stageEnabled, stageMode, prepared, captureExercise]);
 
-	useNativeStageLifecycle(config, stageMode, stageEnabled, stageBeganAt, dispatch, setLiveVisible, setSurfaceInset);
+	useNativeStageLifecycle(config, stageMode, stageEnabled, stageBeganAt, liveRecreation, dispatch, setLiveVisible, setSurfaceInset);
 
 	return (
 		<NativeBenchmarkSurfaces
@@ -505,7 +515,8 @@ function NativeBenchmark({ config, captureExercise }: { config: PackagedStageBen
 
 function useNativeStageLifecycle(
     config: PackagedStageBenchmarkConfig, stageMode: boolean, stageEnabled: boolean,
-    stageBeganAt: { current: number | null }, dispatch: ReturnType<typeof useApp>["dispatch"],
+    stageBeganAt: { current: number | null }, liveRecreation: NativeObservationContext["liveRecreation"],
+    dispatch: ReturnType<typeof useApp>["dispatch"],
     setLiveVisible: (visible: boolean) => void, setSurfaceInset: (inset: boolean) => void,
 ) {
 	useEffect(() => {
@@ -522,9 +533,15 @@ function useNativeStageLifecycle(
 		);
 		const releaseAt = Math.min(15_000, config.durationSeconds * 350);
 		const resizeAt = Math.min(8_000, config.durationSeconds * 150);
-		const release = window.setTimeout(() => setLiveVisible(false), releaseAt);
+		const release = window.setTimeout(() => {
+			liveRecreation.current = { releasedAt: Date.now(), requestedAt: null };
+			setLiveVisible(false);
+		}, releaseAt);
 		const recreate = window.setTimeout(
-			() => setLiveVisible(true),
+			() => {
+				if (liveRecreation.current) liveRecreation.current.requestedAt = Date.now();
+				setLiveVisible(true);
+			},
 			releaseAt + Math.max(250, lifecycleStep),
 		);
 		const resize = window.setTimeout(() => setSurfaceInset(true), resizeAt);
