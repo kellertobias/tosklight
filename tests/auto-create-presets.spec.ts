@@ -74,6 +74,15 @@ test("Auto-create presets fills free slots by family without changing existing p
 	};
 	await choose("Intensity");
 	await expect(auto).toHaveCount(0);
+	const tabs = () => pool.getByRole("tab").evaluateAll((buttons) =>
+		buttons.map((button) => Math.round(button.getBoundingClientRect().left)),
+	);
+	const initial = await tabs();
+	await choose("Color");
+	await expect(auto).toBeVisible();
+	expect(await tabs()).toEqual(initial);
+	const bounds = (await auto.boundingBox())!;
+	expect(bounds.x + bounds.width).toBeLessThanOrEqual(initial[0] + 1);
 	await generate("Color", "Created 15 Color presets");
 	await expect(pool.getByText("Red", { exact: true })).toBeVisible();
 	await expect(pool.getByText("Custom white", { exact: true })).toBeVisible();

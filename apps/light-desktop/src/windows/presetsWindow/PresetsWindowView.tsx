@@ -84,6 +84,12 @@ export function PresetWindowHeader({
 				info={compact ? undefined : { primary: `${family} presets` }}
 				groups={[
 					{
+						id: "preset-create",
+						actions: isAutoPresetFamily(family)
+							? [{ id: "auto-create", label: "Auto-create presets", onPress: () => setCreating(true) }]
+							: [],
+					},
+					{
 						id: "preset-family",
 						kind: "tabs",
 						activeId: family,
@@ -99,9 +105,6 @@ export function PresetWindowHeader({
 						id: "preset-related",
 						actions: [
 							{ id: "groups", label: "Groups", onPress: onOpenGroups },
-							...(isAutoPresetFamily(family)
-								? [{ id: "auto-create", label: "Auto-create presets", onPress: () => setCreating(true) }]
-								: []),
 						],
 					},
 				]}
