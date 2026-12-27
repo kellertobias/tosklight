@@ -252,9 +252,6 @@ vi.mock("./fixtureSheetProjection", () => ({
 		preloadVisualization: null,
 	}),
 }));
-vi.mock("./fixtureSheetStep", () => ({
-	createFixtureStepPresenter: () => () => ({}),
-}));
 vi.mock("@tosklight/ui/tables", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@tosklight/ui/tables")>();
 	return {
