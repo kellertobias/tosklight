@@ -21,33 +21,13 @@ pub(crate) fn set_current_window_fullscreen(
     if window.is_fullscreen().map_err(|error| error.to_string())? == fullscreen {
         return Ok(());
     }
-    #[cfg(target_os = "windows")]
-    let monitor = if fullscreen {
-        window
-            .current_monitor()
-            .map_err(|error| error.to_string())?
-    } else {
-        None
-    };
 
+    // Fullscreen already uses the monitor's outer bounds. A second set_size
+    // treats them as a client size on Windows and adds the native menu height,
+    // pushing the last keypad row below the monitor.
     window
         .set_fullscreen(fullscreen)
-        .map_err(|error| error.to_string())?;
-
-    // Tauri queues the fullscreen request on Windows. Explicitly apply the
-    // current monitor bounds to the native window as well, so the child webview
-    // has a full-size parent even if the queued transition leaves old bounds.
-    #[cfg(target_os = "windows")]
-    if let Some(monitor) = monitor {
-        window
-            .set_position(*monitor.position())
-            .map_err(|error| error.to_string())?;
-        window
-            .set_size(*monitor.size())
-            .map_err(|error| error.to_string())?;
-    }
-
-    Ok(())
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Serialize)]

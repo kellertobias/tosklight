@@ -31,7 +31,7 @@ const LABEL: &str = "main";
 /// `get_webview_window("main")` continues to find it.
 pub(crate) fn install(app: &mut tauri::App) -> tauri::Result<()> {
     crate::packaged_benchmark::validate_local_capture().map_err(std::io::Error::other)?;
-    let window = tauri::window::WindowBuilder::new(app, LABEL)
+    let builder = tauri::window::WindowBuilder::new(app, LABEL)
         .title(TITLE)
         // Benchmark windows are positioned on the chosen internal display before first show.
         .visible(
@@ -54,8 +54,14 @@ pub(crate) fn install(app: &mut tauri::App) -> tauri::Result<()> {
         // down here means the interface can stop painting it without anything looking different:
         // every part of the window the interface does not draw shows this instead of the desktop,
         // which is exactly what the page used to put there.
-        .background_color(tauri::window::Color(0x07, 0x09, 0x0c, 0xff))
-        .build()?;
+        .background_color(tauri::window::Color(0x07, 0x09, 0x0c, 0xff));
+
+    // At high DPI the requested desk can exceed the Windows work area. Fit and
+    // position it in the work area before sizing the child webview. A shadow
+    // would add an invisible resize border to the requested dimensions.
+    #[cfg(target_os = "windows")]
+    let builder = builder.shadow(false).prevent_overflow().center();
+    let window = builder.build()?;
 
     let size = window.inner_size()?;
     let scale = window.scale_factor()?;
