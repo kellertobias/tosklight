@@ -6,6 +6,7 @@ import { unpatchFixtureChanges } from "./patchModel";
 import {
 	fixtureSelectionIds,
 	orderedFixtureSelectionIds,
+	selectedPatchFixtures,
 	toggledFixtureSelection,
 } from "./selection";
 
@@ -34,15 +35,26 @@ export async function selectLayer(
 	layerId: string,
 ) {
 	const selected = controller.data.selected;
-	if (
-		selected &&
-		(await controller.patch.updateFixture(selected.fixture_id, {
-			layer_id: layerId,
-		}))
-	) {
-		controller.ui.setLayerModal(null);
-		controller.dispatch({ type: "SET_PATCH_ARMED", value: false });
+	if (!selected) return;
+	const selection = selectedPatchFixtures(
+		controller.data.all,
+		controller.selection.orderedFixtureIds ?? [],
+	);
+	const targets = selection.includes(selected) ? selection : [selected];
+	const moving = targets.filter((f) => (f.layer_id || "default") !== layerId);
+	const changes = { layer_id: layerId };
+	if (moving.length === 1) {
+		if (!(await controller.patch.updateFixture(moving[0].fixture_id, changes)))
+			return false;
+	} else if (moving.length > 1) {
+		const candidates = moving.map((fixture) =>
+			changedPatchFixtureCandidate(fixture, changes),
+		);
+		if (!(await controller.patch.patchFixtures(candidates))) return false;
 	}
+	controller.ui.setLayerModal(null);
+	controller.dispatch({ type: "SET_PATCH_ARMED", value: false });
+	return true;
 }
 
 export async function unpatchCurrentFixture(controller: PatchController) {

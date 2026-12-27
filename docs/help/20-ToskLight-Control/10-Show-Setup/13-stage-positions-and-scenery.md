@@ -14,6 +14,10 @@ DMX output or configuring a network route. The window keeps its own camera.
 
 ![Stage selection and view controls](../../assets/screenshots/workflows/stage-window-2d.png)
 
+## Assign a layer to several fixtures
+
+In **Show Patch**, select the fixtures, then right-click the **Layer** cell of any selected fixture or press `[SET]` and touch the cell. Choose a layer in the sidebar. The whole selection moves together, including selected fixtures hidden by the current layer filter. Choose **Default** to return them to the default layer. Editing a row outside the selection moves just that fixture.
+
 ## Place fixtures in a grid
 
 1. Open **Show > Show Patch** and select the fixtures in placement order. Drag across visible rows to select them in table order.

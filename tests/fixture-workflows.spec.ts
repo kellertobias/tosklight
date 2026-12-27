@@ -363,3 +363,48 @@ test("Fixture Sheet drag, additive drag and standalone pane settings @ui", async
 	await flushTitle(settings);
 	await button(settings, "Close settings").click();
 });
+
+test("Layer assignment follows the selection for right-click and SET @ui", async ({
+	page,
+	api,
+	show,
+	desk,
+}) => {
+	await desk.open(api.baseUrl);
+	await openPatch(page);
+	const patch = page.locator(".patch-window");
+	const rows = patch.locator("tr[data-fixture-id]");
+	const layers = patch.locator(".patch-layers");
+	await button(patch, "+ Add layer").click();
+	const add = page.locator(".patch-small-modal").filter({ hasText: "Add layer" });
+	await flushTitle(add);
+	await add.getByRole("textbox", { name: "Layer name" }).fill("Balcony");
+	await button(add, "Add layer").click();
+	await layers.getByRole("button", { name: /All fixtures/ }).click();
+	await expect(rows).toHaveCount(12);
+	await drag(page, rows, 0, 2);
+	await expect(patch.locator("tr.selected")).toHaveCount(3);
+	const ids = await rows.evaluateAll((items) => items.map((row) => row.dataset.fixtureId));
+	const original = (await api.patch()).fixtures;
+	const cell = (i: number) => rows.nth(i).locator("[data-patch-layer] button");
+	const balcony = layers.getByRole("button", { name: /Balcony/ });
+	const moved = async () => {
+		const after = (await api.patch()).fixtures;
+		return ids.filter((id) =>
+			after.find((f) => f.fixture_id === id)?.layer_id !==
+			original.find((f) => f.fixture_id === id)?.layer_id);
+	};
+	await cell(1).click({ button: "right" });
+	await balcony.click();
+	await expect.poll(moved).toEqual(ids.slice(0, 3));
+	await expect(cell(2)).toHaveText("Balcony");
+	await cell(3).click({ button: "right" });
+	await balcony.click();
+	await expect.poll(moved).toEqual(ids.slice(0, 4));
+	await button(page, "SET").click();
+	await cell(0).click();
+	await layers.getByRole("button", { name: /Default/ }).click();
+	await expect.poll(moved).toEqual([ids[3]]);
+	await api.openShow(show.id);
+	expect(await moved()).toEqual([ids[3]]);
+});

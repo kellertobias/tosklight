@@ -652,7 +652,7 @@ function SceneryOptionCells({ fixture }: { fixture: PatchedFixture }) {
 function FixtureLayerCell({ fixture }: { fixture: PatchedFixture }) {
 	const controller = usePatchController();
 	return (
-		<td className="patch-secondary">
+		<td className="patch-secondary" data-patch-layer>
 			<Button
 				className="patch-value"
 				onClick={() => {

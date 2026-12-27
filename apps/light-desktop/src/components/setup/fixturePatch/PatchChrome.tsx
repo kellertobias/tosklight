@@ -93,25 +93,44 @@ export function PatchHeader() {
 export function PatchLayers() {
 	const controller = usePatchController();
 	const { data, ui } = controller;
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
+	const selecting = ui.layerModal === "select";
+	const layers = selecting && !data.layers.some((layer) => layer.id === "default")
+		? [{ id: "default", name: "Default" }, ...data.layers]
+		: data.layers;
+	async function assign(id: string) {
+		setSaving(true);
+		setError("");
+		try {
+			if (!(await selectLayer(controller, id)))
+				setError("Could not assign the layer. Try again.");
+		} catch (reason) {
+			setError(reason instanceof Error ? reason.message : "Could not assign the layer.");
+		} finally {
+			setSaving(false);
+		}
+	}
 	return (
 		<aside className="patch-layers">
 			<h3>{ui.layerModal === "select" ? "Select layer" : "Layers"}</h3>
 			<Button
 				className={ui.activeLayer === "all" ? "active" : ""}
-				onClick={() =>
-					ui.layerModal === "select" ? undefined : ui.setActiveLayer("all")
-				}
+				disabled={selecting || saving}
+				onClick={() => ui.setActiveLayer("all")}
 			>
 				<b>All fixtures</b>
 				<span>{data.all.length}</span>
 			</Button>
-			{data.layers.map((layer) => (
+			{selecting && error && <p role="alert">{error}</p>}
+			{layers.map((layer) => (
 				<Button
 					key={layer.id}
+					disabled={saving}
 					className={ui.activeLayer === layer.id ? "active" : ""}
 					onClick={() =>
 						ui.layerModal === "select"
-							? void selectLayer(controller, layer.id)
+							? void assign(layer.id)
 							: ui.setActiveLayer(layer.id)
 					}
 				>
