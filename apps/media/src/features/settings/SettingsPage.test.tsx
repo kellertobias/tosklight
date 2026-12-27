@@ -691,9 +691,12 @@ describe("the settings page", () => {
 				screen.getByRole("button", { name: "1080p · 1920 × 1080" }),
 			).toBeVisible(),
 		);
-		expect(
-			screen.queryByRole("button", { name: "Revert to current settings" }),
-		).not.toBeInTheDocument();
+		// The draft resets immediately. The restart notice clears on server acknowledgement.
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("button", { name: "Revert to current settings" }),
+			).not.toBeInTheDocument(),
+		);
 	});
 
 	it("listens for Speed Groups among the other listen addresses", async () => {
