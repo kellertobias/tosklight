@@ -34,7 +34,6 @@ interface DynamicEditorSurfaceProps {
 	attributes: readonly { id: string; label: string; family: string }[];
 	runtime: DynamicRuntimeSnapshotProjection | null;
 	speedGroupBpms?: Partial<Record<SpeedGroupId, number>>;
-	selection: readonly string[];
 	selectionAvailable: boolean;
 	view: DynamicEditorView;
 	lane: DynamicLaneProjection | undefined;
@@ -186,6 +185,7 @@ function DynamicEditorHeader({
 function DynamicEditorSettings({
 	dynamic,
 	settingsAnchor,
+	busy,
 	status,
 	running,
 	selectionAvailable,
@@ -217,7 +217,8 @@ function DynamicEditorSettings({
 							dynamic={dynamic}
 							status={status}
 							running={running}
-							selectionCount={selectionAvailable ? 1 : 0}
+							busy={busy}
+							selectionAvailable={selectionAvailable}
 							onTakeSelection={onTakeSelection}
 							onClearSelection={onClearSelection}
 						/>
@@ -261,53 +262,53 @@ function DynamicGeneralSettings({
 	);
 }
 
-function DynamicTargetSettings({
-	dynamic,
-	status,
-	running,
-	selectionCount,
-	onTakeSelection,
-	onClearSelection,
-}: Pick<
+type DynamicTargetActionProps = Pick<
 	DynamicEditorSurfaceProps,
-	"dynamic" | "status" | "running" | "onTakeSelection" | "onClearSelection"
-> & { selectionCount: number }) {
+	"dynamic" | "busy" | "running" | "selectionAvailable" | "onTakeSelection" | "onClearSelection"
+>;
+
+function DynamicTargetSettings({
+	status,
+	...actions
+}: DynamicTargetActionProps & Pick<DynamicEditorSurfaceProps, "status">) {
 	return (
 		<section className="dynamic-target-settings">
-			<strong>{targetSummary(dynamic.body)}</strong>
+			<strong>{targetSummary(actions.dynamic.body)}</strong>
 			{status && <small>{coverageSummary(status)}</small>}
 			{status?.warning && (
 				<small className="dynamics-warning">{status.warning}</small>
 			)}
-			<div>
-				<Button
-					disabled={running || selectionCount === 0}
-					title={
-						running
-							? "Turn every running instance Off before changing targets"
-							: selectionCount === 0
-								? "Select a Group or fixtures first"
-								: undefined
-					}
-					onClick={onTakeSelection}
-				>
-					Take Selection
-				</Button>
-				<Button
-					disabled={
-						running || dynamic.body.target_binding.type === "targetless"
-					}
-					title={
-						running
-							? "Turn every running instance Off before changing targets"
-							: undefined
-					}
-					onClick={onClearSelection}
-				>
-					Clear Selection
-				</Button>
-			</div>
+			<DynamicTargetActions {...actions} />
 		</section>
+	);
+}
+
+export function DynamicTargetActions({
+	dynamic,
+	busy,
+	running,
+	selectionAvailable,
+	onTakeSelection,
+	onClearSelection,
+}: DynamicTargetActionProps) {
+	const locked = running ? "Turn every running instance Off before changing targets" : undefined;
+	return (
+		<div className="dynamic-target-actions">
+			<Button
+				disabled={busy || running || !selectionAvailable}
+				title={locked ?? (!selectionAvailable ? "Select a Group or fixtures first" : undefined)}
+				onClick={onTakeSelection}
+			>
+				Take Selection
+			</Button>
+			<Button
+				disabled={busy || running || dynamic.body.target_binding.type === "targetless"}
+				title={locked}
+				onClick={onClearSelection}
+			>
+				Clear Selection
+			</Button>
+		</div>
 	);
 }
 

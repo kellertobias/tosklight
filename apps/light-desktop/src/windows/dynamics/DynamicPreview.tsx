@@ -15,6 +15,7 @@ import {
 import { laneGraphFraction } from "../../features/dynamics/laneDomain";
 import {
 	type CSSProperties,
+	type ReactNode,
 	useEffect,
 	useMemo,
 	useState,
@@ -44,6 +45,7 @@ export function DynamicSelectionPreview({
 	dynamic,
 	previewPhase,
 	selection,
+	actions,
 	positions,
 	positions3d,
 	projected,
@@ -51,6 +53,7 @@ export function DynamicSelectionPreview({
 	dynamic: DynamicObject;
 	previewPhase: number;
 	selection: readonly string[];
+	actions: ReactNode;
 	positions: Record<string, { x: number; y: number; rotation: number }>;
 	positions3d: Record<string, { x: number; z: number }>;
 	/**
@@ -60,18 +63,11 @@ export function DynamicSelectionPreview({
 	 */
 	projected?: ProjectedPlanePositions;
 }) {
-	const selected = selection.length > 0;
+	const binding = dynamic.body.target_binding;
+	const followsSelection = binding.type === "targetless";
 	const previewPositions = useMemo(
-		() =>
-			selected
-				? normalizeSelectedPreviewPositions(
-						selection,
-						positions,
-						positions3d,
-						projected,
-					)
-				: virtualFixturePreviewPositions(),
-		[selected, selection, positions, positions3d, projected],
+		() => normalizeSelectedPreviewPositions(selection, positions, positions3d, projected),
+		[selection, positions, positions3d, projected],
 	);
 	const phaseOffsets = useMemo(
 		() => dynamicPreviewPhaseOffsets(dynamic.body.phase, previewPositions),
@@ -82,58 +78,59 @@ export function DynamicSelectionPreview({
 	);
 	return (
 		<aside
-			className="dynamic-face-preview-sidebar dynamic-discussion-preview-sidebar"
+			className="dynamic-face-preview-sidebar dynamic-discussion-preview-sidebar dynamic-selection-preview"
 			aria-label="Selection preview"
 		>
 			<header>
 				<span>
-					<strong>{selected ? "Selected fixtures" : "Virtual fixtures"}</strong>
+					<strong>{followsSelection ? "Dynamic selection" : "Selected fixtures"}</strong>
 					<small>
-						{selected
-							? "Top-down Stage projection"
-							: "Front-end-only 20 × 20 grid"}
+						{binding.type === "live_group" ? `Live Group · ${binding.group_id}`
+							: followsSelection ? "Follows the Programmer" : "Saved selection"}
 					</small>
 				</span>
-				<b>{selected ? selection.length : 400}</b>
+				<b>{selection.length}</b>
 			</header>
-			{hasIntentLanes ? (
-				<p>Intent output preview is not available in this build.</p>
-			) : (
-				<div
-					className={`dynamic-face-fixture-field ${selected ? "selected-fixtures" : "virtual-fixtures"}`}
-					role="img"
-					aria-label={
-						selected
-							? `Top-down preview of ${selection.length} selected fixtures`
-							: "Front-end-only preview of 400 virtual fixtures"
-					}
-				>
-					{previewPositions.map(({ id, left, top }, index) => {
-						const values = dynamicPreviewValues(
-							dynamic.body,
-							moduloOne(previewPhase + (phaseOffsets[index] ?? 0)),
-						);
-						return (
-							<i
-								key={id}
-								className="dynamic-face-fixture"
-								style={
-									{
-										left: `${left}%`,
-										top: `${top}%`,
-										"--fixture-color": `rgb(${Math.round(values.red * 255)} ${Math.round(values.green * 255)} ${Math.round(values.blue * 255)})`,
-										"--fixture-intensity": values.intensity,
-										"--pan": `${(values.pan - 0.5) * 56}%`,
-										"--tilt": `${(values.tilt - 0.5) * 56}%`,
-									} as CSSProperties
-								}
-							>
-								<span />
-							</i>
-						);
-					})}
-				</div>
-			)}
+			<div className="dynamic-selection-field">
+				{!selection.length ? (
+					<p>{followsSelection ? "Select fixtures or a Group to preview." : "No fixtures in the saved target."}</p>
+				) : hasIntentLanes ? (
+					<p>Intent output preview is not available in this build.</p>
+				) : (
+					<div
+						className="dynamic-face-fixture-field selected-fixtures"
+						role="img"
+						aria-label={`Top-down preview of ${selection.length} selected fixtures`}
+					>
+						{previewPositions.map(({ id, left, top }, index) => {
+							const values = dynamicPreviewValues(
+								dynamic.body,
+								moduloOne(previewPhase + (phaseOffsets[index] ?? 0)),
+							);
+							return (
+								<i
+									key={id}
+									data-fixture-id={id}
+									className="dynamic-face-fixture"
+									style={
+										{
+											left: `${left}%`,
+											top: `${top}%`,
+											"--fixture-color": `rgb(${Math.round(values.red * 255)} ${Math.round(values.green * 255)} ${Math.round(values.blue * 255)})`,
+											"--fixture-intensity": values.intensity,
+											"--pan": `${(values.pan - 0.5) * 56}%`,
+											"--tilt": `${(values.tilt - 0.5) * 56}%`,
+										} as CSSProperties
+									}
+								>
+									<span />
+								</i>
+							);
+						})}
+					</div>
+				)}
+			</div>
+			{actions}
 		</aside>
 	);
 }
@@ -144,7 +141,7 @@ function normalizeSelectedPreviewPositions(
 	positions3d: Record<string, { x: number; z: number }>,
 	projected?: ProjectedPlanePositions,
 ) {
-	const fallback = gridFixturePreviewPositions(selection.length);
+	const fallback = gridFixturePreviewPositions(selection);
 	const resolved = selection.map((id, index) => {
 		// `v` grows upward on the ranking plane and the field grows downward, so it is negated
 		// rather than used raw.
@@ -191,21 +188,14 @@ function normalizePreviewCoordinate(
 	return 8 + ((value - minimum) / (maximum - minimum)) * 84;
 }
 
-function gridFixturePreviewPositions(count: number) {
+function gridFixturePreviewPositions(selection: readonly string[]) {
+	const count = selection.length;
 	const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
 	const rows = Math.max(1, Math.ceil(count / columns));
-	return Array.from({ length: count }, (_, index) => ({
-		id: `fixture-${index}`,
+	return selection.map((id, index) => ({
+		id,
 		left: columns === 1 ? 50 : 8 + (index % columns) * (84 / (columns - 1)),
 		top: rows === 1 ? 50 : 8 + Math.floor(index / columns) * (84 / (rows - 1)),
-	}));
-}
-
-function virtualFixturePreviewPositions() {
-	return Array.from({ length: 400 }, (_, index) => ({
-		id: `virtual-fixture-${index}`,
-		left: 5 + (index % 20) * (90 / 19),
-		top: 5 + Math.floor(index / 20) * (90 / 19),
 	}));
 }
 

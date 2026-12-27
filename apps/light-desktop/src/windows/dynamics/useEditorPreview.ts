@@ -25,8 +25,7 @@ export function useEditorPreview(
 		dynamicId: string;
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const hasTarget =
-		dynamic.body.target_binding.type !== "targetless" || selection.length > 0;
+	const hasTarget = selection.length > 0;
 	const canOutput = Boolean(output?.enabled && output.live && hasTarget);
 	const api = output?.api;
 	const showId = output?.showId;

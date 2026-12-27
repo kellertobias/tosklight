@@ -14,7 +14,7 @@ impl DynamicsService {
     }
 
     /// Preview uses the stored target or the current ordered selection. No selection
-    /// leaves the editor's virtual grid running without selecting or starting the rig.
+    /// keeps the animation local without selecting or starting the rig.
     pub fn preview(
         &self,
         context: &ActionContext,

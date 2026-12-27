@@ -3,11 +3,24 @@
 The Dynamics pool holds numbered animated values. Tap a tile to toggle it for the current ordered
 selection, or Shift-click to edit it; use `[^SET]`, choose the Dynamic, then touch a Playback to assign it. The editor
 shows **Lanes**, **Phase**, and **Speed** for attribute curves, target spreading, and BPM/Speed
-Group control. **Take Selection** stores a target (a single Group stays live; other selections are
-frozen); a stored target takes precedence over any active selection. **Clear Selection** removes
-it. A Dynamic without a stored target never runs on every fixture by itself: with nothing
-selected, the first tap selects every fixture that can run it (a fixture with a channel one of
-its lanes drives) and starts nothing; the second tap starts it on that selection. Use a Stage pane for Live or Follow Preload visualization.
+Group control. Use a Stage pane for Live or Follow Preload visualization.
+
+## Choose the fixtures
+
+In **Lanes** or **Speed**, look below the fixture preview. **Dynamic selection** follows the
+Programmer. Press **Take Selection** to save those fixtures in the Dynamic. **Selected fixtures**
+then shows the saved target. Clearing the Programmer or selecting other fixtures leaves this
+target in place for preview and playback.
+
+A single whole Group stays live, so editing its membership changes the target too. Other
+selections, including a Group filtered with **DIV**, keep the fixtures in the order you took them.
+To replace the target, select new fixtures and press **Take Selection** again. To return to
+**Dynamic selection**, press **Clear Selection**. This leaves the Programmer alone. The same
+buttons are available in **Settings → Targets**. Turn off running instances before changing targets.
+
+With no stored target and no Programmer selection, the preview shows zero fixtures. Tapping the
+Dynamic in the pool selects every fixture with a channel one of its lanes drives. Tap again to
+start it on that selection.
 
 **Pane configuration:** only common size and removal controls.
 
@@ -23,8 +36,8 @@ as usual and also affect any existing playback using it.
 
 Entering **Preload** ends a live preview, even if Programmer capture is off. In Preload,
 **Preview** animates only the editor. It queues nothing for Preload GO. A targetless Dynamic
-with no selection also previews locally on virtual fixtures. To send a local preview to the rig,
-stop it, leave Preload, check the target and press **Preview live**.
+with no selection can animate its curves locally without sending output. To send a local preview
+to the rig, stop it, leave Preload, check the target and press **Preview live**.
 
 During a Dynamic, read the static base in the Fixture Sheet and on the fixture encoders.
 Two movers swinging around the same Pan center show one Pan value even at opposite phases.

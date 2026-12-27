@@ -973,8 +973,9 @@
 	color: #f4ba62;
 }
 
-.dynamic-target-settings > div {
-	display: flex;
+.dynamic-target-actions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.4rem;
 }
 
@@ -1128,10 +1129,27 @@
 	font-size: 1.25rem;
 }
 
+.dynamic-selection-preview {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.dynamic-selection-field {
+	display: grid;
+	place-items: center;
+	container-type: size;
+	min-height: 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+.dynamic-selection-field p {
+	margin: 0;
+}
+
 .dynamic-face-fixture-field {
 	position: relative;
-	width: min(24rem, 30vw);
-	height: min(24rem, 30vw);
+	width: min(20rem, 100cqw, 100cqh);
 	min-height: 0;
 	justify-self: center;
 	overflow: hidden;
@@ -1174,15 +1192,28 @@
 	box-shadow: 0 0 0.25rem #fff;
 }
 
-.dynamic-face-fixture-field.virtual-fixtures .dynamic-face-fixture {
-	--fixture-size: 0.42rem;
-	border-width: 0;
+@media (width < 1200px) {
+	.dynamic-view-with-sidebar:has(> .dynamic-selection-preview) {
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+
+	.dynamic-selection-preview {
+		grid-template-rows: auto;
+		grid-template-columns: minmax(0, 1fr) minmax(19rem, 1fr);
+		align-items: center;
+		border-top: 1px solid #2b3944;
+		border-left: none;
+	}
+
+	.dynamic-selection-field {
+		display: none;
+	}
 }
 
-.dynamic-face-fixture-field.virtual-fixtures .dynamic-face-fixture > span {
-	width: 0.12rem;
-	height: 0.12rem;
-	border: 0;
+@media (width < 640px) {
+	.dynamic-selection-preview {
+		grid-template-columns: 1fr;
+	}
 }
 
 @media (min-width: 1200px) {

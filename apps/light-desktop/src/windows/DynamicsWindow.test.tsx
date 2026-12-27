@@ -33,6 +33,8 @@ let commandText = "";
 let commandPristine = true;
 let selected: string[] = [];
 let selectedGroupId: string | null = null;
+let selectionRule = { type: "all" };
+let groupFixtures: string[] = [];
 const speedGroupAction = vi.fn();
 const toggleDynamic = vi.fn();
 let runtimeDefinitions: Array<Record<string, unknown>> = [];
@@ -51,6 +53,7 @@ const showObjectsStore = {
 
 vi.mock("../features/showObjects/ShowObjectsState", () => ({
 	useDynamics: () => dynamics,
+	usePortableGroups: () => [{ id: "front", body: { fixtures: groupFixtures } }],
 	usePresets: () => [],
 	useShowObjectsStore: () => showObjectsStore,
 }));
@@ -107,8 +110,6 @@ vi.mock("../features/dynamics/DynamicsActionsContext", () => ({
 }));
 vi.mock("../components/control/commandLine/useCommandLineSurface", () => ({
 	useCommandLineSurface: () => ({
-		selected,
-		selectedGroupId,
 		read: () => ({ text: commandText, pristine: commandPristine }),
 		reset: resetCommand,
 		replace: replaceCommand,
@@ -118,6 +119,12 @@ vi.mock("../components/control/commandLine/useCommandLineSurface", () => ({
 vi.mock(
 	"../features/programmingInteraction/ProgrammingInteractionView",
 	() => ({
+		useProgrammingSelectionView: () => ({
+			selected,
+			expression: selectedGroupId
+				? { type: "live_group", groupId: selectedGroupId, rule: selectionRule }
+				: { type: "static" },
+		}),
 		useProgrammingCommandLineActions: () => ({ reset: resetCommand }),
 		useProgrammingDeleteCommandActive: () => deleteArmed,
 	}),
@@ -221,6 +228,8 @@ describe("DynamicsWindow", () => {
 		commandPristine = true;
 		selected = [];
 		selectedGroupId = null;
+		selectionRule = { type: "all" };
+		groupFixtures = [];
 		replaceCommand.mockReset().mockResolvedValue(true);
 		executeCommand.mockReset().mockResolvedValue(true);
 		deleteDynamic.mockReset().mockResolvedValue(undefined);
@@ -505,10 +514,11 @@ describe("DynamicsWindow", () => {
 			screen.getByRole("dialog", { name: "Dynamic Settings" }),
 		).toBeInTheDocument();
 		expect(screen.getByLabelText("Name")).toHaveValue("Pulse");
-		expect(screen.queryByRole("button", { name: "Take Selection" })).toBeNull();
+		const settings = within(screen.getByRole("dialog", { name: "Dynamic Settings" }));
+		expect(settings.queryByRole("button", { name: "Take Selection" })).toBeNull();
 		fireEvent.click(screen.getByRole("tab", { name: "Targets" }));
 		expect(
-			screen.getByRole("button", { name: "Take Selection" }),
+			settings.getByRole("button", { name: "Take Selection" }),
 		).toBeInTheDocument();
 	});
 
@@ -527,6 +537,71 @@ describe("DynamicsWindow", () => {
 		expect(screen.queryByRole("list", { name: "Dynamic lanes" })).toBeNull();
 	});
 
+	it("takes a filtered Group in order and keeps the saved selection after Programmer Clear", async () => {
+		const dynamic = dynamicObject();
+		dynamics = [dynamic];
+		selected = ["b", "a"];
+		selectedGroupId = "front";
+		selectionRule = { type: "odd" };
+		const view = renderWindow();
+		fireEvent.click(screen.getByRole("button", { name: /Pulse/i }), { shiftKey: true });
+		const sidebar = screen.getByLabelText("Selection preview");
+		const take = within(sidebar).getByRole("button", { name: "Take Selection" });
+		const clear = within(sidebar).getByRole("button", { name: "Clear Selection" });
+		expect(clear).toBeDisabled();
+		fireEvent.click(take);
+		const binding = { type: "frozen_targets", targets: ["b", "a"] };
+		await vi.waitFor(() =>
+			expect(updateDynamic).toHaveBeenCalledWith(
+				"show-test", "dynamic-1", 3,
+				{ type: "set_target_binding", target_binding: binding }, undefined,
+			),
+		);
+		dynamics = [{ ...dynamic, revision: 4, body: { ...dynamic.body, target_binding: binding } }];
+		selected = [];
+		selectedGroupId = null;
+		view.rerender(windowView());
+		expect(take).toBeDisabled();
+		expect(Array.from(sidebar.querySelectorAll("[data-fixture-id]"), (el) => el.getAttribute("data-fixture-id"))).toEqual(["b", "a"]);
+		expect(clear).toBeEnabled();
+		fireEvent.click(clear);
+		await vi.waitFor(() =>
+			expect(updateDynamic).toHaveBeenCalledWith(
+				"show-test", "dynamic-1", 4,
+				{ type: "set_target_binding", target_binding: { type: "targetless" } }, undefined,
+			),
+		);
+		dynamics = [{ ...dynamic, revision: 5 }];
+		view.rerender(windowView());
+		expect(sidebar).toHaveTextContent("Dynamic selection");
+		expect(sidebar).not.toHaveTextContent(/Virtual fixtures|Front-end-only/i);
+		expect(within(sidebar).queryByRole("img")).toBeNull();
+		expect(clear).toBeDisabled();
+		selected = ["c"];
+		view.rerender(windowView());
+		expect(sidebar.querySelector("[data-fixture-id]")).toHaveAttribute("data-fixture-id", "c");
+	});
+
+	it("follows a saved Group even while another fixture is selected", () => {
+		const dynamic = dynamicObject();
+		dynamic.body.target_binding = { type: "live_group", group_id: "front" };
+		dynamics = [dynamic];
+		groupFixtures = ["b", "a"];
+		selected = ["other"];
+		const view = renderWindow();
+		fireEvent.click(screen.getByRole("button", { name: /Pulse/i }), { shiftKey: true });
+		const sidebar = screen.getByLabelText("Selection preview");
+		expect(sidebar).toHaveTextContent("Live Group · front");
+		expect(sidebar.querySelectorAll("[data-fixture-id]")).toHaveLength(2);
+		groupFixtures = ["z"];
+		view.rerender(windowView());
+		expect(sidebar.querySelector("[data-fixture-id]")).toHaveAttribute("data-fixture-id", "z");
+		groupFixtures = [];
+		view.rerender(windowView());
+		expect(sidebar).toHaveTextContent("No fixtures in the saved target");
+		expect(within(sidebar).queryByRole("img")).toBeNull();
+	});
+
 	it("can take a selected Group even when no fixture selection is expanded", async () => {
 		dynamics = [dynamicObject()];
 		selectedGroupId = "front";
@@ -537,7 +612,8 @@ describe("DynamicsWindow", () => {
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 		fireEvent.click(screen.getByRole("tab", { name: "Targets" }));
-		const takeSelection = screen.getByRole("button", {
+		const settings = within(screen.getByRole("dialog", { name: "Dynamic Settings" }));
+		const takeSelection = settings.getByRole("button", {
 			name: "Take Selection",
 		});
 		expect(takeSelection).toBeEnabled();

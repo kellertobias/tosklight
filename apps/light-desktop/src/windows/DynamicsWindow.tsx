@@ -37,13 +37,16 @@ import { DynamicLaneSymbol } from "../features/dynamics/DynamicLaneSymbol";
 import { dynamicLaneChoices } from "../features/dynamics/laneDomain";
 import { useProgrammerCaptureModeView } from "../features/programmerCaptureMode/ProgrammerCaptureModeView";
 import { useDynamicsActions } from "../features/dynamics/DynamicsActionsContext";
+import { selectedGroupId } from "../features/programmingInteraction/contracts";
 import {
+	useProgrammingSelectionView,
 	useProgrammingCommandLineActions,
 	useProgrammingDeleteCommandActive,
 } from "../features/programmingInteraction/ProgrammingInteractionView";
 import type { ShowObject } from "../features/showObjects/contracts";
 import {
 	useDynamics,
+	usePortableGroups,
 	usePresets,
 	useShowObjectsStore,
 } from "../features/showObjects/ShowObjectsState";
@@ -92,7 +95,7 @@ export function DynamicsWindow({
 		() => new DynamicMutationWriter(showObjectsStore, api.showObjects),
 		[api.showObjects, showObjectsStore],
 	);
-	const command = useCommandLineSurface({ selection: true, enabled: active });
+	const command = useCommandLineSurface({ enabled: active });
 	const commandActions = useProgrammingCommandLineActions();
 	const deleteArmed = useProgrammingDeleteCommandActive(active);
 	const speedGroupRuntime = useSpeedGroupRuntimeView(active);
@@ -144,8 +147,6 @@ export function DynamicsWindow({
 				presets={presets}
 				runtime={runtime}
 				speedGroupBpms={manualSpeedGroupBpms(speedGroupRuntime.projection)}
-				selection={command.selected}
-				selectedGroupId={command.selectedGroupId}
 				showId={showId}
 				api={api}
 				soundToLight={soundToLight}
@@ -354,7 +355,7 @@ export function dynamicPoolCommand(
 
 type ConnectedDynamicEditorProps = Omit<
 	DynamicEditorProps,
-	"dynamic" | "onBack" | "onDelete" | "onMove" | "onCopy" | "onSpeedGroupTap"
+	"dynamic" | "selection" | "selectedGroupId" | "boundGroupFixtures" | "onBack" | "onDelete" | "onMove" | "onCopy" | "onSpeedGroupTap"
 > & {
 	active: boolean;
 	selected: DynamicObject;
@@ -479,6 +480,18 @@ function ConnectedDynamicEditor({
 	...view
 }: ConnectedDynamicEditorProps) {
 	const capture = useProgrammerCaptureModeView(active);
+	const selection = useProgrammingSelectionView(active);
+	const expression = selection?.expression;
+	// A filtered Group (DIV, Odd, Even) must keep just the chosen fixtures.
+	const wholeGroup = expression?.type === "live_group" && expression.rule.type !== "all"
+		? null
+		: selectedGroupId(selection);
+	const binding = selected.body.target_binding;
+	const groupId = binding.type === "live_group" ? binding.group_id : undefined;
+	const followGroup = active && groupId !== undefined;
+	useShowObjectView("group", followGroup, groupId);
+	const groups = usePortableGroups(followGroup);
+	const boundGroup = groups.find((group) => group.id === groupId);
 	const { loadSpatialPreview, applySpatialMapping } =
 		useDynamicSpatialCallbacks({
 			selected,
@@ -496,6 +509,9 @@ function ConnectedDynamicEditor({
 				live: Boolean(capture && !capture.blind && !capture.preview),
 			} : undefined}
 			dynamic={selected}
+			selection={selection?.selected ?? []}
+			selectedGroupId={wholeGroup}
+			boundGroupFixtures={boundGroup?.body.fixtures}
 			onBack={onBack}
 			onMutate={onMutate}
 			onLoadSpatialPreview={loadSpatialPreview}

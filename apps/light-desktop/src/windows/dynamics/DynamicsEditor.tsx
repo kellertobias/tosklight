@@ -6,6 +6,7 @@ import { Button } from "@tosklight/ui";
 import { ModalFrame } from "@tosklight/ui/modals";
 import {
 	type Dispatch,
+	type ReactNode,
 	type SetStateAction,
 	useEffect,
 	useMemo,
@@ -33,7 +34,7 @@ import {
 } from "../../features/patch/PatchContext";
 import { useApp } from "../../state/AppContext";
 import { useStageLayout } from "../stageWindow/useStageLayout";
-import { DynamicEditorSurface } from "./DynamicEditorSurface";
+import { DynamicEditorSurface, DynamicTargetActions } from "./DynamicEditorSurface";
 import {
 	DynamicProjectionView,
 	type DynamicSpatialApplyResult,
@@ -63,6 +64,7 @@ export interface DynamicEditorProps {
 	speedGroupBpms?: Partial<Record<SpeedGroupId, number>>;
 	selection: readonly string[];
 	selectedGroupId: string | null;
+	boundGroupFixtures?: readonly string[];
 	view?: DynamicEditorView;
 	onViewChange?(view: DynamicEditorView): void;
 	onBack(): void;
@@ -106,25 +108,24 @@ function activeEditorLane(dynamic: DynamicObject, primaryLane: string | null) {
  * persistence and runtime refreshes; deterministic renderers can provide those
  * values and callbacks without creating a second version of the editor UI.
  */
-export function DynamicEditor({
-	previewOutput,
-	dynamic,
-	compact,
-	busy,
-	error,
-	attributes,
-	runtime,
-	speedGroupBpms,
-	selection,
-	selectedGroupId,
-	view: controlledView,
-	onViewChange,
-	onBack,
-	onMutate,
-	onLoadSpatialPreview,
-	onApplySpatialMapping,
-	onSpeedGroupTap,
-}: DynamicEditorProps) {
+export function DynamicEditor(props: DynamicEditorProps) {
+	const {
+		previewOutput,
+		dynamic,
+		compact,
+		busy,
+		error,
+		attributes,
+		runtime,
+		speedGroupBpms,
+		view: controlledView,
+		onViewChange,
+		onBack,
+		onMutate,
+		onLoadSpatialPreview,
+		onApplySpatialMapping,
+		onSpeedGroupTap,
+	} = props;
 	const { state: appState, dispatch } = useApp();
 	const stageLayout = useStageLayout();
 	const {
@@ -141,7 +142,8 @@ export function DynamicEditor({
 	);
 	const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
 	const [addingLane, setAddingLane] = useState(false);
-	const preview = useEditorPreview(dynamic, selection, previewOutput);
+	const { targets, actions } = editorTargets(props);
+	const preview = useEditorPreview(dynamic, targets, previewOutput);
 	const { previewing } = preview;
 	const [previewPhase, setPreviewPhase] = useState(0);
 	const encoderPage =
@@ -167,12 +169,6 @@ export function DynamicEditor({
 	);
 	const changeView = createViewChangeHandler(onViewChange, updateEditor);
 	const addLane = createAddLaneAction(dynamic, setAddingLane, onMutate);
-	const { takeSelection, clearSelection } = useTargetBindingActions(
-		dynamic,
-		selectedGroupId,
-		selection,
-		onMutate,
-	);
 	const projectedPlane = useProjectedPlane(
 		dynamic,
 		view === "phase" ? undefined : onLoadSpatialPreview,
@@ -181,7 +177,8 @@ export function DynamicEditor({
 		dynamic,
 		view,
 		previewPhase: previewing ? previewPhase : 0,
-		selection,
+		selection: targets,
+		actions: <DynamicTargetActions dynamic={dynamic} running={running} busy={busy} {...actions} />,
 		positions: stageLayout.positions,
 		positions3d: stageLayout.positions3d,
 		projected: projectedPlane,
@@ -214,8 +211,7 @@ export function DynamicEditor({
 			attributes={attributes}
 			runtime={runtime}
 			speedGroupBpms={speedGroupBpms}
-			selection={selection}
-			selectionAvailable={selection.length > 0 || selectedGroupId !== null}
+			{...actions}
 			view={view}
 			lane={lane}
 			selectedLanes={selectedLanes}
@@ -233,7 +229,7 @@ export function DynamicEditor({
 				<DynamicProjectionContent
 					dynamic={dynamic}
 					busy={busy}
-					selection={selection}
+					selection={targets}
 					loadPreview={onLoadSpatialPreview}
 					apply={onApplySpatialMapping}
 				/>
@@ -246,8 +242,6 @@ export function DynamicEditor({
 			onSettingsAnchor={setSettingsAnchor}
 			onAddingLane={setAddingLane}
 			onAddLane={addLane}
-			onTakeSelection={takeSelection}
-			onClearSelection={clearSelection}
 			onPrimaryKeyframeIndex={setPrimaryKeyframeIndex}
 			onSelectLane={selectLane}
 			onReplaceLane={replaceLane}
@@ -353,6 +347,7 @@ function editorSupplementalContent({
 	view,
 	previewPhase,
 	selection,
+	actions,
 	positions,
 	positions3d,
 	projected,
@@ -363,6 +358,7 @@ function editorSupplementalContent({
 	view: DynamicEditorView;
 	previewPhase: number;
 	selection: readonly string[];
+	actions: ReactNode;
 	positions: ReturnType<typeof useStageLayout>["positions"];
 	positions3d: ReturnType<typeof useStageLayout>["positions3d"];
 	projected: ProjectedPlanePositions | undefined;
@@ -380,6 +376,7 @@ function editorSupplementalContent({
 			dynamic={dynamic}
 			previewPhase={previewPhase}
 			selection={selection}
+			actions={actions}
 			positions={positions}
 			positions3d={positions3d}
 			projected={projected}
@@ -416,12 +413,21 @@ function createReplaceLaneAction(
 		);
 }
 
-function useTargetBindingActions(
-	dynamic: DynamicObject,
-	selectedGroupId: string | null,
-	selection: readonly string[],
-	onMutate: DynamicEditorProps["onMutate"],
-) {
+function editorTargets({
+	dynamic,
+	selection,
+	selectedGroupId,
+	boundGroupFixtures,
+	onMutate,
+}: DynamicEditorProps) {
+	// Only Take Selection reads the Programmer when the Dynamic has a stored target.
+	const binding = dynamic.body.target_binding;
+	const targets =
+		binding.type === "live_group"
+			? (boundGroupFixtures ?? [])
+			: binding.type === "frozen_targets"
+				? binding.targets
+				: selection;
 	const takeSelection = () =>
 		onMutate(dynamic, {
 			type: "set_target_binding",
@@ -434,7 +440,14 @@ function useTargetBindingActions(
 			type: "set_target_binding",
 			target_binding: { type: "targetless" },
 		});
-	return { takeSelection, clearSelection };
+	return {
+		targets,
+		actions: {
+			selectionAvailable: selection.length > 0 || selectedGroupId !== null,
+			onTakeSelection: takeSelection,
+			onClearSelection: clearSelection,
+		},
+	};
 }
 
 function useLaneSelection(
@@ -774,7 +787,7 @@ export function targetSummary(definition: DynamicDefinitionProjection) {
 		case "frozen_targets":
 			return `${definition.target_binding.targets.length} frozen targets`;
 		case "targetless":
-			return "Targetless · resolves at start";
+			return "Dynamic selection · follows the Programmer";
 	}
 }
 

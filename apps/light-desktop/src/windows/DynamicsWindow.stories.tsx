@@ -418,6 +418,7 @@ function FullApplicationDynamicsView({
 									runtime={storyRuntime}
 									speedGroupBpms={speedGroupBpms}
 									selection={runtime.instances[0].targets}
+									boundGroupFixtures={runtime.instances[0].targets}
 									selectedGroupId="group-front-wash"
 									view={view}
 									onViewChange={onView}
