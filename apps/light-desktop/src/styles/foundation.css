@@ -1522,9 +1522,6 @@ button {
 	padding-top: 0;
 	overflow: auto;
 }
-.modal-card > .ui-modal-titlebar {
-	margin-top: 0;
-}
 .modal-card h2:not(.ui-modal-title-heading) {
 	margin: 0 0 12px;
 }

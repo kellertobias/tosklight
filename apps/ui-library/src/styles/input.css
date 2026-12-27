@@ -30,7 +30,7 @@
 	min-height: 54px;
 	display: flex;
 	align-items: stretch;
-	margin: -16px -16px 16px;
+	margin: 0 -16px 16px;
 	overflow: hidden;
 	border-bottom: 1px solid var(--line2);
 	/* The clipping frame owns the corners, including square attached panels. */
@@ -936,19 +936,9 @@ section.number-field-modal .modal-number-input.numeric-pad .enter {
 	box-shadow: 0 25px 90px #000;
 }
 
-/* A sticky header cannot move above the scrollport's padded top edge. */
-:is(.nested-modal, .ui-modal-stack-layer > [role="dialog"]):is(
-	.fixture-browser-modal, .fixture-placement-modal, .patch-edit-modal,
-	.direct-value-modal, .number-field-modal
-) {
+/* Keep the sticky title at the scrollport edge. Untitled dialogs retain their inset. */
+:is(.nested-modal, .ui-modal-stack-layer > [role="dialog"]):has(> .ui-modal-titlebar) {
 	padding-top: 0;
-}
-
-:is(
-	.fixture-browser-modal, .fixture-placement-modal, .patch-edit-modal,
-	.direct-value-modal, .number-field-modal
-) > .ui-modal-titlebar {
-	margin-top: 0;
 }
 
 .ui-modal-stack-layer.ui-modal-wide > [role="dialog"] {

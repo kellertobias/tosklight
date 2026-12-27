@@ -9,7 +9,7 @@
 	padding: 0;
 	color: var(--text);
 }
-.focus-zoom-dialog > .ui-modal-titlebar { margin: 0; border-radius: 5px 5px 0 0; }
+.focus-zoom-dialog > .ui-modal-titlebar { margin: 0; }
 .focus-zoom-dialog > .ui-modal-titlebar .ui-title-chrome { padding: 0; }
 .focus-zoom-dialog .focus-zoom-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; height: 370px; min-height: 0; padding: 14px; }
 .focus-zoom-dialog .focus-zoom-editor { display: grid; grid-template-rows: minmax(0, 1fr) 22px; gap: 4px; min-height: 0; min-width: 0; }

@@ -30,12 +30,8 @@
 	overflow: visible;
 }
 
-.command-history-panel > header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 12px 14px;
+.command-history-panel > .ui-modal-titlebar {
+	margin: 0;
 	border-bottom: 1px solid var(--line);
 	background: var(--panel);
 }

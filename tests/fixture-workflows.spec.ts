@@ -40,9 +40,15 @@ test("Show title meets the frame before and after scrolling @ui", async ({
 	await flushTitle(menu);
 	await page.setViewportSize({ width: 910, height: 420 });
 	await flushTitle(menu);
-	await menu.evaluate((frame) => { frame.scrollTop = frame.scrollHeight; });
+	await menu.evaluate((frame) => {
+		frame.scrollTop = frame.scrollHeight;
+	});
 	expect(await menu.evaluate((frame) => frame.scrollTop)).toBeGreaterThan(0);
 	await flushTitle(menu);
+	await button(menu, "Save Named Revision").click();
+	const revision = page.getByRole("dialog", { name: "Save named revision" });
+	await flushTitle(revision);
+	await button(revision, "Cancel").click();
 	await button(menu, "Close Show").click();
 	await expect(menu).toBeHidden();
 });
@@ -217,6 +223,7 @@ test("Marquee, Location shortcuts and two-axis grid @ui", async ({
 	const zEditor = page.getByRole("dialog", { name: "Z range (m)" });
 	await expect(zEditor).toContainText("Use two endpoints");
 	await page.keyboard.press("Escape");
+	await flushTitle(page.locator(".ui-input-unsaved-modal"));
 	await button(page, "Discard changes").click();
 	await button(grid, "XY").click();
 	for (const [axis, keys] of [

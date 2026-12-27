@@ -9,7 +9,7 @@
 	overflow: hidden;
 	color: var(--text);
 }
-.position-dialog > .ui-modal-titlebar { margin: 0; padding: 0; border-radius: 5px 5px 0 0; flex-shrink: 0; }
+.position-dialog > .ui-modal-titlebar { margin: 0; padding: 0; flex-shrink: 0; }
 .position-dialog .position-dialog-body { display: grid; gap: 16px; padding: 16px 22px 18px; overflow: auto; min-height: 0; }
 .position-dialog .position-dialog-layout { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 24px; align-items: center; }
 .position-dialog .position-dialog-angle-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }

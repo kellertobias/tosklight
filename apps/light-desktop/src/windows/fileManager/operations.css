@@ -20,12 +20,18 @@
 	z-index: 8;
 	inset: 50% auto auto 50%;
 	width: min(30rem, calc(100% - 2rem));
-	padding: 1rem;
+	max-height: calc(100% - 2rem);
+	overflow: auto;
+	padding: 0 1rem 1rem;
 	transform: translate(-50%, -50%);
 	border: 1px solid #73808f;
 	border-radius: 0.35rem;
 	background: #20252c;
 	box-shadow: 0 1rem 3rem #000c;
+}
+
+.file-confirmation > .ui-modal-titlebar {
+	margin: 0 -1rem 1rem;
 }
 
 .file-manager .file-confirmation h3 {

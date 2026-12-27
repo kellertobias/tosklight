@@ -15,7 +15,7 @@
    Color tab is the selection itself; the Details tab scrolls through approximation and Direct. */
 .color-dialog-layer { padding: 12px; }
 .color-dialog-layer.ui-modal-stack-layer > .color-dialog-modal[role="dialog"] { padding: 0; max-height: calc(100dvh - 24px); width: min(1060px, calc(100vw - 24px)); display: flex; flex-direction: column; }
-.color-dialog-modal > .ui-modal-titlebar { margin: 0; padding: 0; border-radius: 5px 5px 0 0; flex-shrink: 0; }
+.color-dialog-modal > .ui-modal-titlebar { margin: 0; padding: 0; flex-shrink: 0; }
 .color-dialog-modal .color-dialog-modal-body { display: grid; gap: 18px; padding: 16px 22px; overflow: auto; min-height: 0; }
 .color-dialog-modal .color-dialog-controls { min-width: 0; width: 100%; }
 .color-dialog-modal .color-dialog-modal-body[data-tab="details"] { align-content: start; overscroll-behavior: contain; }

@@ -1,5 +1,5 @@
 .ui-modal-stack-layer.fam-position-control-layer > .fam-position-control-modal { width: min(800px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; display: grid; grid-template-rows: 54px minmax(0, 1fr); overflow: hidden; }
-.fam-position-control-modal > .ui-modal-titlebar { margin: 0; border-radius: 5px 5px 0 0; }
+.fam-position-control-modal > .ui-modal-titlebar { margin: 0; }
 .fam-position-control-modal .fam-position-control-body { display: grid; gap: 16px; padding: 16px 22px 18px; overflow: auto; min-height: 0; }
 .fam-position-control-modal .fam-position-layout { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 24px; align-items: center; }
 .fam-position-control-modal .fam-position-angle-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }

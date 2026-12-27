@@ -862,7 +862,6 @@
 .file-picker-surface > .ui-modal-titlebar {
 	flex: none;
 	margin: 0;
-	border-radius: 7px 7px 0 0;
 }
 .file-picker-surface > .file-manager {
 	min-height: 0;

@@ -349,7 +349,6 @@
 .cuelist-settings-modal > .ui-modal-titlebar {
 	position: sticky;
 	z-index: 12;
-	top: -16px;
 	overflow: visible;
 }
 

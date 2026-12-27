@@ -314,7 +314,7 @@ export function MvrDialog({ model }: ModelProps) {
 				aria-modal="true"
 				aria-label="MVR import"
 			>
-				<header className="import-workflow__header">
+				<div className="import-workflow__header">
 					<ModalTitleBar
 						title={
 							mvr.mvrMode === "new" ? "New Show from MVR" : "Add MVR to Show"
@@ -322,7 +322,7 @@ export function MvrDialog({ model }: ModelProps) {
 						closeDisabled={mvr.mvrOperation === "apply" || readingFile}
 						onClose={requestClose}
 					/>
-				</header>
+				</div>
 				{readingFile && (
 					<MvrInspectionProgress
 						operation="read"

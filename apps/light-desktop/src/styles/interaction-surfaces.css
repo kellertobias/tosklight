@@ -298,14 +298,14 @@
 	width: min(650px, 100%);
 	max-height: calc(100vh - 40px);
 	overflow: auto;
-	padding: 22px;
+	padding: 0 22px 22px;
 	border: 1px solid var(--red);
 	border-radius: 12px;
 	background: #211014;
 	box-shadow: 0 28px 100px #000;
 }
 .show-recovery-card > .ui-modal-titlebar {
-	margin: -22px -22px 16px;
+	margin: 0 -22px 16px;
 	border-bottom-color: #6c2b31;
 	background: #281419;
 }

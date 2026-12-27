@@ -27,11 +27,6 @@
 	overflow: hidden;
 }
 
-.fixture-address-screen > header {
-	display: flex;
-	align-items: center;
-	padding-right: 58px;
-}
 
 .fixture-address-screen h2 {
 	margin: 0;
@@ -795,10 +790,10 @@
 	user-select: text;
 }
 
-.gdtf-import-modal header,
-.fixture-editor-modal > header,
-.fixture-browser-modal > header,
-.fixture-placement-modal > header {
+.gdtf-import-modal header:not(.ui-modal-titlebar),
+.fixture-editor-modal > header:not(.ui-modal-titlebar),
+.fixture-browser-modal > header:not(.ui-modal-titlebar),
+.fixture-placement-modal > header:not(.ui-modal-titlebar) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -2202,7 +2197,6 @@
 .fixture-option-picker > .ui-modal-titlebar {
 	margin: 0;
 	border-bottom: 1px solid var(--line);
-	border-radius: 11px 11px 0 0;
 	background: var(--panel);
 }
 
@@ -2641,7 +2635,6 @@
 .fixture-masters-modal > .ui-modal-titlebar {
 	margin: 0;
 	border-bottom: 1px solid var(--line);
-	border-radius: 11px 11px 0 0;
 	background: var(--panel);
 }
 

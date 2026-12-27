@@ -1057,10 +1057,14 @@
 	display: grid;
 	gap: 8px;
 	margin-top: 10px;
-	padding: 10px;
+	padding: 0 10px 10px;
+	overflow: hidden;
 	border: 1px solid var(--amber);
 	border-radius: 7px;
 	background: color-mix(in srgb, var(--amber) 10%, var(--panel));
+}
+.screen-owner-remove-confirmation > .ui-modal-titlebar {
+	margin: 0 -10px;
 }
 .screen-owner-remove-confirmation p {
 	margin: 0;
@@ -1821,9 +1825,9 @@ button.large-action:disabled {
 .search-filter-modal {
 	width: min(520px, calc(100vw - 30px));
 }
-.gdtf-import-modal header,
-.fixture-editor-modal > header,
-.fixture-placement-modal > header {
+.gdtf-import-modal header:not(.ui-modal-titlebar),
+.fixture-editor-modal > header:not(.ui-modal-titlebar),
+.fixture-placement-modal > header:not(.ui-modal-titlebar) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;

@@ -6,7 +6,7 @@
 .fixture-abstraction-layer { padding: 12px; }
 /* Match production modal chrome: the title bar meets the dialog edge. */
 .fixture-abstraction-layer.ui-modal-stack-layer > .fixture-abstraction-panel[role="dialog"] { padding: 0; max-height: calc(100dvh - 24px); }
-.fixture-abstraction-panel > .ui-modal-titlebar { margin: 0; padding: 0; border-radius: 5px 5px 0 0; flex-shrink: 0; }
+.fixture-abstraction-panel > .ui-modal-titlebar { margin: 0; padding: 0; flex-shrink: 0; }
 .fixture-abstraction-panel small { font-size: 12px; color: var(--muted); }
 .fixture-abstraction-panel p { font-size: 13px; line-height: 1.5; margin: 0; }
 .fixture-abstraction-panel .fam-muted { color: var(--muted); }

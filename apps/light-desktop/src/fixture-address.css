@@ -15,11 +15,6 @@
 	gap: 8px;
 	overflow: hidden;
 }
-.fixture-address-screen > header {
-	display: flex;
-	align-items: center;
-	padding-right: 58px;
-}
 .fixture-address-screen h2 {
 	margin: 0;
 }
