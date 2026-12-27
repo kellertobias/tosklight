@@ -247,6 +247,7 @@ fn visualization(config: &Config) -> Vec<String> {
         VisualizationLane::decl(config),
         VisualizationClientMessage::decl(config),
         FixtureSheetColorPresetName::decl(config),
+        FixtureSheetColorWheelSlot::decl(config),
         VisualizationValue::decl(config),
         VisualizationValueKey::decl(config),
         VisualizationStackEntryType::decl(config),

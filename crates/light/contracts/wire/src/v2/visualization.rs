@@ -82,6 +82,19 @@ pub struct FixtureSheetColorPresetName {
     pub name: String,
 }
 
+/// A visible Fixture Sheet owner's steady color wheel slot in accepted output.
+/// Wheel and slot numbers are one-based. The swatch uses the profile's color data.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct FixtureSheetColorWheelSlot {
+    pub fixture_id: Uuid,
+    pub wheel: u32,
+    pub slot: u32,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hex: Option<String>,
+}
+
 /// Explicit, on-demand ordinary-source inspection. It is not a sampled DMX frame.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct FixtureValueSource {

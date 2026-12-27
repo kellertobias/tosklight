@@ -5,7 +5,7 @@ import type {
 	PatchedFixture,
 	VisualizationSnapshot,
 } from "../api/types";
-import type { AttributeValue } from "../api/types/playback";
+import type { AttributeValue, FixtureSheetColorWheelSlot } from "../api/types/playback";
 import { fixtureTypeIconAsset } from "../components/setup/fixtureTypeIconAssets";
 import { colorValueColors } from "../features/presetPreview/colorDisplay";
 import { fixtures } from "../data/mockData";
@@ -169,6 +169,7 @@ function fixtureSheetRow({
 	limitingGroups,
 	highlightBypassesGroupMaster,
 	colorPresetName,
+	colorWheelSlots,
 	preloadColorPresetName,
 }: {
 	target: FixtureSheetTarget;
@@ -180,6 +181,7 @@ function fixtureSheetRow({
 	attributeRegistry: NonNullable<ReturnType<typeof useAttributeRegistry>>;
 	limitingGroups: readonly LimitingGroup[];
 	highlightBypassesGroupMaster: boolean;
+	colorWheelSlots?: FixtureSheetColorWheelSlot[];
 	colorPresetName?: string | null;
 	preloadColorPresetName?: string | null;
 }) {
@@ -262,6 +264,7 @@ function fixtureSheetRow({
 			: null,
 		dimmer: Math.round(intensity * 100),
 		color,
+		colorWheelSlots,
 		colorAvailable: groupValues.color.available,
 		colorLabel: groupValues.color.available
 			? groupValues.color.members.map((member) => member.text).join(" / ")
@@ -495,6 +498,13 @@ export function useFixtureSheetRows({
 		);
 		const dynamicStack = indexDynamicStack(visualization);
 		const preloadDynamicStack = indexDynamicStack(preloadVisualization);
+		const wheels = new Map<string, FixtureSheetColorWheelSlot[]>();
+		for (const slot of visualization?.color_wheel_slots ?? []) {
+			const slots = wheels.get(slot.fixture_id) ?? [];
+			slots.push(slot);
+			wheels.set(slot.fixture_id, slots);
+		}
+		for (const slots of wheels.values()) slots.sort((a, b) => a.wheel - b.wheel);
 		const colorPresetNames = new Map((visualization?.color_preset_names ?? []).map(item => [item.fixture_id, item.name]));
 		const preloadColorPresetNames = new Map((preloadVisualization?.color_preset_names ?? []).map(item => [item.fixture_id, item.name]));
 		const ordinaryValues = fixtureSheetValueIndex(visualization);
@@ -518,6 +528,7 @@ export function useFixtureSheetRows({
 				programmerValues: indexedProgrammerValues,
 				dynamicStack: dynamicStack.get(target.fixtureId) ?? [],
 				preloadDynamicStack: preloadDynamicStack.get(target.fixtureId) ?? [],
+				colorWheelSlots: wheels.get(target.fixtureId),
 				colorPresetName: colorPresetNames.get(target.fixtureId),
 				preloadColorPresetName: preloadColorPresetNames.get(target.fixtureId),
 				ordinaryValues: ordinaryValues.get(target.fixtureId),
@@ -568,6 +579,7 @@ type OptionalFixtureSheetRuntime<T> = T extends {
 			| "groupValues"
 			| "highlightBypassesGroupMaster"
 			| "freeze"
+			| "colorWheelSlots"
 			| "colorAvailable"
 			| "positionAvailable"
 		> & {
@@ -577,6 +589,7 @@ type OptionalFixtureSheetRuntime<T> = T extends {
 			freeze?: T extends { freeze: infer Freeze } ? Freeze : never;
 			/** Omitted by presentation fixtures, which describe lanterns that carry the group. */
 			colorAvailable?: boolean;
+			colorWheelSlots?: FixtureSheetColorWheelSlot[];
 			positionAvailable?: boolean;
 		}
 	: T;
@@ -691,6 +704,7 @@ function fixtureSheetSnapshotSignature(snapshot: VisualizationSnapshot) {
 		showId: snapshot.scope?.show_id ?? null,
 		preload: snapshot.preload ?? false,
 		values,
+		colorWheelSlots: snapshot.color_wheel_slots,
 		colorPresetNames: [...(snapshot.color_preset_names ?? [])].sort((a, b) => a.fixture_id.localeCompare(b.fixture_id)),
 		dynamics,
 	});

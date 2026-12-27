@@ -239,6 +239,39 @@ function dimmerColumn(compactMode: FixtureSheetCompactMode): Column {
 	};
 }
 
+function FixtureColorDemand({ fixture }: { fixture: FixtureSheetRow }) {
+	const demand = (
+		<span
+			className="fixture-sheet-group-presentation"
+			role="img"
+			aria-label={
+				fixture.groupValues?.color.accessibleName ?? fixture.colorLabel
+			}
+		>
+			{fixture.colorAvailable !== false && (
+				<FixtureColorDot color={fixture.color} />
+			)}
+			<span className="fixture-sheet-value-text">{fixture.colorLabel}</span>
+		</span>
+	);
+	const slots = fixture.colorWheelSlots;
+	if (!slots?.length) return demand;
+	const label = (item: typeof slots[number]) => `C${item.wheel} ${item.name} (slot ${item.slot})`;
+	return (
+		<span className="fixture-sheet-color-stack">
+			{demand}
+			<small className="fixture-sheet-wheels" title={slots.map(label).join(" · ")}>
+				{slots.map((item) => (
+					<span key={item.wheel} aria-label={label(item)} role="img">
+						{item.hex && <FixtureColorDot color={item.hex} />}
+						<span className="fixture-sheet-value-text">{label(item)}</span>
+					</span>
+				))}
+			</small>
+		</span>
+	);
+}
+
 function colorColumn(
 	compactMode: FixtureSheetCompactMode,
 	status?: FixtureSheetColorStatus,
@@ -252,18 +285,7 @@ function colorColumn(
 				source={fixture.groupValues?.color.source ?? fixture.sources.color}
 				className="fixture-sheet-group-value"
 			>
-				<span
-					className="fixture-sheet-group-presentation"
-					role="img"
-					aria-label={
-						fixture.groupValues?.color.accessibleName ?? fixture.colorLabel
-					}
-				>
-					{fixture.colorAvailable !== false && (
-						<FixtureColorDot color={fixture.color} />
-					)}
-					<span className="fixture-sheet-value-text">{fixture.colorLabel}</span>
-				</span>
+				<FixtureColorDemand fixture={fixture} />
 				<ColorNotice fixture={fixture} status={status} />
 				{fixture.preloadColor && (
 					<small className="preload-value">

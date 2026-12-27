@@ -550,6 +550,17 @@ describe("decodeVisualizationRuntimeSnapshot", () => {
 		expect(decoded.profile_output_values).toEqual(decoded.values);
 	});
 
+	it("reads only valid, one-based wheel positions and accepts older frames", () => {
+		const slot = { fixture_id: "fixture-1", wheel: 1, slot: 5, name: "Yellow", hex: "#ffff00" };
+		const decode = (row: unknown) => decodeVisualizationRuntimeSnapshot(
+			{ ...snapshot(false), color_wheel_slots: [row] }, "normal",
+		);
+		expect(decode(slot).color_wheel_slots).toEqual([slot]);
+		expect(decodeVisualizationRuntimeSnapshot(snapshot(false), "normal").color_wheel_slots).toBeUndefined();
+		for (const change of [{ wheel: 0 }, { slot: -1 }, { hex: "invalid" }])
+			expect(() => decode({ ...slot, ...change })).toThrow(/color_wheel_slots/);
+	});
+
 	it("retains explicit Fixture Sheet Preset names on both lanes and leaves older snapshots compatible", () => {
 		const name = { fixture_id: "fixture-1", preset_instance_id: "33333333-3333-4333-8333-333333333333", name: "Opening red" };
 		for (const preload of [false, true]) {

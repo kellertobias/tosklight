@@ -661,6 +661,9 @@ export function decodeVisualizationRuntimeSnapshot(
 			snapshot.profile_output_values,
 			"$.profile_output_values",
 		).sort(compareVisualizationValues),
+		...(snapshot.color_wheel_slots === undefined
+			? {}
+			: { color_wheel_slots: decodeColorWheelSlots(snapshot.color_wheel_slots) }),
 		...(snapshot.color_preset_names === undefined
 			? {}
 			: { color_preset_names: decodeColorPresetNames(snapshot.color_preset_names, "$.color_preset_names") }),
@@ -673,6 +676,28 @@ export function decodeVisualizationRuntimeSnapshot(
 					),
 				}),
 	};
+}
+
+function decodeColorWheelSlots(value: unknown) {
+	const path = "$.color_wheel_slots";
+	return arrayAt(value, path).map((entry, index) => {
+		const at = `${path}[${index}]`;
+		const row = recordAt(entry, at);
+		const wheel = integerAt(row.wheel, `${at}.wheel`);
+		const slot = integerAt(row.slot, `${at}.slot`);
+		if (wheel < 1 || slot < 1)
+			throw new WireValidationError(at, "one-based wheel and slot numbers", row);
+		const hex = row.hex == null ? undefined : stringAt(row.hex, `${at}.hex`);
+		if (hex !== undefined && !/^#[0-9a-f]{6}$/i.test(hex))
+			throw new WireValidationError(`${at}.hex`, "RGB hex color", hex);
+		return {
+			fixture_id: stringAt(row.fixture_id, `${at}.fixture_id`),
+			name: stringAt(row.name, `${at}.name`),
+			wheel,
+			slot,
+			hex,
+		};
+	});
 }
 
 /** Explicit winning Preset authorship, retained only when published by the sheet endpoint. */

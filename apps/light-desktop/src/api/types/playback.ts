@@ -68,7 +68,10 @@ export interface Cue {
 
 export type { AttributeValue } from "@tosklight/patch/stage-geometry";
 
+export type FixtureSheetColorWheelSlot = import("../generated/light-wire").FixtureSheetColorWheelSlot;
+
 export interface VisualizationSnapshot {
+	color_wheel_slots?: FixtureSheetColorWheelSlot[];
 	/** Explicit winning Preset provenance, supplied only for Fixture Sheet reads. */
 	color_preset_names?: Array<import("../generated/light-wire").FixtureSheetColorPresetName>;
 	scope?: { show_id: string | null };

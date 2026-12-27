@@ -1493,6 +1493,30 @@ button.large-action:disabled {
 	min-width: 0;
 	overflow: hidden;
 }
+.fixture-sheet-color-stack {
+	min-width: 0;
+	display: grid;
+	gap: 1px;
+	line-height: 1.1;
+}
+.fixture-sheet-wheels,
+.fixture-sheet-wheels > span {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	white-space: nowrap;
+	font-size: 10px;
+	color: var(--muted);
+}
+.fixture-sheet-wheels .color-dot {
+	width: 10px;
+	height: 10px;
+}
+.fixture-sheet-wheels .fixture-sheet-value-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 .fixture-sheet-multi-value-presentation {
 	max-width: 100%;
 	height: 20px;

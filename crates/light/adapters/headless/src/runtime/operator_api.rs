@@ -1,6 +1,7 @@
 use super::*;
 use light_wire::v2::runtime as wire;
 mod fixture_sheet_color_sources;
+mod fixture_sheet_wheels;
 mod fixture_value_sources;
 
 pub(super) async fn fixture_value_sources(
@@ -338,6 +339,22 @@ pub(super) async fn visualization_snapshot(
         {
             let rows = super::position_readout::fixture_sheet_commanded_positions(&state, ids);
             object.insert("commanded_positions".into(), rows.into());
+            if let Some(frame) = source.as_deref()
+                && frame.scope.show_id == state.active_show.current().map(|show| show.id.0)
+            {
+                let slots = fixture_sheet_wheels::slots(
+                    state.output.engine(),
+                    &frame.source_snapshot,
+                    frame.generation,
+                    &frame.physical,
+                    ids,
+                );
+                object.insert(
+                    "color_wheel_slots".into(),
+                    serde_json::to_value(slots)
+                        .map_err(|error| ApiError::internal(error.to_string()))?,
+                );
+            }
         }
         snapshot
     } else {

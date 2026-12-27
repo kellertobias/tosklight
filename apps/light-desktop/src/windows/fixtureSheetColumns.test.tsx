@@ -65,6 +65,22 @@ function renderColumn(id: string, fixture: FixtureSheetRow) {
 afterEach(cleanup);
 
 describe("Fixture Sheet colour and position previews", () => {
+	it("keeps the requested colour above the accepted wheel filters", () => {
+		const color = renderColumn("color", row({
+			colorAvailable: true,
+			color: "#ffbf00",
+			colorLabel: "Amber",
+			colorWheelSlots: [
+				{ fixture_id: "fixture-1", wheel: 1, slot: 5, name: "Yellow", hex: "#ffff00" },
+				{ fixture_id: "fixture-1", wheel: 2, slot: 1, name: "Open" },
+			],
+		}));
+		const stack = color.querySelector(".fixture-sheet-color-stack")!;
+		expect(stack.firstElementChild).toHaveTextContent("Amber");
+		expect(stack.lastElementChild).toHaveTextContent("C1 Yellow (slot 5)C2 Open (slot 1)");
+		expect(stack.querySelectorAll(".color-dot")).toHaveLength(2);
+	});
+
 	it("shows no preview for a lantern without the attribute", () => {
 		const lantern = row({});
 
