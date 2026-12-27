@@ -3,6 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MediaServerInspection } from "../../api/client/mediaOutput";
 import type { MediaServerFixture } from "../../api/types";
+import { inspectionForOutput } from "../../features/mediaServers/inspectionForOutput";
 import type { MediaServersState } from "../../features/mediaServers/MediaServersContext";
 import { mediaDraftForLayer } from "../MediaPaneWindow.helpers";
 
@@ -30,12 +31,12 @@ interface InspectionPollingInput {
 	active: boolean;
 	fixtureId: string | undefined;
 	endpointKey: string;
-	serverLayers: RefObject<MediaServerFixture["layers"]>;
+	serverRef: RefObject<MediaServerFixture | undefined>;
 	layerId: string;
 	inspect: RefObject<MediaServersState["inspectMediaServer"] | undefined>;
 	hasInspect: boolean;
 	reset(): void;
-	setInspection: Dispatch<SetStateAction<MediaServerInspection>>;
+	setInspection(inspection: MediaServerInspection): void;
 	setInspectionError: Dispatch<SetStateAction<string | null>>;
 	setDraftFolderId: Dispatch<SetStateAction<string>>;
 	setDraftFileId: Dispatch<SetStateAction<string | null>>;
@@ -46,7 +47,7 @@ function useInspectionPolling({
 	active,
 	fixtureId,
 	endpointKey,
-	serverLayers,
+	serverRef,
 	layerId,
 	inspect,
 	hasInspect,
@@ -74,16 +75,17 @@ function useInspectionPolling({
 			if (running) return;
 			running = true;
 			try {
-				const next = await inspect.current?.(fixtureId);
-				if (!next) return;
+				const snapshot = await inspect.current?.(fixtureId);
+				if (!snapshot) return;
 				if (!disposed) {
+					const next = inspectionForOutput(snapshot, serverRef.current);
 					setInspection(next);
 					setInspectionError(null);
 					const scope = JSON.stringify([endpointKey, layerId]);
 					if (initializedDraftScope.current !== scope) {
 						const draft = mediaDraftForLayer(
 							next,
-							serverLayers.current,
+							serverRef.current?.layers ?? [],
 							layerId,
 						);
 						setDraftFolderId(draft?.folderId ?? "");
@@ -115,7 +117,7 @@ function useInspectionPolling({
 		inspect,
 		layerId,
 		reset,
-		serverLayers,
+		serverRef,
 		setDraftFileId,
 		setDraftFolderId,
 		setInspection,
@@ -132,6 +134,7 @@ function mediaServerEndpointKey(server: MediaServerFixture | undefined) {
 				server.endpoint.port,
 				server.endpoint.http_port ?? 8080,
 				server.output_binding ?? null,
+				server.native_action ?? null,
 			])
 		: "";
 }
@@ -147,8 +150,8 @@ export function useMediaPaneData({
 }: MediaPaneDataInput) {
 	const fixtureId = server?.fixture_id;
 	const endpointKey = mediaServerEndpointKey(server);
-	const serverLayers = useRef(server?.layers ?? []);
-	serverLayers.current = server?.layers ?? [];
+	const serverRef = useRef(server);
+	serverRef.current = server;
 	const inspectRef = useRef(inspect);
 	inspectRef.current = inspect;
 	const refreshPreviewRef = useRef(refreshPreview);
@@ -160,7 +163,19 @@ export function useMediaPaneData({
 	const hasRefreshPreview = Boolean(refreshPreview);
 	const hasRefreshThumbnails = Boolean(refreshThumbnails);
 	const hasLoadThumbnail = Boolean(loadThumbnail);
-	const [inspection, setInspection] = useState(EMPTY_MEDIA_INSPECTION);
+	// Do not poll a new fixture with the previous fixture’s source IDs during
+	// the render before its first inspection completes.
+	const [snapshot, setSnapshot] = useState<{
+		endpointKey: string;
+		inspection: MediaServerInspection;
+	} | null>(null);
+	const inspection = snapshot?.endpointKey === endpointKey
+		? snapshot.inspection
+		: EMPTY_MEDIA_INSPECTION;
+	const setInspection = useCallback(
+		(next: MediaServerInspection) => setSnapshot({ endpointKey, inspection: next }),
+		[endpointKey],
+	);
 	const [inspectionError, setInspectionError] = useState<string | null>(null);
 	const [draftFolderId, setDraftFolderId] = useState("");
 	const [draftFileId, setDraftFileId] = useState<string | null>(null);
@@ -172,7 +187,7 @@ export function useMediaPaneData({
 	thumbnailUrlsRef.current = thumbnailUrls;
 
 	const reset = useCallback(() => {
-		setInspection(EMPTY_MEDIA_INSPECTION);
+		setSnapshot(null);
 		setInspectionError(null);
 		setDraftFolderId("");
 		setDraftFileId(null);
@@ -191,7 +206,7 @@ export function useMediaPaneData({
 			}
 			const draft = mediaDraftForLayer(
 				inspection,
-				serverLayers.current,
+				serverRef.current?.layers ?? [],
 				nextLayerId,
 			);
 			setDraftFolderId(draft?.folderId ?? "");
@@ -207,7 +222,7 @@ export function useMediaPaneData({
 		active,
 		fixtureId,
 		endpointKey,
-		serverLayers,
+		serverRef,
 		layerId,
 		inspect: inspectRef,
 		hasInspect: Boolean(inspect),

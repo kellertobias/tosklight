@@ -472,32 +472,32 @@ impl Service {
         }
     }
 
-    /// What every layer of the first output is doing, as a console reads it.
     fn layer_status(&self) -> Vec<media_citp::LayerStatus> {
-        let state = self.state.load();
-        let catalog = self.catalog.load();
-        let Some(output) = state.outputs.first() else {
-            return Vec::new();
-        };
+        layer_status(&self.state.load(), &self.catalog.load())
+    }
+}
 
-        output
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(index, layer)| {
-                let (length_frames, fps) = catalog
-                    .resolve(layer.address)
-                    .and_then(|item| item.msex_length())
-                    .unwrap_or((0, 25));
+/// Pixel's output list, CITP preview sources and layer status all enumerate the
+/// enabled outputs in configuration order. Each output restarts at layer zero.
+fn layer_status(
+    state: &media_domain::MediaState,
+    catalog: &CatalogSnapshot,
+) -> Vec<media_citp::LayerStatus> {
+    state
+        .outputs
+        .iter()
+        .enumerate()
+        .flat_map(|(physical_output, output)| {
+            output.layers.iter().enumerate().map(move |(index, layer)| {
+                let item = catalog.resolve(layer.address);
+                let (length_frames, fps) =
+                    item.and_then(|item| item.msex_length()).unwrap_or((0, 25));
                 media_citp::LayerStatus {
-                    layer: index.min(255) as u8,
-                    physical_output: 0,
+                    layer: index as u8,
+                    physical_output: physical_output as u8,
                     folder: layer.address.folder,
                     file: layer.address.file,
-                    name: catalog
-                        .resolve(layer.address)
-                        .map(|item| item.name.clone())
-                        .unwrap_or_default(),
+                    name: item.map(|item| item.name.clone()).unwrap_or_default(),
                     position_frames: 0,
                     length_frames,
                     fps,
@@ -505,8 +505,10 @@ impl Service {
                     playing: layer.draws() && layer.source_status == SourceStatus::Ready,
                 }
             })
-            .collect()
-    }
+        })
+        // LSta represents the entry count in one byte.
+        .take(usize::from(u8::MAX))
+        .collect()
 }
 
 /// Starts discovery and the request listener.
@@ -990,6 +992,47 @@ mod tests {
         ));
 
         assert_eq!(identity.snapshot(), None);
+    }
+
+    #[test]
+    fn tl886_layer_status_and_preview_sources_share_enabled_output_numbers() {
+        let main = media_application::configuration::OutputConfiguration::new("Main");
+        let mut disabled = media_application::configuration::OutputConfiguration::new("Disabled");
+        disabled.enabled = false;
+        let auxiliary = media_application::configuration::OutputConfiguration::new("Aux");
+        let configuration = MediaConfiguration {
+            outputs: vec![main, disabled, auxiliary],
+            ..Default::default()
+        };
+        let previews = crate::preview::SharedPreviews::configured(&configuration);
+        let sources = configured_preview_sources(&configuration, &previews);
+        let mut state = crate::initial_state(&configuration);
+        state.outputs[0].layers[0].address = MediaAddress::new(1, 20);
+        state.outputs[1].layers[0].address = MediaAddress::new(2, 21);
+        state.outputs[1].layers[0].source_status = SourceStatus::Loading;
+        let statuses = layer_status(&state, &CatalogSnapshot::default());
+        let first = statuses
+            .iter()
+            .filter(|item| item.layer == 0)
+            .collect::<Vec<_>>();
+        assert_eq!(first.len(), 2);
+        assert_eq!(
+            (first[0].physical_output, first[0].folder, first[0].file),
+            (0, 1, 20)
+        );
+        assert_eq!(
+            (first[1].physical_output, first[1].folder, first[1].file),
+            (1, 2, 21)
+        );
+        assert_eq!(first[1].status, SourceStatus::Loading);
+        for status in statuses {
+            assert!(
+                sources
+                    .iter()
+                    .any(|source| source.physical_output == status.physical_output
+                        && source.layer == Some(status.layer))
+            );
+        }
     }
 
     #[test]

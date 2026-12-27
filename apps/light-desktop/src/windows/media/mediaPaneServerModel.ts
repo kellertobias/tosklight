@@ -95,6 +95,16 @@ export function previewState(
 	const source = input.inspection.preview_sources.find(
 		(candidate) => candidate.layer == null,
 	);
+	const binding = input.selectedServer.output_binding?.trim();
+	if (!source && input.selectedServer.native_action && binding && binding !== "default") {
+		return {
+			kind: "unsupported",
+			capability: "preview",
+			detail: input.inspection.capabilities.native_outputs
+				? "Patched output unavailable. Refresh discovery and check its patch."
+				: "Cannot verify the patched output. Check Pixel’s HTTP port in Show Patch.",
+		};
+	}
 	return source
 		? {
 				kind: "ready",

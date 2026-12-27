@@ -7,6 +7,7 @@ import type {
 	MediaServerFixture,
 	VisualizationSnapshot,
 } from "../../api/types";
+import { inspectionForOutput } from "../../features/mediaServers/inspectionForOutput";
 import type { ProgrammerFixtureValue } from "../../features/programmerValues/contracts";
 import { controlSections, selectedClipLength } from "./mediaControlSections";
 import { libraryModel, selectionModel } from "./mediaPaneLibraryModel";
@@ -64,8 +65,12 @@ export interface BuildMediaPaneModelInput {
 }
 
 export function buildMediaPaneModel(
-	input: BuildMediaPaneModelInput,
+	raw: BuildMediaPaneModelInput,
 ): MediaPaneModel {
+	const input = {
+		...raw,
+		inspection: inspectionForOutput(raw.inspection, raw.selectedServer),
+	};
 	const selectedLayer = input.selectedServer?.layers.find(
 		(layer) => layer.fixture_id === input.selectedLayerId,
 	);

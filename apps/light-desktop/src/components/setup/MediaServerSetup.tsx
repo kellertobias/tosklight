@@ -1,5 +1,6 @@
 import { ErrorAlert } from "@tosklight/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inspectionForOutput } from "../../features/mediaServers/inspectionForOutput";
 import type { PatchedFixture } from "../../api/types";
 import {
 	type MediaServersState,
@@ -463,7 +464,9 @@ async function refreshAdvertisedPreview(
 	const inspection = await server
 		?.inspectMediaServer(fixtureId)
 		.catch(() => null);
-	const source = inspection?.preview_sources[0];
+	if (!inspection || !server) return false;
+	const fixture = server.mediaServers.find((entry) => entry.fixture_id === fixtureId);
+	const source = inspectionForOutput(inspection, fixture).preview_sources[0];
 	return source
 		? (await server?.refreshMediaPreview(fixtureId, source.id)) === true
 		: false;

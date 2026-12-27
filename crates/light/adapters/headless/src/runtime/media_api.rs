@@ -146,6 +146,25 @@ pub(super) async fn media_servers(
     Ok(Json(serde_json::json!({ "fixtures": fixtures })))
 }
 
+/// Only Pixel fixtures with an explicit output binding need the UUID map.
+/// Pixel enumerates active outputs in the same order here and in MSEX VSrc/LSta.
+/// If HTTP fails, keep the CITP library available but never guess an output.
+async fn inspected_outputs(endpoint: SocketAddr) -> Option<Vec<String>> {
+    #[derive(Deserialize)]
+    struct ActiveOutput {
+        id: String,
+    }
+
+    let client = native_media_client().ok()?;
+    let outputs = native_media_get::<Vec<ActiveOutput>>(
+        &client,
+        &format!("http://{endpoint}/api/v2/outputs"),
+    )
+    .await
+    .ok()?;
+    Some(outputs.into_iter().map(|output| output.id).collect())
+}
+
 pub(super) async fn inspect_media_server(
     State(state): State<AppState>,
     Path(fixture_id): Path<light_core::FixtureId>,
@@ -155,15 +174,31 @@ pub(super) async fn inspect_media_server(
     let session = authenticate(&state, &headers)?;
     show.verify(&state)?;
     let address = media_endpoint(&state, fixture_id)?;
-    match async {
-        let mut client = CitpClient::connect(address, Duration::from_secs(3)).await?;
-        client.inspect().await
-    }
-    .await
-    {
+    let native_action = native_media_action_for(&state, fixture_id)?;
+    let native_endpoint =
+        if native_action.is_some() && native_media_bound_output(&state, fixture_id)?.is_some() {
+            Some(native_media_endpoint(&state, fixture_id)?)
+        } else {
+            None
+        };
+    let (inspection, native_outputs) = tokio::join!(
+        async {
+            let mut client = CitpClient::connect(address, Duration::from_secs(3)).await?;
+            client.inspect().await
+        },
+        async {
+            match native_endpoint {
+                Some(endpoint) => inspected_outputs(endpoint).await,
+                None => None,
+            }
+        }
+    );
+    show.verify(&state)?;
+    match inspection {
         Ok(mut snapshot) => {
             snapshot.capabilities.layers = media_layer_capabilities(&state, fixture_id)?;
-            snapshot.capabilities.native_action = native_media_action_for(&state, fixture_id)?;
+            snapshot.capabilities.native_action = native_action;
+            snapshot.capabilities.native_outputs = native_outputs;
             state.media.record_inspection(fixture_id, snapshot.clone());
             state.media.record_status(fixture_id, None);
             emit(

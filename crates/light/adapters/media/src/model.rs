@@ -194,6 +194,9 @@ pub struct MediaProviderCapabilities {
     pub provider: String,
     /// An opaque advertised action identity, absent for generic CITP/MSEX peers.
     pub native_action: Option<String>,
+    /// Active Pixel output UUIDs indexed by the CITP physical output number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_outputs: Option<Vec<String>>,
     pub layers: Vec<MediaLayerCapabilities>,
 }
 

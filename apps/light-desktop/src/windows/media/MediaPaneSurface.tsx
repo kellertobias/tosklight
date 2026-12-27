@@ -245,6 +245,7 @@ export function MediaPaneSurface({
 							</p>
 						)}
 						<MediaCompositePreview
+							key={model.selectedServerId}
 							preview={model.preview}
 							selected={model.selectedLayerId === "master"}
 							onSelect={() => onSelectLayer("master")}

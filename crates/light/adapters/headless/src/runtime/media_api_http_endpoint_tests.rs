@@ -83,3 +83,21 @@ async fn tl738_two_native_http_instances_are_isolated_and_a_refusal_never_falls_
     );
     servers.remove(0).abort();
 }
+
+#[tokio::test]
+async fn tl886_native_inspection_preserves_physical_order_and_handles_an_unavailable_map() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let app = Router::new().route(
+        "/api/v2/outputs",
+        get(|| async { Json(serde_json::json!([{"id":"second"}, {"id":"first"}])) }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    assert_eq!(
+        inspected_outputs(endpoint).await,
+        Some(vec!["second".to_owned(), "first".to_owned()])
+    );
+    server.abort();
+    let _ = server.await;
+    assert_eq!(inspected_outputs(endpoint).await, None);
+}

@@ -80,6 +80,7 @@ impl CitpClient {
             capabilities: MediaProviderCapabilities {
                 provider: "citp_msex".into(),
                 native_action: None,
+                native_outputs: None,
                 layers: Vec::new(),
             },
         })

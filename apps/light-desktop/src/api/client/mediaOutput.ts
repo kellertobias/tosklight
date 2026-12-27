@@ -172,6 +172,8 @@ export interface MediaServerInspection {
 	capabilities: {
 		provider: string;
 		native_action: string | null;
+		/** Active Pixel UUIDs indexed by CITP physical output, for bound fixtures. */
+		native_outputs?: string[];
 		layers: Array<{
 			layer: number;
 			content_library: boolean;
