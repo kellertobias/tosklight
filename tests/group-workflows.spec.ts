@@ -1,3 +1,5 @@
+import type { StoredGroup } from "../apps/light-desktop/src/api/types";
+import { BrowserKeypad } from "./bench/command-selection/commandScenario";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./bench/core/fixtures";
 
@@ -97,4 +99,39 @@ test("Group shortcuts and pool cards share live selection, artwork and settings 
 	await page.getByRole("button", { name: "ENT", exact: true }).click();
 	for (const id of [1, 4])
 		await expect(pool(id)).toHaveAttribute("data-group-selection", "group");
+});
+
+test("Record commits the pending DIV selection just like Enter before Record @ui", async ({
+	page,
+	desk,
+	api,
+	show,
+}) => {
+	await desk.open(api.baseUrl);
+	await desk.openFixtures();
+	await openPool(page);
+	const keypad = new BrowserKeypad(desk, page);
+	const line = page.getByRole("textbox", { name: "Command line", exact: true });
+	const slot = (id: number) =>
+		page.locator(`.group-pool-window .group-card[data-pool-slot-id="${id}"]`);
+	const group = async (id: number) =>
+		(await api.showObject<StoredGroup>(show.id, "group", String(id)))?.body;
+	const expected = (await group(1))!.fixtures.filter((_, i) => i % 2 === 0);
+	expect(expected.length).toBeGreaterThan(1);
+	for (const destination of [5, 6]) {
+		await slot(1).click();
+		await expect(line).toHaveValue("GROUP 1");
+		await keypad.press(["DIV", "2"]);
+		await expect(line).toHaveValue(/DIV 2$/);
+		if (destination === 5) await keypad.press(["ENT"]);
+		await desk.click(page.locator(".global-store-button:visible").first());
+		await expect(line).toHaveValue(/^RECORD\b/);
+		await slot(destination).click();
+		await expect.poll(async () => (await group(destination))?.fixtures).toEqual(expected);
+		await keypad.press(["CLR", "CLR", "CLR"]);
+	}
+	const direct = await group(6);
+	const confirmed = await group(5);
+	expect(direct?.source).toEqual(confirmed?.source);
+	expect(direct?.derived_from).toEqual(confirmed?.derived_from);
 });

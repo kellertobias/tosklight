@@ -8,7 +8,7 @@ use crate::{ActionEnvelope, ActionError, EventBus};
 use light_core::SessionId;
 use light_programmer::command_line::{
     CommandGesture, CommandGestureIntent, CommandGestureKind, CommandImmediateAction, CommandKey,
-    CommandKeyIntent, CommandKeyPhase, command_input_intent,
+    CommandKeyIntent, CommandKeyPhase, command_input_intent, pending_record_subset,
 };
 use light_programmer::{HighlightRegistry, ProgrammerRegistry};
 use parking_lot::Mutex;
@@ -480,6 +480,36 @@ impl ProgrammingService {
             ),
             CommandKeyIntent::Edit(edit) => {
                 validate_command(&edit.text)?;
+                if key == CommandKey::Record
+                    && edit.text.trim() == "RECORD"
+                    && pending_record_subset(&current)
+                {
+                    // Resolve the subset and arm Record under one desk gate.
+                    // Failed selections stay editable and never arm stale members.
+                    let outcome = self.execute_command(
+                        session,
+                        None,
+                        policy,
+                        CommandOrigin::CommandLine,
+                        context,
+                        ports,
+                    )?;
+                    let ProgrammingOutcome::Accepted {
+                        applied, warning, ..
+                    } = outcome
+                    else {
+                        return Ok(outcome);
+                    };
+                    self.programmers
+                        .update_command_line(session, |_| (edit.text, edit.target, edit.pristine))
+                        .ok_or_else(unknown_programmer)?;
+                    let saved = ports.persist(context, "programmer.command_line");
+                    return Ok(accepted(
+                        ProgrammingAction::Executed,
+                        applied,
+                        warning.or(saved),
+                    ));
+                }
                 self.edit_or_execute(session, edit, policy, context, ports)
             }
         }

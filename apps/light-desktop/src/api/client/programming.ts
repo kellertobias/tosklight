@@ -73,7 +73,7 @@ import type { GeneratedFixturePresetResult } from "../types";
 import type { LiveClientTransport } from "./transport";
 import { decodeProgrammingAlignment } from "../programmingWireProjection";
 import { recordAt, stringAt } from "../playbackWirePrimitives";
-import { WireValidationError } from "../wireValidation";
+import { decodeCommandOperationResponse, WireValidationError } from "../wireValidation";
 
 export class ProgrammingApiClient {
 	constructor(private readonly transport: LiveClientTransport) {}
@@ -325,6 +325,24 @@ export class ProgrammingApiClient {
 					showRevision: outcome.show_revision,
 				};
 			});
+	}
+
+	async pressRecordKey() {
+		const requestId = crypto.randomUUID();
+		const result = decodeCommandOperationResponse(
+			await this.transport.sendAction(
+				{
+					type: "command_key",
+					request: { key: "REC", phase: "press", request_id: requestId },
+				},
+				requestId,
+			),
+		);
+		if (result.request_id !== requestId)
+			throw new Error("Record response request ID does not match");
+		if (result.outcome === "rejected") throw new Error(result.error);
+		return result.outcome === "accepted" &&
+			result.command_line.text.trim() === "RECORD";
 	}
 
 	setCommandLine(value: string) {

@@ -226,6 +226,10 @@ function PreloadProgrammingProviders({
 	}
 >) {
 	const executeCommand = useCommandExecution(value);
+	const pressRecordKey = useCallback(
+		() => state.api.programming.pressRecordKey(),
+		[state.api],
+	);
 	const replaceCommandLine = useCallback(
 		(deskId: string, text: string, expectedRevision: number) =>
 			state.api.programming.replaceProgrammingCommandLine(
@@ -276,6 +280,7 @@ function PreloadProgrammingProviders({
 					loadSnapshot={boundaries.loadProgrammingInteractionSnapshot}
 					replaceCommandLine={replaceCommandLine}
 					executeCommand={executeCommand}
+					pressRecordKey={pressRecordKey}
 					applySelection={applySelection}
 					onSessionError={boundaries.reportProgrammingSessionError}
 					onMutationError={boundaries.reportProgrammingMutationError}

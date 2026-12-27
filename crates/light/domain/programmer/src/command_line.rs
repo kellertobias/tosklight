@@ -223,6 +223,30 @@ fn default_edit(target: CommandTarget) -> CommandLineEdit {
     }
 }
 
+/// A pending subset has not yet been applied by a Group tile. Only selection
+/// tokens may reach Enter through REC. In particular, DIV in a value command
+/// separates components and must never commit a pending look.
+pub fn pending_record_subset(state: &CommandLineState) -> bool {
+    if state.pristine || state.pending_choice.is_some() {
+        return false;
+    }
+    let mut subset = false;
+    for word in state.visible_text().split_whitespace() {
+        let upper = word.to_ascii_uppercase();
+        match upper.as_str() {
+            "DIV" | "OFFSET" => subset = true,
+            "FIXTURE" | "FIXTURES" | "CHANNEL" | "CHANNELS" | "GROUP" | "DEGROUP" | "DEGRP"
+            | "THRU" | "+" | "-" | "." => {}
+            _ if upper
+                .trim_start_matches(['F', 'G'])
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || ch == '.') => {}
+            _ => return false,
+        }
+    }
+    subset
+}
+
 fn toggle_record(state: &CommandLineState) -> CommandLineEdit {
     let text = state.visible_text().trim();
     let next = if let Some(remainder) = strip_prefix_word(text, "RECORD") {

@@ -735,6 +735,31 @@ async fn selection_prefixed_group_record_preserves_order_and_rejects_atomically(
     assert_eq!(scenario.state.programming.get(scenario.session.id).unwrap().selected, ids);
     assert!(scenario.state.output.snapshot().groups.iter().all(|group| group.id != "22"));
 
+    // A regular Record press commits a pending subset just like Enter. A
+    // pending value containing DIV is a different command and stays unapplied.
+    for (index, (command, members)) in [
+        ("GROUP 21 DIV 2", vec![ids[0], ids[2]]),
+        ("G21 DIV 2 OFFSET 1", vec![ids[1], ids[3]]),
+        ("F4 THRU 1 DIV 2", vec![ids[3], ids[1]]),
+        ("G21 AT POSITION 45 DIV 30", vec![ids[3], ids[1]]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        scenario.state.programming.set_command_line(scenario.session.id, command.into());
+        let response = scenario.press_key(&scenario.token, "REC", &format!("record-subset-{index}")).await;
+        let result = json(response).await;
+        assert_eq!(result["outcome"], "accepted", "{result}");
+        assert_eq!(result["command_line"]["text"].as_str().unwrap().trim(), "RECORD");
+        assert_eq!(scenario.state.programming.get(scenario.session.id).unwrap().selected, members);
+    }
+    scenario.state.programming.set_command_line(scenario.session.id, "GROUP 21 DIV 0".into());
+    let response = scenario.press_key(&scenario.token, "REC", "record-invalid-subset").await;
+    let result = json(response).await;
+    assert_eq!(result["outcome"], "rejected", "{result}");
+    assert_eq!(result["command_line"]["text"], "GROUP 21 DIV 0");
+    assert_eq!(scenario.state.programming.get(scenario.session.id).unwrap().selected, [ids[3], ids[1]]);
+
     // Literal abbreviations retain the desk's existing default target rather than switching modes.
     scenario.state.programming.update_command_line(scenario.session.id, |current| (
         current.text.clone(), light_programmer::CommandTarget::Group, current.pristine,

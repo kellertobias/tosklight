@@ -116,6 +116,8 @@ You subset a selection by selecting only every n-th item with a custom offset. T
 
 Imagine a group with 12 fixtures, `#> F1 THRU F12 RECORD GROUP 30`. We can now take that group and take every second lamp from the group: `[GRP] 30 [DIV] 2 [ENT]` we now have selected lamp 1,3,5,7,9 and 11. If we want the other selection, we add an offset `[GRP] 30 [DIV] 2 [DIV][DIV] 1 [ENT]`. This expands to `#> G30 DIV 2 OFFSET 1` in the command line and selects every 2nd +1 lamp, namely 2,4,6,8,10 and 12.
 
+To store the subset as a group, press `[REC]` directly after `[GRP] 30 [DIV] 2` and choose the destination group. Record applies the selection just as pressing `[ENT]` first would.
+
 This also works with fixture ranges: `#> F1 THRU 12 DIV 2` selects every second lamp from fixture 1 thru 12.
 
 Since dividing by 2 is the most common usecase and offsetting by one as well, we can omit the 2 and 1: `#> G30 DIV OFFSET` is the same as `#> G30 DIV 2 OFFSET 1`. We however also can divide by larger values then 2, e.g. `#> G30 DIV 3 OFFSET 1` which would select 2,5,8 and 11. Its important that the OFFSET value must always be byat least 1 smaller than the DIV value, otherwise the command is erroneous.

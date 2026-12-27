@@ -112,6 +112,7 @@ export function useCommandLineSurface({
 	);
 	return {
 		ready,
+		...(ready && actions?.recordSubset ? { recordSubset: actions.recordSubset } : {}),
 		text,
 		target,
 		pristine,

@@ -5,6 +5,7 @@ import {
 	useEffect,
 	useMemo,
 } from "react";
+import { useProgrammingCommandLineActions } from "../programmingInteraction/ProgrammingInteractionView";
 import type { ShowObject } from "../showObjects/contracts";
 import type { ShowObjectsStore } from "../showObjects/store";
 import type {
@@ -67,5 +68,16 @@ export function GroupRecordingProvider({
 }
 
 export function useGroupRecording() {
-	return useContext(GroupRecordingContext);
+	const actions = useContext(GroupRecordingContext);
+	const command = useProgrammingCommandLineActions();
+	return useMemo<GroupRecordingActions | null>(() => {
+		if (!actions) return null;
+		return {
+			record: async (input) => {
+				const pending = command?.pendingRecord?.();
+				if (pending && !(await pending)) return null;
+				return actions.record(input);
+			},
+		};
+	}, [actions, command]);
 }

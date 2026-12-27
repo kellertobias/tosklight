@@ -56,6 +56,7 @@ interface ProgrammingInteractionViewProviderProps {
 	loadSnapshot: ProgrammingInteractionSessionOptions["loadSnapshot"];
 	replaceCommandLine?: ProgrammingCommandLineWriterOptions["replace"];
 	executeCommand?: ExecuteCommandLine;
+	pressRecordKey?: () => Promise<boolean>;
 	applySelection?: ProgrammingSelectionWriterOptions["apply"];
 	onSessionError?: (error: Error | null) => void;
 	onMutationError?: (error: Error | null) => void;
@@ -107,6 +108,7 @@ export function ProgrammingInteractionViewProvider({
 	loadSnapshot,
 	replaceCommandLine,
 	executeCommand,
+	pressRecordKey,
 	applySelection,
 	onSessionError,
 	onMutationError,
@@ -190,6 +192,7 @@ export function ProgrammingInteractionViewProvider({
 		selectionWriter,
 		store,
 		executeCommand,
+		pressRecordKey,
 	);
 	const selectionActions = useMemo<ProgrammingSelectionActions | null>(
 		() =>

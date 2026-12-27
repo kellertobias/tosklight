@@ -79,6 +79,30 @@ function clientReturning(value: unknown) {
 }
 
 describe("ProgrammingApiClient v2 interaction boundary", () => {
+	it("sends a single REC press and reports invalid selections without retrying", async () => {
+		const { client, sendAction } = clientReturning(null);
+		sendAction.mockImplementation(async (_action, id) => ({
+			request_id: id,
+			command_line: { ...commandLine(), text: "RECORD " },
+			outcome: "accepted",
+			action: "executed",
+		}));
+		await expect(client.pressRecordKey()).resolves.toBe(true);
+		const id = sendAction.mock.calls[0][1];
+		expect(sendAction).toHaveBeenCalledWith(
+			{ type: "command_key", request: { key: "REC", phase: "press", request_id: id } },
+			id,
+		);
+		sendAction.mockImplementation(async (_action, id) => ({
+			request_id: id,
+			command_line: { ...commandLine(), text: "GROUP 1 DIV 0" },
+			outcome: "rejected",
+			error: "DIV requires a positive number",
+		}));
+		await expect(client.pressRecordKey()).rejects.toThrow("DIV requires a positive number");
+		expect(sendAction).toHaveBeenCalledTimes(2);
+	});
+
 	it("retries one transient active-show handoff for the same operator gesture", async () => {
 		const { client, sendAction } = clientReturning({ accepted: true });
 		sendAction

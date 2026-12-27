@@ -129,6 +129,12 @@ function toggleRecord(
 	if (state.cueListSetArmed)
 		dispatch({ type: "SET_CUELIST_SET_ARMED", value: false });
 	dispatch({ type: "SET_STORE_ARMED", value: true });
+	if (command.recordSubset && /\b(?:DIV|OFFSET)\b/i.test(command.read().text)) {
+		void command.recordSubset().then((armed) => {
+			if (!armed) dispatch({ type: "SET_STORE_ARMED", value: false });
+		});
+		return;
+	}
 	void replace("RECORD ");
 }
 
