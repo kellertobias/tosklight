@@ -52,22 +52,32 @@ pub(super) async fn advance_test_clock(
         state.timecodes.tick();
     }
     let action_timing = state.action_timing.begin_output_render();
-    let (rendered, visualization_scope) = {
-        let _activation = state.active_show.acquire_shared().await;
+    // A concurrent patch edit can invalidate a capture. The live scheduler gets
+    // another tick, but a manual clock has to recapture at this same instant.
+    // Never advance time, send packets or return a retained frame on a retry.
+    let mut backoff = [1, 2, 4, 8, 16].into_iter();
+    let (rendered, visualization_scope) = loop {
+        let activation = state.active_show.acquire_shared().await;
         state.timecodes.reconcile_cue_lists(state.output.engine());
         let visualization_scope = light_wire::v2::visualization::VisualizationScope {
             show_id: state.active_show.current().map(|show| show.id.0),
         };
         let playback = state.playback.render_capability();
-        let rendered = state
-            .output
-            .render_with_playback_events(
-                &state.active_show.output_projection(),
-                &playback,
-                state.output.render_options(),
-            )
-            .map_err(|error| ApiError::internal(error.to_string()))?;
-        (rendered, visualization_scope)
+        match state.output.render_with_playback_events(
+            &state.active_show.output_projection(),
+            &playback,
+            state.output.render_options(),
+        ) {
+            Ok(rendered) => break (rendered, visualization_scope),
+            Err(error @ EngineError::StalePreparedFrame) => {
+                let Some(delay) = backoff.next() else {
+                    return Err(ApiError::internal(error.to_string()));
+                };
+                drop(activation);
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            }
+            Err(error) => return Err(ApiError::internal(error.to_string())),
+        }
     };
     let frames = state
         .output
