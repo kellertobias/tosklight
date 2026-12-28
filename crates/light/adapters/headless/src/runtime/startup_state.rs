@@ -192,7 +192,7 @@ impl PersistentState {
                     original.display(),
                     recovery.join("desk.sqlite").display()
                 );
-                tracing::error!(original=%original.display(), recovery=%recovery.display(), "starting in incompatible desk recovery mode");
+                tracing::warn!(original=%original.display(), recovery=%recovery.display(), "using a separate configuration for an incompatible desk");
                 (recovery, Some(message))
             }
             None => (data_dir, None),
@@ -205,6 +205,18 @@ impl PersistentState {
         let desk = DeskStore::open(data_dir.join("desk.sqlite"))?;
         rebase_desk_show_paths(&desk, &data_dir)?;
         let default_show = ensure_default_show_available(&desk, &data_dir)?;
+        // The original desk remains incompatible by design. Only the automatic
+        // fallback needs the recovery prompt. Once the operator has chosen a
+        // separate show, run its normal startup checks and surface their errors.
+        let desk_recovery = if desk_recovery.is_some()
+            && desk
+                .active_show()?
+                .is_some_and(|show| show.id != default_show.id)
+        {
+            None
+        } else {
+            desk_recovery
+        };
         let fixture_library = InstallationResource::open_fixture_library_for_startup(
             &data_dir,
             fixture_package_dir.as_deref(),

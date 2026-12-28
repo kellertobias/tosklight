@@ -46,6 +46,26 @@ fn incompatible_desk_starts_in_separate_recovery_without_changing_original_datab
     assert_eq!(std::fs::read(&original).unwrap(), database);
     assert_eq!(std::fs::read(&wal_path).unwrap(), wal);
     drop(started);
+    // A restart before a recovery choice still requires a decision.
+    let pending = StartupState::load(options(&dir)).unwrap();
+    assert!(pending.active_show_error.is_some());
+    let copy = pending.persistent.data_dir.join("shows/Recovered.show");
+    super::ActiveShowRepository::open(&pending.persistent.active_show.as_ref().unwrap().path)
+        .unwrap()
+        .backup_to(&copy)
+        .unwrap();
+    drop(pending);
+    let mut choose = options(&dir);
+    choose.show_file = Some(copy.clone().into());
+    let selected = StartupState::load(choose).unwrap();
+    let id = selected.persistent.active_show.as_ref().unwrap().id;
+    drop(selected);
+    let restarted = StartupState::load(options(&dir)).unwrap();
+    assert_eq!(restarted.persistent.active_show.as_ref().unwrap().id, id);
+    assert_eq!(restarted.active_show_error, None);
+    drop(restarted);
+    assert_eq!(std::fs::read(&original).unwrap(), database);
+    assert_eq!(std::fs::read(&wal_path).unwrap(), wal);
     drop(connection);
     std::fs::remove_dir_all(dir).unwrap();
 }
