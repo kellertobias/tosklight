@@ -47,7 +47,9 @@ async function currentWindowState(): Promise<DesktopWindowState> {
 	const current = api.getCurrentWindow();
 	const [position, size, scale, fullscreen, monitor] = await Promise.all([
 		current.outerPosition(),
-		current.outerSize(),
+		// Native placement uses inner_size and set_size. Saving the frame as
+		// client space adds the Windows borders again on each resize event.
+		current.innerSize(),
 		current.scaleFactor(),
 		currentWindowFullscreen(),
 		api.currentMonitor(),

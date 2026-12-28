@@ -25,15 +25,38 @@ const screen: ScreenConfiguration = {
 
 function Harness({
 	save,
+	config = screen,
 }: {
 	save: (value: ScreenConfiguration) => Promise<void>;
+	config?: ScreenConfiguration;
 }) {
-	useScreenWindowPersistence(screen, save);
+	useScreenWindowPersistence(config, save);
 	return null;
 }
 
 describe("screen window persistence", () => {
 	afterEach(() => vi.useRealTimers());
+
+	it("does not echo an applied window size back to the desk", async () => {
+		vi.useFakeTimers();
+		const bounds = { x: 10, y: 20, width: 800, height: 600 };
+		const save = vi.fn().mockResolvedValue(undefined);
+		const bridge: DesktopBridge = {
+			...browserDesktopBridge,
+			available: true,
+			currentWindowState: vi.fn().mockResolvedValue({
+				displayId: "display-1", bounds: { ...bounds }, fullscreen: false,
+			}),
+		};
+		render(
+			<DesktopProvider bridge={bridge}>
+				<Harness save={save} config={{ ...screen, bounds, display_id: "display-1" }} />
+			</DesktopProvider>,
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(350));
+		expect(bridge.currentWindowState).toHaveBeenCalledOnce();
+		expect(save).not.toHaveBeenCalled();
+	});
 
 	it("persists native geometry and closes through the desktop owner", async () => {
 		vi.useFakeTimers();

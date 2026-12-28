@@ -29,9 +29,19 @@ class ScreenWindowPersistence {
 		const state = await this.desktop.currentWindowState();
 		const screen = this.screen.current;
 		if (!screen || this.closing.current || this.disposed) return;
+		const display = state.displayId ?? screen.display_id;
+		if (
+			display === screen.display_id &&
+			state.fullscreen === screen.fullscreen &&
+			screen.bounds &&
+			screen.bounds.x === state.bounds.x &&
+			screen.bounds.y === state.bounds.y &&
+			screen.bounds.width === state.bounds.width &&
+			screen.bounds.height === state.bounds.height
+		) return;
 		await this.save({
 			...screen,
-			display_id: state.displayId ?? screen.display_id,
+			display_id: display,
 			bounds: state.bounds,
 			fullscreen: state.fullscreen,
 		});

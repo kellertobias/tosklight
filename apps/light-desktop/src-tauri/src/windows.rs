@@ -66,6 +66,23 @@ fn window_bounds(value: &serde_json::Value) -> Option<WindowBounds> {
     })
 }
 
+// Older Windows builds saved an outer frame as the next client size.
+// Repair oversized saved frames when reopening, without restricting a live drag.
+#[cfg(any(windows, test))]
+fn fit_saved_window(saved: WindowBounds, area: WindowBounds) -> WindowBounds {
+    if saved.width <= area.width && saved.height <= area.height {
+        return saved;
+    }
+    let width = saved.width.min(1200.0).min(area.width);
+    let height = saved.height.min(800.0).min(area.height);
+    WindowBounds {
+        x: area.x + (area.width - width) / 2.0,
+        y: area.y + (area.height - height) / 2.0,
+        width,
+        height,
+    }
+}
+
 #[derive(Debug, PartialEq)]
 struct WindowUpdate {
     apply_placement: bool,
@@ -182,12 +199,24 @@ pub(crate) async fn open_console_screen(
         if update.apply_placement {
             if let Some(value) = bounds {
                 if let Some(bounds) = window_bounds(&value) {
-                    window
-                        .set_position(LogicalPosition::new(bounds.x, bounds.y))
-                        .map_err(|error| error.to_string())?;
-                    window
-                        .set_size(LogicalSize::new(bounds.width, bounds.height))
-                        .map_err(|error| error.to_string())?;
+                    // A geometry save comes straight back through reconciliation.
+                    // Do not call set_size on its own resize event: Windows can
+                    // add a menu height even when the requested size is unchanged.
+                    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+                    let position = LogicalPosition::new(bounds.x, bounds.y);
+                    let size = LogicalSize::new(bounds.width, bounds.height);
+                    if window.outer_position().map_err(|error| error.to_string())?
+                        != position.to_physical::<i32>(scale)
+                    {
+                        window
+                            .set_position(position)
+                            .map_err(|error| error.to_string())?;
+                    }
+                    if window.inner_size().map_err(|error| error.to_string())?
+                        != size.to_physical::<u32>(scale)
+                    {
+                        window.set_size(size).map_err(|error| error.to_string())?;
+                    }
                 }
             } else if let Some(monitor) = app
                 .available_monitors()
@@ -240,6 +269,20 @@ pub(crate) async fn open_console_screen(
         .decorations(false);
     if let Some(value) = bounds {
         if let Some(bounds) = window_bounds(&value) {
+            #[cfg(windows)]
+            let bounds = monitor.filter(|_| !fullscreen).map_or(bounds, |monitor| {
+                let area = monitor.work_area();
+                let scale = monitor.scale_factor();
+                fit_saved_window(
+                    bounds,
+                    WindowBounds {
+                        x: f64::from(area.position.x) / scale,
+                        y: f64::from(area.position.y) / scale,
+                        width: f64::from(area.size.width) / scale,
+                        height: f64::from(area.size.height) / scale,
+                    },
+                )
+            });
             builder = builder
                 .position(bounds.x, bounds.y)
                 .inner_size(bounds.width, bounds.height);
@@ -316,6 +359,33 @@ fn attach_screen_webview(
 mod tests {
     use super::{WindowBounds, WindowUpdate, attachment_script, window_bounds, window_update};
     use serde_json::json;
+
+    #[test]
+    fn oversized_saved_window_is_recovered_once_on_the_selected_display() {
+        let area = WindowBounds {
+            x: -1365.0,
+            y: 0.0,
+            width: 1365.0,
+            height: 820.0,
+        };
+        let saved = WindowBounds {
+            x: -1200.0,
+            y: 46.0,
+            width: 2469.0,
+            height: 1081.0,
+        };
+        let fitted = super::fit_saved_window(saved, area);
+        assert_eq!(
+            fitted,
+            WindowBounds {
+                x: -1282.5,
+                y: 10.0,
+                width: 1200.0,
+                height: 800.0
+            }
+        );
+        assert_eq!(super::fit_saved_window(fitted, area), fitted);
+    }
 
     #[test]
     fn opening_an_optional_screen_requires_an_async_command() {

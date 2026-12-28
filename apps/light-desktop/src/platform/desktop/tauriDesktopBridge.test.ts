@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 	currentMonitor: vi.fn(),
 	currentWindow: {
 		outerPosition: vi.fn(),
-		outerSize: vi.fn(),
+		innerSize: vi.fn(),
 		scaleFactor: vi.fn(),
 		isFullscreen: vi.fn(),
 		setFullscreen: vi.fn(),
@@ -40,7 +40,7 @@ describe("Tauri desktop bridge", () => {
 			command === "current_window_fullscreen" ? true : undefined,
 		);
 		mocks.currentWindow.outerPosition.mockResolvedValue({ x: 200, y: 100 });
-		mocks.currentWindow.outerSize.mockResolvedValue({
+		mocks.currentWindow.innerSize.mockResolvedValue({
 			width: 1600,
 			height: 900,
 		});
