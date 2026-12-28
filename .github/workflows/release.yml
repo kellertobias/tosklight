@@ -359,7 +359,7 @@ jobs:
         # validation-only dispatches need a separate Apple Silicon runner.
         include: >-
           ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.rebuild_version != '1.0.0'
-              && '[{"label":"Windows","runner":"windows-2022"},{"label":"macOS + USB DMX","runner":"macos-15"}]'
+              && '[{"label":"Windows","runner":"windows-2022"},{"label":"macOS + USB DMX","runner":"macos-26"}]'
               || '[{"label":"Windows","runner":"windows-2022"}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -945,7 +945,7 @@ jobs:
       matrix:
         include:
           - label: macOS (Apple Silicon)
-            runner: macos-15
+            runner: macos-26
             target: aarch64-apple-darwin
             slug: macos-arm64
             headless_binary: light-headless
