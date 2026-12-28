@@ -34,7 +34,21 @@ function Fixture() {
 						<PoolGrid
 							columns={2}
 							minimumCardWidth={100}
-							slots={[]}
+							slots={[{
+								id: 1,
+								position: 0,
+								card: {
+									kind: "group",
+									number: 102,
+									primary: "Type Cameo AURO SPOT Z300 Odd",
+									secondary: "6",
+									derived: true,
+									derivedLabel: <span className="group-reference-construction">
+										<svg width="11" height="11" aria-hidden="true" />
+										<span className="group-reference-expression">101 % 2 + 1</span>
+									</span>,
+								},
+							}]}
 							emptySlot={(position) => ({
 								id: position + 1,
 								position,

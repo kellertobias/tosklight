@@ -1962,6 +1962,68 @@
 	color: var(--blue);
 }
 
+/* Keep group names clear of the fixture count and reference expression. */
+.pool-card.group-card:not(.has-media) .pool-card-layout-content {
+	inset: min(4px, 6cqh);
+	grid-template-columns: fit-content(100%) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template-areas: "name name" "information status";
+	gap: 1px 2px;
+}
+
+.pool-card.group-card:not(.has-media) .number {
+	grid-area: name;
+}
+
+.pool-card.group-card:not(.has-media) .pool-card-status-row {
+	justify-content: flex-end;
+	flex-wrap: nowrap;
+}
+
+/* Short tiles place the number in its own column beside the artwork. */
+@container (height <= 60px) {
+	.pool-card.group-card.has-media .pool-card-name {
+		padding-right: 0;
+		font-size: clamp(9px, 10cqw, 12px);
+	}
+}
+
+@container (height > 60px) {
+	.pool-card.group-card.has-media .pool-card-layout-content {
+		inset: 4px;
+		grid-template-columns: minmax(0, 1fr) min(48%, 50cqh);
+		grid-template-rows: minmax(0, 1fr) auto auto;
+		grid-template-areas: "name name" "status media" "information media";
+		row-gap: 1px;
+	}
+
+	.pool-card.group-card.has-media .pool-card-media-slot {
+		height: min(46cqh, 45cqw);
+	}
+}
+
+.pool-card.group-card .pool-card-name {
+	grid-area: name;
+	font-size: clamp(9px, min(14cqw, 25cqh), 14px);
+	align-self: start;
+	/* Clip long names only at a complete line, even in a fixed-height grid. */
+	max-height: 100%;
+	max-height: round(down, 100%, 1lh);
+}
+
+.pool-card.group-card .pool-card-information > small {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+@container (width < 90px) {
+	.group-card .group-reference-construction {
+		gap: 1px;
+		word-spacing: -0.22em;
+	}
+}
+
 /* Group construction stays secondary to the unchanged name and number. */
 .group-card .pool-card-state-marker.derived {
 	max-width: 100%;

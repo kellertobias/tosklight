@@ -37,6 +37,27 @@ test("@ui pool layouts switch between automatic squares and a viewport-filling f
 	const grid = page.locator(".pool-window-grid");
 	const cells = grid.locator("[data-pool-position]");
 	await expect(cells).toHaveCount(200);
+	const group = cells.first();
+	for (const width of [56, 72, 96]) {
+		const bounds = await group.evaluate((tile, width) => {
+			const card = tile as HTMLElement;
+			card.style.width = width + "px";
+			card.style.height = width + "px";
+			const rect = (selector: string) =>
+				card.querySelector(selector)!.getBoundingClientRect();
+			const name = rect(".pool-card-name");
+			const count = rect(".pool-card-information");
+			const reference = rect(".pool-card-state-marker");
+			card.style.removeProperty("width");
+			card.style.removeProperty("height");
+			return { name, count, reference };
+		}, width);
+		expect(bounds.name.height).toBeGreaterThan(0);
+		expect(bounds.name.bottom).toBeLessThanOrEqual(bounds.reference.top);
+		expect(bounds.name.bottom).toBeLessThanOrEqual(bounds.count.top);
+		expect(bounds.count.right).toBeLessThanOrEqual(bounds.reference.left);
+		expect(bounds.reference.width).toBeGreaterThan(11);
+	}
 	const measure = () =>
 		grid.evaluate((element) => {
 			const viewport = element.closest<HTMLElement>(".ui-window-scroller")!;
