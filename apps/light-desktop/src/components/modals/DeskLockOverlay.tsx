@@ -1,4 +1,4 @@
-import { Button, ModalRegistration } from "@tosklight/ui";
+import { Button, ModalRegistration, TextInput } from "@tosklight/ui";
 import { useRef, useState } from "react";
 import { useDeskLockActions } from "../../features/deskLock/DeskLockActionsProvider";
 import { useDeskLock } from "../../features/deskLock/DeskLockState";
@@ -77,10 +77,9 @@ function UnlockPin({ length }: { length?: number }) {
 
 	return (
 		<div className="desk-lock-pin">
-			<input
+			<TextInput
 				ref={field}
-				className="ui-input"
-				type="password"
+				secure
 				aria-label="PIN"
 				aria-invalid={incorrect}
 				autoFocus
@@ -89,7 +88,7 @@ function UnlockPin({ length }: { length?: number }) {
 				placeholder="PIN"
 				value={pin}
 				readOnly={checking}
-				onChange={(event) => edit(event.target.value)}
+				onValueChange={edit}
 				onKeyDown={(event) => {
 					event.stopPropagation();
 					if (event.key === "Enter" && !digits) void check(pin);

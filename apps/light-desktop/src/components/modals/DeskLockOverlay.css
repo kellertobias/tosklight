@@ -33,7 +33,14 @@
 	width: min(100%, 300px);
 	margin: auto;
 }
-.desk-lock-pin input {
+/* This screen supplies its own numeric keypad. */
+.desk-lock-pin .ui-text-control {
+	grid-template-columns: minmax(0, 1fr);
+}
+.desk-lock-pin .ui-input-keyboard {
+	display: none;
+}
+.desk-lock-pin .ui-text-control > .ui-input {
 	width: 100%;
 	height: 50px;
 	font-size: 24px;
@@ -45,7 +52,7 @@
 	line-height: 26px;
 	color: var(--muted);
 }
-.desk-lock-pin input[aria-invalid="true"] + .desk-lock-pin-status {
+.desk-lock-pin:has(input[aria-invalid="true"]) .desk-lock-pin-status {
 	color: #ff8c90;
 }
 .desk-lock-keypad {

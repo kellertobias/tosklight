@@ -625,10 +625,13 @@ impl RunningServer {
         let cancellation = supervisors.cancellation();
         let server = async move {
             let listener = tokio::net::TcpListener::bind(bind).await?;
-            axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-                .with_graceful_shutdown(wait_for_shutdown(cancellation))
-                .await
-                .map_err(anyhow::Error::from)
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(wait_for_shutdown(cancellation))
+            .await
+            .map_err(anyhow::Error::from)
         }
         .await;
         let shutdown = supervisors.shutdown().await;
