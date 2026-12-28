@@ -15,7 +15,7 @@ import type { PlaybackRuntimeProjection } from "../../../api/types";
 import { activateHardwareCard } from "./actions";
 import type { PlaybackBankController } from "./controller";
 import { ExpandedPlaybackControls } from "./ExpandedPlaybackControls";
-import { playbackFaderDisplay, playbackFaderReadout } from "./feedback";
+import { groupMasterPercent, playbackFaderDisplay, playbackFaderReadout } from "./feedback";
 import { HardwareCueRows } from "./HardwareCueRows";
 import { playbackRowUnits } from "./projection";
 import {
@@ -144,7 +144,7 @@ export function HardwarePlaybackCard({
 								{group.body.group_master_mode === "lotp" ? "LoTP" : "GRP"}
 							</span>
 							<b>{group.body.name ?? `Group ${group.id}`}</b>
-							<small>{value}% master</small>
+							<small>{groupMasterPercent(value)} master</small>
 						</div>
 					</div>
 			) : playback?.target.type === "dynamic" || playback?.target.type === "macro" || playback?.target.type === "timecode" ? (

@@ -169,8 +169,7 @@ pub(super) use color_attributes::{
 };
 pub(crate) use cue_deletion_ports::ServerProgrammingCueDeletionPorts;
 pub(crate) use cue_recording_osc::{
-    PlaybackTargetInterception, complete_off_target,
-    intercept_armed_playback as intercept_armed_cue_playback,
+    PlaybackRecordTarget, intercept_armed_playback as intercept_armed_cue_playback,
 };
 pub(crate) use cue_transfer_ports::ServerProgrammingCueTransferPorts;
 pub(crate) use events::publish_service_result;

@@ -254,7 +254,7 @@ After setting up the scene in the programmer, press `[REC]`. You can now touch e
 
 Touching an empty Cuelist creates its first Cue. Touching an empty playback creates a new Cuelist, records its first Cue, and assigns that Cuelist to the playback.
 
-On the touch playback surface, the whole playback is the Record target. On an attached desk, only the topmost playback button is the Record target. If the playback has one button, that button is necessarily the topmost button. If it has no buttons, only the playback's visible section on the screen is a Record target. The hardware-fader is explicitly never intercepted by Record, so its level can still be changed while programming the Cue.
+With Record armed, touch the playback tile or press any of its buttons on an attached interactive desk. The desk opens Record for that playback. For a buttonless playback, use its visible tile. The physical fader stays live while recording.
 
 If the Cuelist contains exactly one Cue, the desk asks what you want to do:
 

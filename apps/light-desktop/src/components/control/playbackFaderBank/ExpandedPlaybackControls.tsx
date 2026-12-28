@@ -101,7 +101,7 @@ function ExpandedButton({
 		<Button
 			type="button"
 			data-playback-button-index={button}
-			disabled={!controller.runtimeActions || action === "none"}
+			disabled={!controller.runtimeActions || (action === "none" && !controller.state.storeArmed)}
 			onClick={() => !isHeldAction(action) && send(true)}
 			onPointerDown={(event) => {
 				if (!isHeldAction(action)) return;
@@ -146,7 +146,7 @@ function ExpandedButton({
 				controller.heldActions.releaseGesture({ key: event.key })
 			}
 		>
-			{playbackButtonLabel(action)}
+			{action === "none" && controller.state.storeArmed ? "RECORD" : playbackButtonLabel(action)}
 		</Button>
 	);
 }

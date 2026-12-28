@@ -10,6 +10,7 @@ import type {
 } from "../../../api/types";
 import { useSetInteraction } from "../../../features/controlSurfaceInteraction/SetInteractionProvider";
 import { useCueRecording } from "../../../features/cueRecording/CueRecordingProvider";
+import { playbackRecordCommand } from "./record";
 import { useProgrammingUpdate } from "../../../features/programmingUpdate/ProgrammingUpdateProvider";
 import {
 	usePlaybackDeskView,
@@ -89,7 +90,7 @@ export function usePlaybackBankController({
 	const { state: appState, dispatch } = useApp();
 	// A playback-only screen has the shared command but no CommandLineBar to
 	// mirror remote REC into its own local state. Never write the command back.
-	const state = commandLine?.text.trim().toUpperCase() === "RECORD"
+	const state = playbackRecordCommand(commandLine?.text)
 		? { ...appState, storeArmed: true, cueListSetArmed: false, cueListSetTarget: null }
 		: appState;
 	const hardware = !tilePresentation && Boolean(hardwareConnected || state.midiProfile);

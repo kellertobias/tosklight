@@ -31,6 +31,8 @@ include!("live_action_http_tests.rs");
 mod family_values;
 #[path = "command_http_optics_tests.rs"]
 mod optics;
+#[path = "command_http_osc_interactive_tests.rs"]
+mod osc_interactive;
 #[path = "command_http_semantic_aim_tests.rs"]
 mod semantic_aim;
 #[path = "tl560_direct_undo_tests.rs"]

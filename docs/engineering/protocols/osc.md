@@ -61,8 +61,8 @@ press and false on release. Overlap the two presses to open the page menu withou
 
 ### Window scrolling and desk lock
 
-Send `scroll-up` or `scroll-down` and a unique request ID to `/light/{desk}/nav` for one
-vertical step in the active window. The focused screen handles the action. An open modal
+Send `scroll-up`, `scroll-down`, `scroll-left` or `scroll-right` and a unique request ID
+to `/light/{desk}/nav` for one step in the active window. The focused screen handles the action. An open modal
 takes priority. The action leaves the selected field and parameter family unchanged.
 
 A local programming surface can send `/light/{desk}/programmer/desk-lock` or
@@ -121,6 +121,14 @@ Flash or Swap press has no effect. Without an explicit control ID, distinct exac
 independent captures; a compact route retains its capture across selected-page changes. An explicit
 control ID identifies the same physical control across route changes. Ordinary permanent button
 actions keep their normal semantics.
+
+For an interactive desk, send `[pressed, control_id, 1]` to a Playback `button/{1..6}` route.
+The last argument is an OSC integer. With Record armed, every button requests the desktop Record
+dialog for the resolved page and position. Only confirmation writes a Cue. Cancel leaves Record
+armed. Clients without this flag retain direct recording on the top button or a buttonless label.
+Set, Assign, Select, Update and Off target the playback before its configured button runs.
+The matching release is consumed too. Use separate control IDs for independent buttons sharing a
+position. The flag never grants programming rights to a remote-control surface.
 
 ### Speed Group BPM
 

@@ -255,7 +255,7 @@ async fn accepted_same_id_cold_install_invalidates_previous_osc_release() {
                     control_id: 24
                 },
                 suppression_input: None,
-                record_target: false,
+                record_target: command_http::PlaybackRecordTarget::None,
                 may_program: false,
                 captured_release: true,
                 lease: None,
@@ -557,6 +557,7 @@ async fn queued_osc_press_rejects_replaced_runtime_without_source_side_effects()
             &admission,
             None,
         )
+        .accepted()
     });
     entered.await.unwrap();
     assert!(
@@ -604,7 +605,7 @@ async fn cancelled_final_osc_admission_cannot_activate() {
                 control_id: 71,
             },
             suppression_input: None,
-            record_target: false,
+            record_target: command_http::PlaybackRecordTarget::None,
             may_program: false,
             captured_release: false,
             lease: None,
@@ -668,7 +669,7 @@ async fn stale_osc_dispatch_cannot_consume_armed_record_or_assign() {
                 control_id: 1,
             },
             suppression_input: None,
-            record_target: true,
+            record_target: command_http::PlaybackRecordTarget::Direct,
             may_program: true,
             captured_release: false,
             lease: None,

@@ -40,7 +40,7 @@ the entered **First new Cue number** to the first Cue, then numbers every later 
 without changing their order, names, values, timing, or stable identities. Choose title-bar
 **Renumber** to apply the change or Close to cancel it.
 
-On the touch playback surface, the whole playback is a Record target. On an attached desk, only the topmost assigned playback button is a Record target. If the playback has one button, that is the topmost button; if it has no buttons, use its visible on-screen section. The physical fader is explicitly not a Record target, so it can still be moved while recording. The touched target's normal action is suppressed while Record is armed. Outside Record, playback buttons and the fader remain independent controls. Selection retains the playback's explicit identity when pages change, even when another page uses the same slot.
+With Record armed, touch the playback tile or press any of its buttons on an attached interactive desk. The desk opens Record for that playback. For a buttonless playback, use its visible tile. The physical fader stays live while recording. The touched target's normal action is suppressed while Record is armed. Outside Record, playback buttons and the fader remain independent controls. Selection retains the playback's explicit identity when pages change, even when another page uses the same slot.
 
 The visible layout never invents controls the playback does not have. A one-button playback exposes one button; a two-button playback exposes two. Increasing its footprint can reveal additional configured controls, but the compact footprint shows only the controls that exist.
 

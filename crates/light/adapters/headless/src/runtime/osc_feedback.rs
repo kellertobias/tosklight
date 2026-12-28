@@ -171,7 +171,10 @@ pub(super) fn handle_encoder_osc(
         matches!(value, "up" | "down" | "left" | "right" | "press")
             || (parts.len() == 3
                 && parts[2] == "nav"
-                && matches!(value, "scroll-up" | "scroll-down"))
+                && matches!(
+                    value,
+                    "scroll-up" | "scroll-down" | "scroll-left" | "scroll-right"
+                ))
     });
     if !valid || parts.first() != Some(&"light") {
         return;

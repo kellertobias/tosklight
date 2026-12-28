@@ -1,9 +1,8 @@
 use super::{
     ApiError, AppState, ControlDesk, PlaybackDispatchContext, PoolPlaybackInput,
-    ProgrammingLockPolicy, Session, dispatch_playback_action, emit,
-    intercept_update_playback_target, persist_active_playbacks, persist_output_runtime,
-    persist_programmer, predicted_preload_temp_state, preload_capture_action_with_temp_state,
-    run_programming_interaction, set_group_playback_master,
+    ProgrammingLockPolicy, Session, dispatch_playback_action, emit, persist_active_playbacks,
+    persist_output_runtime, persist_programmer, predicted_preload_temp_state,
+    preload_capture_action_with_temp_state, run_programming_interaction, set_group_playback_master,
 };
 use light_application::{
     ActionContext, ActionEnvelope, ActionError, ActionErrorKind, ActionSource,
@@ -43,8 +42,7 @@ pub(in crate::runtime) use projection::prepared_runtime_projections;
 
 use configured_controls::configured_control_definition;
 use conversion::{
-    action_touched, activation_surface, dispatch_action_input, parse_action, parse_pending,
-    source_name,
+    activation_surface, dispatch_action_input, parse_action, parse_pending, source_name,
 };
 use support::{
     action_error, api_action_error, capture_enabled, invalid, operator_context,

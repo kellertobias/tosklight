@@ -177,22 +177,6 @@ impl ServerPlaybackPorts<'_> {
                 pending: Some(pending),
             });
         }
-        if context.source == ActionSource::Osc
-            && self.session.is_some_and(|session| {
-                intercept_update_playback_target(
-                    self.state,
-                    session,
-                    address,
-                    &definition,
-                    action_touched(action.clone()),
-                )
-            })
-        {
-            return Ok(PlaybackExecution::Playback {
-                changed: false,
-                pending: None,
-            });
-        }
         let activation_origin = Some(light_playback::PlaybackActivationOrigin {
             at: self.state.output.application_time(),
             desk_id: Some(context.desk_id),

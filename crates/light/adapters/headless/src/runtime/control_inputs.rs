@@ -179,6 +179,7 @@ fn handle_control_event_admitted(
         let action_timing =
             begin_authenticated_osc_action_timing(state, address, arguments, source.as_deref());
         let mut measured_action_succeeded = false;
+        let mut target_consumed = false;
         if !handle_subscription_osc(state, address, arguments, source.as_deref())
             && !input_locked
             && (!playback_route || playback_lease.is_some())
@@ -186,7 +187,7 @@ fn handle_control_event_admitted(
             // A guest operates playback and nothing else. It never reaches the Programmer, so
             // there is no Record to capture, no Update to arm and no encoder to move — which is
             // the whole point of it being able to work beside somebody who is programming.
-            measured_action_succeeded |= osc_playback::handle_playback_osc_admitted(
+            let result = osc_playback::handle_playback_osc_admitted(
                 state,
                 address,
                 arguments,
@@ -194,6 +195,8 @@ fn handle_control_event_admitted(
                 admission,
                 playback_lease.as_ref(),
             );
+            measured_action_succeeded |= result.accepted();
+            target_consumed = result == osc_playback::SurfaceResult::Consumed;
             if !playback_route && osc_source_capability(state, source.as_deref()).may_program() {
                 handle_timing_osc(state, address, arguments, source.as_deref());
                 handle_highlight_osc(state, address, arguments, source.as_deref());
@@ -229,6 +232,9 @@ fn handle_control_event_admitted(
         }
         if let Some(action_timing) = action_timing {
             action_timing.acknowledge(state, measured_action_succeeded);
+        }
+        if target_consumed {
+            return;
         }
     }
     if input_locked {

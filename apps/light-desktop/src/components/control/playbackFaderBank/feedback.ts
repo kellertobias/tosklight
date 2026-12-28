@@ -194,6 +194,10 @@ export function playbackFaderModeFeedback(
 	return undefined;
 }
 
+export function groupMasterPercent(value: number) {
+	return `${Math.round(value * 10) / 10}%`;
+}
+
 export function playbackFaderDisplay(
 	playback: PlaybackDefinition | null,
 	active: PlaybackSnapshotActive | undefined,
@@ -244,7 +248,7 @@ export function playbackFaderDisplay(
 		return `${percent}%${master.blackout ? " · BLACKOUT" : ""}${master.dynamics_paused ? " · DYNAMICS PAUSED" : ""}`;
 	}
 	if (playback.target.type === "group")
-		return value === 0 ? "0% master · ▲" : `${percent}% master`;
+		return value === 0 ? "0% master · ▲" : `${groupMasterPercent(value)} master`;
 	if (playback.fader === "x_fade") {
 		const current =
 			active?.current_cue_number ??

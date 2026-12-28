@@ -66,6 +66,10 @@ function routeOrdinaryEscape() {
 }
 
 function routeDeskNavigation(value: string | null | undefined) {
+	if (value === "scroll-left" || value === "scroll-right") {
+		scrollActiveWindow(value === "scroll-right" ? 1 : -1, "horizontal");
+		return true;
+	}
 	if (value === "scroll-up" || value === "scroll-down") {
 		scrollActiveWindow(value === "scroll-down" ? 1 : -1);
 		return true;
@@ -114,6 +118,11 @@ function routeDeskAction(
 			return;
 		} else if (payload.action === "record-choice") {
 			window.dispatchEvent(new Event("light:record-choice"));
+			return;
+		} else if (payload.action === "record-playback") {
+			if (payload.desk_id === session.desk.id &&
+				(!payload.session_id || payload.session_id === session.session_id))
+				window.dispatchEvent(new CustomEvent("light:record-playback", { detail }));
 			return;
 		} else if (
 			payload.action === "open-object-editor" &&

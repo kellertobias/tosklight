@@ -1,7 +1,10 @@
 import { PlaybackConfigurationRequestHost } from "./PlaybackConfigurationRequestHost";
+import { PlaybackRecordRequestHost } from "./PlaybackRecordRequestHost";
+import { routeOperatorEvent } from "../../features/server/operatorEventRouting";
 import { TimecodesApiClient } from "../../api/client/timecodes";
 import { TimecodeActionsProvider } from "../../features/timecode/TimecodeActionsContext";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -1770,7 +1773,7 @@ describe("PlaybackFaderBank Record targets", () => {
 		mocks.playbacks.pages.pop();
 	});
 
-	it("intercepts only the attached hardware top button and never its fader", async () => {
+	it("intercepts every attached hardware button and never its fader", async () => {
 		assignPlayback();
 		mocks.hardwareConnected = true;
 		mocks.state.storeArmed = true;
@@ -1781,8 +1784,6 @@ describe("PlaybackFaderBank Record targets", () => {
 		});
 		render(<PlaybackFaderBank pageNumber={3} count={1} />);
 
-		fireEvent.click(screen.getByRole("button", { name: "GO −" }));
-		fireEvent.click(screen.getByRole("button", { name: "FLASH" }));
 		fireEvent.input(
 			screen.getByRole("slider", { name: "Page 3 playback 1 fader" }),
 			{
@@ -1791,8 +1792,14 @@ describe("PlaybackFaderBank Record targets", () => {
 		);
 		expect(mocks.recordCue).not.toHaveBeenCalled();
 
-		fireEvent.click(screen.getByRole("button", { name: "GO +" }));
-		await waitFor(() => expect(mocks.recordCue).toHaveBeenCalledOnce());
+		mocks.poolPlaybackAction.mockClear();
+		for (const name of ["GO +", "GO −", "FLASH"]) {
+			const target = screen.getByRole("button", { name });
+			fireEvent.pointerDown(target, { pointerId: 7 });
+			fireEvent.pointerUp(target, { pointerId: 7 });
+			fireEvent.click(target);
+		}
+		await waitFor(() => expect(mocks.recordCue).toHaveBeenCalledTimes(3));
 		expect(mocks.recordCue).toHaveBeenCalledWith({
 			target: { kind: "playback", page: 3, position: 1 },
 			operation: "overwrite",
@@ -1801,8 +1808,34 @@ describe("PlaybackFaderBank Record targets", () => {
 			capturePolicy: "current_capture",
 			activationPolicy: "go_to_if_normal",
 		});
-		expect(mocks.poolPlaybackAction).toHaveBeenCalled();
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
 		mocks.playbacks.pages.pop();
+	});
+
+	it("uses all three expanded buttons, including an unused one, for a remote Record option", async () => {
+		assignPlayback({
+			footprint: {
+				type: "wider",
+				right_buttons: ["go", "none", "flash"],
+				right_fader: "x_fade",
+			},
+		});
+		mocks.hardwareConnected = true;
+		mocks.commandLine = "REC + ";
+		render(<PlaybackFaderBank playbackLayout={{ rows: [{
+			first_position: 1, count: 2, presentation: "fader", button_count: 3,
+		}] }} />);
+		const buttons = within(screen.getByLabelText("Right controls for Playback 1")).getAllByRole("button");
+		expect(buttons).toHaveLength(3);
+		for (const button of buttons) {
+			expect(button).toBeEnabled();
+			fireEvent.pointerDown(button, { pointerId: 7 });
+			fireEvent.pointerUp(button, { pointerId: 7 });
+			fireEvent.click(button);
+		}
+		await waitFor(() => expect(mocks.recordCue).toHaveBeenCalledTimes(3));
+		expect(mocks.recordCue).toHaveBeenCalledWith(expect.objectContaining({ operation: "merge" }));
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -1908,7 +1941,7 @@ describe("PlaybackFaderBank Record targets", () => {
 		);
 		fireEvent.click(
 			hardware
-				? screen.getByRole("button", { name: "RECORD" })
+				? screen.getAllByRole("button", { name: "RECORD" }).at(-1)!
 				: container.querySelector("article")!,
 		);
 		await waitFor(() =>
@@ -1955,6 +1988,105 @@ describe("PlaybackFaderBank Record targets", () => {
 			value: false,
 		});
 		expect(mocks.resetCommandLine).not.toHaveBeenCalled();
+	});
+});
+
+describe("Playback Record desk actions", () => {
+	beforeEach(() => {
+		resetPlaybackFaderMocks();
+		mocks.commandLine = "RECORD ";
+	});
+
+	function request(control = "7", value = "72", desk_id = "desk-1", session_id: string | null = "session-1") {
+		type Args = Parameters<typeof routeOperatorEvent>;
+		act(() => routeOperatorEvent({
+			type: "operator_notification",
+			notification: {
+				type: "desk_action",
+				revision: 1,
+				notification: { action: "record-playback", control, value, desk_id, session_id, path: null },
+			},
+		} as Args[0], { desk: { id: "desk-1" }, session_id: "session-1" } as Args[1], {} as Args[2]));
+	}
+
+	it("prompts once for an off-page Cue and resets the desk only after committing", async () => {
+		assignPlayback();
+		mocks.playbacks.pages.push({ number: 7, name: "Other", slots: { "72": 7 } });
+		mocks.scopedCueLists[0].cues = [{ number: "2.0" }];
+		render(<PlaybackRecordRequestHost />);
+		request();
+		request("3", "2");
+		const merge = await screen.findByRole("button", { name: "Merge Cue" });
+		expect(screen.getByRole("dialog")).toHaveTextContent("Playback 7.72");
+		expect(mocks.recordCue).not.toHaveBeenCalled();
+		expect(mocks.resetCommandLine).not.toHaveBeenCalled();
+		fireEvent.click(merge);
+		await waitFor(() => expect(mocks.resetCommandLine).toHaveBeenCalledOnce());
+		expect(mocks.recordCue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			operation: "merge", cueNumber: "2.0",
+			target: { kind: "playback", page: 7, position: 72 },
+		}));
+		expect(mocks.dispatch).toHaveBeenCalledWith({ type: "SET_STORE_ARMED", value: false });
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
+	it("ignores another desk, another session and malformed addresses", () => {
+		render(<PlaybackRecordRequestHost />);
+		request("1", "1", "desk-2");
+		request("1", "1", "desk-1", "session-2");
+		request("1.2", "1");
+		request("1", "0");
+		request("1", "1001");
+		request("100", "1");
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(mocks.topologyView).not.toHaveBeenCalled();
+	});
+
+	it("asks before creating an empty playback and keeps REC armed on cancel or failure", async () => {
+		render(<PlaybackRecordRequestHost />);
+		request("99", "1000", "desk-1", null);
+		await screen.findByRole("button", { name: "Add Cue" });
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(mocks.recordCue).not.toHaveBeenCalled();
+		mocks.recordCue.mockResolvedValueOnce(null);
+		request();
+		fireEvent.click(await screen.findByRole("button", { name: "Add Cue" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(mocks.recordCue).toHaveBeenCalledOnce();
+		expect(mocks.dispatch).not.toHaveBeenCalled();
+		expect(mocks.resetCommandLine).not.toHaveBeenCalled();
+	});
+
+	it("waits for the command projection and drops a replaced command", async () => {
+		mocks.commandLine = "FIXTURE";
+		const { rerender } = render(<PlaybackRecordRequestHost />);
+		request();
+		expect(screen.queryByRole("button", { name: "Add Cue" })).toBeNull();
+		mocks.commandLine = "RECORD ";
+		rerender(<PlaybackRecordRequestHost />);
+		await screen.findByRole("button", { name: "Add Cue" });
+		mocks.commandLine = "SET";
+		rerender(<PlaybackRecordRequestHost />);
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(mocks.recordCue).not.toHaveBeenCalled();
+		expect(mocks.resetCommandLine).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["RECORD ADD EXISTING ", "Add Existing", "add_missing"],
+		["REC + ", "Merge", "merge"],
+		["RECORD ", "Add Cue", "add_cue"],
+	])("resolves %s against the desk default before confirming", async (text, label, operation) => {
+		assignPlayback();
+		mocks.recordDefault = "add_cue";
+		mocks.commandLine = text;
+		render(<PlaybackRecordRequestHost />);
+		request("1", "1");
+		const button = await screen.findByRole("button", { name: label });
+		expect(mocks.recordCue).not.toHaveBeenCalled();
+		fireEvent.click(button);
+		await waitFor(() => expect(mocks.resetCommandLine).toHaveBeenCalledOnce());
+		expect(mocks.recordCue).toHaveBeenCalledWith(expect.objectContaining({ operation }));
 	});
 });
 

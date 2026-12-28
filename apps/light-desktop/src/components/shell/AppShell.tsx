@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ProgrammerControlSurfaceRegion } from "../../features/screens/ProgrammerControlSurfaceRegion";
+import { PlaybackRecordRequestHost } from "../control/PlaybackRecordRequestHost";
 import { DeskModalHost } from "./DeskModalHost";
 import { ConnectionState } from "./ConnectionState";
 import { DeskLoadingOverlay } from "./DeskLoadingOverlay";
@@ -22,7 +23,12 @@ export function AppShell() {
 			dock={<LeftDock />}
 			workspace={<WorkspaceView />}
 			control={<ProgrammerControlSurfaceRegion />}
-			modals={<DeskModalHost />}
+			modals={
+				<>
+					<DeskModalHost />
+					<PlaybackRecordRequestHost />
+				</>
+			}
 			connectionState={
 				<>
 					<ConnectionState />

@@ -4,7 +4,7 @@ import {
 	resolveRecordOption,
 	touchCueRecordPlan,
 } from "../../../features/recordUpdateOptions/options";
-import { loadRecordSettings } from "../../setup/ProgrammerDefaults";
+import { playbackRecordCommand, playbackRecordInput } from "./record";
 import {
 	normalizePlaybackTopology,
 	withFunctionDefaults,
@@ -198,9 +198,8 @@ export async function recordPlayback(
 	event.preventDefault();
 	event.stopPropagation();
 	const page = controller.activePageNumber;
-	const settings = loadRecordSettings();
 	const option = await resolveRecordOption(
-		controller.commandLine?.text ?? "",
+		playbackRecordCommand(controller.commandLine?.text) ?? controller.commandLine?.text ?? "",
 		controller.programmingUpdate,
 	);
 	const plan = await touchCueRecordPlan(
@@ -209,15 +208,9 @@ export async function recordPlayback(
 		controller.chooseCueRecordOperation,
 	);
 	if (!plan) return;
-	const outcome = await controller.cueRecording?.record({
-		target: { kind: "playback", page, position: slot },
-		operation: plan.operation,
-		...(plan.cueNumber ? { cueNumber: plan.cueNumber } : {}),
-		timing: {},
-		cueOnly: settings.cueOnly,
-		capturePolicy: "current_capture",
-		activationPolicy: "go_to_if_normal",
-	});
+	const outcome = await controller.cueRecording?.record(
+		playbackRecordInput({ page, position: slot }, plan),
+	);
 	if (!outcome) return;
 	controller.dispatch({ type: "SET_STORE_ARMED", value: false });
 	await controller.commandLineActions?.reset();

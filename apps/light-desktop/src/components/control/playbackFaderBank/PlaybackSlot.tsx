@@ -21,7 +21,7 @@ import { playbackHasRuntimeError } from "../playbackRuntimeError";
 import { formatSpeedGroupBpm } from "../speedGroupFormatting";
 import { isPlaybackSetClickArmed } from "./actions";
 import type { PlaybackBankController } from "./controller";
-import { dynamicPlaybackSummary, playbackFaderValue } from "./feedback";
+import { dynamicPlaybackSummary, groupMasterPercent, playbackFaderValue } from "./feedback";
 import { HardwarePlaybackCard } from "./HardwarePlaybackCard";
 import { playbackCellGridStyle } from "./projection";
 import { buildPlaybackActions, createSlotInterceptors } from "./slotActions";
@@ -286,7 +286,7 @@ function playbackSummary({
 				group?.body.group_master_mode === "lotp"
 					? `LoTP · ${fixtures}`
 					: fixtures,
-			detail: value === 0 ? undefined : `${Math.round(value)}%`,
+			detail: value === 0 ? undefined : groupMasterPercent(value),
 		};
 	}
 	if (target === "dynamic" && projection?.target === "dynamic") {

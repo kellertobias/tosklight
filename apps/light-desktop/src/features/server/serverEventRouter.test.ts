@@ -460,6 +460,8 @@ describe("server event routing", () => {
 			Object.defineProperties(list, {
 				clientHeight: { value: 100 },
 				scrollHeight: { value: 165 },
+				clientWidth: { value: 100 },
+				scrollWidth: { value: 182 },
 			});
 			pane.append(list);
 			root.append(pane);
@@ -485,12 +487,25 @@ describe("server event routing", () => {
 			expect(right.list.scrollTop).toBe(65);
 			move("scroll-up");
 			expect(right.list.scrollTop).toBe(17);
+			move("scroll-right");
+			expect(left.list.scrollLeft).toBe(0);
+			expect(right.list.scrollLeft).toBe(48);
+			move("scroll-right");
+			expect(right.list.scrollLeft).toBe(82);
+			move("scroll-left");
+			expect(right.list.scrollLeft).toBe(34);
+			expect(right.list.scrollTop).toBe(17);
 			const modal = makePane("modal");
 			modal.pane.dataset.modalTop = "true";
+			move("scroll-right");
+			expect(modal.list.scrollLeft).toBe(48);
+			expect(right.list.scrollLeft).toBe(34);
 			move("scroll-down");
 			expect(right.list.scrollTop).toBe(17);
 			expect(modal.list.scrollTop).toBe(48);
 			focus.mockReturnValue(false);
+			move("scroll-left");
+			expect(modal.list.scrollLeft).toBe(48);
 			move("scroll-up");
 			expect(modal.list.scrollTop).toBe(48);
 			expect(document.activeElement).toBe(right.pane);

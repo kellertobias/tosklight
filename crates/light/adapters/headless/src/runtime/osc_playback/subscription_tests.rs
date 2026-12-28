@@ -277,7 +277,7 @@ async fn queued_lease_loss(condition: &'static str) {
                 control_id: 1,
             },
             suppression_input: None,
-            record_target: true,
+            record_target: command_http::PlaybackRecordTarget::Direct,
             may_program: true,
             captured_release: false,
             lease: Some(&lease),

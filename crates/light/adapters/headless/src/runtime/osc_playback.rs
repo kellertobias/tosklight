@@ -104,22 +104,34 @@ pub(super) fn update_target_for_playback(
     }
 }
 
-pub(super) fn intercept_update_playback_target(
+fn intercept_update_playback_target(
     state: &AppState,
     session: &Session,
     address: light_playback::PlaybackAddress,
-    definition: &light_playback::PlaybackDefinition,
-    touched: bool,
-) -> bool {
-    if !touched
-        || !state
-            .programming
-            .get(session.id)
-            .is_some_and(|programmer| command_line_arms_update(&programmer.command_line))
+) {
+    if !state
+        .programming
+        .get(session.id)
+        .is_some_and(|programmer| command_line_arms_update(&programmer.command_line))
     {
-        return false;
+        return;
     }
-    let target = match update_target_for_playback(state, address, definition) {
+    let snapshot = state.output.snapshot();
+    let definition = snapshot
+        .playback_pages
+        .iter()
+        .find(|page| page.number == address.page())
+        .and_then(|page| page.assignments.get(&address.position()))
+        .ok_or_else(|| {
+            format!(
+                "Playback {}.{} is unassigned",
+                address.page(),
+                address.position()
+            )
+        });
+    let target = match definition
+        .and_then(|definition| update_target_for_playback(state, address, definition))
+    {
         Ok(target) => target,
         Err(error) => {
             emit(
@@ -133,7 +145,7 @@ pub(super) fn intercept_update_playback_target(
                     "error":error,
                 }),
             );
-            return true;
+            return;
         }
     };
     state
@@ -156,7 +168,6 @@ pub(super) fn intercept_update_playback_target(
         "programmer_changed",
         serde_json::json!({"session_id":session.id,"desk_id":session.desk.id,"source":"osc_target"}),
     );
-    true
 }
 
 fn osc_playback_values(arguments: &[OscArgument]) -> (bool, Option<f32>) {
@@ -377,6 +388,7 @@ pub(super) fn handle_playback_osc(
         &OscInputAdmission::capture(state, None),
         None,
     )
+    .accepted()
 }
 
 fn admit_playback_route(
@@ -407,6 +419,19 @@ fn admit_playback_route(
     playback.map(|(address, index)| (address, index, activation))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SurfaceResult {
+    Rejected,
+    Applied,
+    Consumed,
+}
+
+impl SurfaceResult {
+    pub(super) fn accepted(self) -> bool {
+        self != Self::Rejected
+    }
+}
+
 pub(super) fn handle_playback_osc_admitted(
     state: &AppState,
     address: &str,
@@ -414,15 +439,15 @@ pub(super) fn handle_playback_osc_admitted(
     source: Option<&str>,
     admission: &OscInputAdmission,
     captured_lease: Option<&OscPlaybackLease>,
-) -> bool {
+) -> SurfaceResult {
     // Explicit address and stable source are retained across page changes and release.
     let parts = address.trim_matches('/').split('/').collect::<Vec<_>>();
     if !is_playback_osc_route(address) {
-        return false;
+        return SurfaceResult::Rejected;
     }
     let Ok((source_socket, action_desk, session)) = osc_playback_context(state, &parts, source)
     else {
-        return false;
+        return SurfaceResult::Rejected;
     };
     let may_program = osc_source_may_program(state, source_socket);
     let current_lease = osc_source_lease(source, &parts, session.as_ref(), may_program);
@@ -437,11 +462,11 @@ pub(super) fn handle_playback_osc_admitted(
         lease,
         action_desk.as_ref(),
     ) else {
-        return false;
+        return SurfaceResult::Rejected;
     };
     let input = osc_pool_input(&parts, action_index, pressed, value);
     let Some(desk) = action_desk.as_ref() else {
-        return false;
+        return SurfaceResult::Rejected;
     };
     // Never hold show admission while waiting for the receipt lease. Dispatch takes
     // receipt → shared admission and retains it across interception and the live action.
@@ -454,7 +479,7 @@ pub(super) fn handle_playback_osc_admitted(
         desk,
         (source_socket, source, parts[action_index]),
     ) else {
-        return false;
+        return SurfaceResult::Rejected;
     };
     dispatch_surface_playback(SurfacePlayback {
         state,
@@ -462,6 +487,8 @@ pub(super) fn handle_playback_osc_admitted(
         desk,
         input,
         control: parts[action_index],
+        interactive: parts[action_index] == "button"
+            && matches!(arguments, [_, OscArgument::Int(_), OscArgument::Int(1)]),
         playback_address,
         capture,
         may_program,
@@ -499,6 +526,7 @@ pub(super) fn dispatch_native_playback(
         } else {
             "fader"
         },
+        interactive: false,
         input,
         playback_address,
         capture,
@@ -508,6 +536,7 @@ pub(super) fn dispatch_native_playback(
         source_socket: None,
         address: "native playback",
     })
+    .accepted()
 }
 
 struct SurfacePlayback<'a> {
@@ -515,6 +544,7 @@ struct SurfacePlayback<'a> {
     session: Option<&'a Session>,
     desk: &'a ControlDesk,
     control: &'a str,
+    interactive: bool,
     input: PoolPlaybackInput,
     playback_address: PlaybackAddress,
     capture: holds::CapturedInput<'a>,
@@ -525,12 +555,13 @@ struct SurfacePlayback<'a> {
     address: &'a str,
 }
 
-fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
+fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> SurfaceResult {
     let SurfacePlayback {
         state,
         session,
         desk,
         control,
+        interactive,
         mut input,
         mut playback_address,
         mut capture,
@@ -545,11 +576,23 @@ fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
     let receipt = capture.receipt;
     if pressed && receipt.is_some() {
         let _activation = state.active_show.acquire_shared_blocking();
-        return admission.accepts(state, address)
-            && lease.is_none_or(|lease| lease.accepts(state, Some(desk)));
+        return if admission.accepts(state, address)
+            && lease.is_none_or(|lease| lease.accepts(state, Some(desk)))
+        {
+            SurfaceResult::Applied
+        } else {
+            SurfaceResult::Rejected
+        };
     }
-    let record_target = may_program
-        && is_physical_record_target(state, &playback_address, control, button, Some(desk));
+    let record_target = if interactive {
+        command_http::PlaybackRecordTarget::Interactive
+    } else if may_program
+        && is_physical_record_target(state, &playback_address, control, button, Some(desk))
+    {
+        command_http::PlaybackRecordTarget::Direct
+    } else {
+        command_http::PlaybackRecordTarget::None
+    };
     let mut action = if control == "fader" {
         "master"
     } else {
@@ -564,7 +607,7 @@ fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
             &mut action,
         )
     {
-        return false;
+        return SurfaceResult::Rejected;
     }
     if let Some(receipt) = receipt {
         playback_address = PlaybackAddress::Playback(receipt.address);
@@ -572,27 +615,35 @@ fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
         input.button = receipt.button;
     }
     let PlaybackAddress::Playback(exact_address) = playback_address else {
-        return false;
+        return SurfaceResult::Rejected;
     };
     let held_action = receipt
         .map(|receipt| receipt.action)
         .or_else(|| holds::held_action(state, exact_address, action, &input));
-    if !pressed && held_action.is_some() && receipt.is_none() {
-        return false;
-    }
-    let suppression_input = if lease.is_some() {
-        osc_suppression_input(session, source_socket, address, action, pressed)
-    } else {
-        None
-    };
+    // A supplied ID names the same physical button across page and address changes.
+    // Without one, legacy senders pair press and release by their original OSC route.
+    let button_key = (control == "button" && capture.key.route.is_none())
+        .then(|| format!("button:{}", capture.source.control_id));
+    let suppression_input = lease.and_then(|_| {
+        osc_suppression_input(
+            session,
+            source_socket,
+            button_key.as_deref().unwrap_or(address),
+            action,
+            pressed,
+        )
+    });
     if suppression_input.is_some_and(|input| {
         state
             .integrations
             .suppresses_osc_input(input, Instant::now())
     }) {
-        return false;
+        return SurfaceResult::Consumed;
     }
-    let (result, off_target) = match dispatch_osc_input(OscDispatch {
+    if !pressed && held_action.is_some() && receipt.is_none() {
+        return SurfaceResult::Rejected;
+    }
+    let result = match dispatch_osc_input(OscDispatch {
         state,
         session: session,
         desk: Some(desk),
@@ -607,35 +658,26 @@ fn dispatch_surface_playback(surface: SurfacePlayback<'_>) -> bool {
         lease,
         admission,
     }) {
-        OscDispatchResult::Consumed => return true,
-        OscDispatchResult::Rejected => return false,
-        OscDispatchResult::Applied(result, off_target) => (result, off_target),
+        OscDispatchResult::Consumed => return SurfaceResult::Consumed,
+        OscDispatchResult::Rejected => return SurfaceResult::Rejected,
+        OscDispatchResult::Applied(result) => result,
     };
-    if off_target {
-        action = "off";
-    }
-    let off_target_address = off_target.then(|| playback_address.clone());
-    if !off_target {
-        if pressed {
-            if let Some(action) = held_action {
-                capture.held.remember(
-                    capture.key,
-                    holds::HeldPlayback {
-                        address: exact_address,
-                        action,
-                        button: input.button,
-                    },
-                );
-            }
-        } else {
-            capture.held.forget(&capture.key);
+    if pressed {
+        if let Some(action) = held_action {
+            capture.held.remember(
+                capture.key,
+                holds::HeldPlayback {
+                    address: exact_address,
+                    action,
+                    button: input.button,
+                },
+            );
         }
-    }
-    if let (Some(address), Some(session)) = (off_target_address.as_ref(), session) {
-        command_http::complete_off_target(state, session, address);
+    } else {
+        capture.held.forget(&capture.key);
     }
     publish_surface_result(state, &result, action, session, lease.is_none());
-    true
+    SurfaceResult::Applied
 }
 
 fn osc_pool_input(
@@ -1028,7 +1070,7 @@ struct OscDispatch<'a> {
     input: &'a mut PoolPlaybackInput,
     control_source: light_playback::PlaybackControlSource,
     suppression_input: Option<osc_cue_record_suppression::OscSuppressionInput<'a>>,
-    record_target: bool,
+    record_target: command_http::PlaybackRecordTarget,
     may_program: bool,
     captured_release: bool,
     lease: Option<&'a OscPlaybackLease>,
@@ -1037,7 +1079,7 @@ struct OscDispatch<'a> {
 enum OscDispatchResult {
     Consumed,
     Rejected,
-    Applied(light_application::PlaybackResult, bool),
+    Applied(light_application::PlaybackResult),
 }
 fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
     let OscDispatch {
@@ -1045,7 +1087,7 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
         session,
         desk: action_desk,
         address: playback_address,
-        mut action,
+        action,
         input,
         control_source,
         suppression_input,
@@ -1062,34 +1104,50 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
         return OscDispatchResult::Rejected;
     }
     let pressed = input.pressed.unwrap_or(true);
-    let mut off_target = false;
     if !captured_release && let Some(session) = session.filter(|_| may_program) {
-        match command_http::intercept_armed_cue_playback(
-            state,
-            session,
-            playback_address.clone(),
-            record_target,
-            pressed,
-        ) {
-            command_http::PlaybackTargetInterception::NotArmed => {}
-            command_http::PlaybackTargetInterception::Consumed => {
-                if let Some(input) = suppression_input {
-                    state
-                        .integrations
-                        .remember_osc_intercept(input, Instant::now());
+        let consumed = if lease.is_some()
+            && state
+                .programming
+                .get(session.id)
+                .is_some_and(|programmer| command_line_arms_update(&programmer.command_line))
+        {
+            // Claim Update before resolving the configured action. A physical control can
+            // identify a target even if no transport button is assigned to it.
+            if (pressed || action == "master" || action == "configured-fader")
+                && let PlaybackAddress::Playback(address) = playback_address
+            {
+                let context =
+                    programming_context(session, light_application::ActionSource::Osc, None);
+                if run_programming_interaction(
+                    state,
+                    session,
+                    &context,
+                    "osc",
+                    ProgrammingLockPolicy::RequireUnlocked,
+                    || intercept_update_playback_target(state, session, address),
+                )
+                .is_err()
+                {
+                    return OscDispatchResult::Rejected;
                 }
-                return OscDispatchResult::Consumed;
             }
-            command_http::PlaybackTargetInterception::Off => {
-                if let Some(input) = suppression_input {
-                    state
-                        .integrations
-                        .remember_osc_intercept(input, Instant::now());
-                }
-                action = "off";
-                input.pressed = Some(true);
-                off_target = true;
+            true
+        } else {
+            command_http::intercept_armed_cue_playback(
+                state,
+                session,
+                playback_address.clone(),
+                record_target,
+                pressed,
+            )
+        };
+        if consumed {
+            if let Some(input) = suppression_input {
+                state
+                    .integrations
+                    .remember_osc_intercept(input, Instant::now());
             }
+            return OscDispatchResult::Consumed;
         }
     }
     let Ok(result) = playback_service::surface_action(
@@ -1108,7 +1166,7 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
     ) else {
         return OscDispatchResult::Rejected;
     };
-    OscDispatchResult::Applied(result, off_target)
+    OscDispatchResult::Applied(result)
 }
 
 fn publish_surface_result(

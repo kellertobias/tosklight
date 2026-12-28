@@ -1,50 +1,64 @@
 use light_application::{
-    ActionContext, ActionError, ActionErrorKind, ActionSource, PlaybackAddress,
-    ProgrammingCueRecordTarget,
+    ActionContext, ActionError, ActionErrorKind, ActionSource, CommandOrigin, ExecutionPolicy,
+    PlaybackAddress, ProgrammingCommand, ProgrammingCueRecordTarget, ProgrammingOutcome,
 };
 
 use super::super::{AppState, Session, emit};
-use super::adapter::{ExistingCommandOutcome, ExistingCommandPolicy, execute_existing_command};
+use super::adapter::run_service_with_source;
 use super::programming_ports::ServerProgrammingPorts;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PlaybackTargetOperation {
     Record,
     Set,
+    Select,
     Off,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PlaybackTargetInterception {
-    NotArmed,
-    Consumed,
-    Off,
+pub(crate) enum PlaybackRecordTarget {
+    None,
+    Direct,
+    Interactive,
 }
 
 pub(crate) fn intercept_armed_playback(
     state: &AppState,
     session: &Session,
     address: PlaybackAddress,
-    is_record_target: bool,
+    record_mode: PlaybackRecordTarget,
     activated: bool,
-) -> PlaybackTargetInterception {
+) -> bool {
     let Some(operation) = active_playback_target_operation(state, session) else {
-        return PlaybackTargetInterception::NotArmed;
+        return false;
     };
-    if operation == PlaybackTargetOperation::Record && !is_record_target {
-        return PlaybackTargetInterception::NotArmed;
+    if operation == PlaybackTargetOperation::Record && record_mode == PlaybackRecordTarget::None {
+        return false;
     }
     if !activated {
-        return PlaybackTargetInterception::Consumed;
+        return true;
     }
-    if operation == PlaybackTargetOperation::Off {
-        return PlaybackTargetInterception::Off;
+    if operation == PlaybackTargetOperation::Record
+        && record_mode == PlaybackRecordTarget::Interactive
+        && let PlaybackAddress::Playback(target) = &address
+    {
+        // The operator owns Smart Record choices and local Cue Only settings. A request
+        // is not a recording and must never clear the command or fall back to transport.
+        emit(
+            state,
+            "desk_action",
+            serde_json::json!({
+                "action":"record-playback", "control":target.page().to_string(),
+                "value":target.position().to_string(), "desk_id":session.desk.id,
+                "session_id":state.sessions.operator_surface(session),
+            }),
+        );
+        return true;
     }
     let selected_address = address.clone();
     let result = match operation {
         PlaybackTargetOperation::Record => record_target(state, session, address),
-        PlaybackTargetOperation::Set => set_target(state, session, address),
-        PlaybackTargetOperation::Off => unreachable!("Off returns before target mutation"),
+        _ => command_target(state, session, address, operation),
     };
     match result {
         Ok(()) => emit_result(state, session, operation, &selected_address, None),
@@ -56,20 +70,7 @@ pub(crate) fn intercept_armed_playback(
             Some(error.message),
         ),
     }
-    PlaybackTargetInterception::Consumed
-}
-
-pub(crate) fn complete_off_target(state: &AppState, session: &Session, address: &PlaybackAddress) {
-    state
-        .programming
-        .set_command_line(session.id, String::new());
-    let _ = super::super::persist_programmer(state, session);
-    emit_result(state, session, PlaybackTargetOperation::Off, address, None);
-    emit(
-        state,
-        "programmer_changed",
-        serde_json::json!({"session_id":session.id,"desk_id":session.desk.id,"source":"osc_target"}),
-    );
+    true
 }
 
 fn active_playback_target_operation(
@@ -87,6 +88,7 @@ fn playback_target_operation(command: &str) -> Option<PlaybackTargetOperation> {
     }
     match normalized.as_str() {
         "OFF" => Some(PlaybackTargetOperation::Off),
+        "SELECT" => Some(PlaybackTargetOperation::Select),
         _ if supported_pending_set(&normalized) => Some(PlaybackTargetOperation::Set),
         // COPY, MOVE, and DELETE have no whole-Playback mutation in the authoritative command
         // grammar. Their Cue and Preset forms require a complete source/destination address, so a
@@ -97,7 +99,7 @@ fn playback_target_operation(command: &str) -> Option<PlaybackTargetOperation> {
 
 fn supported_pending_set(command: &str) -> bool {
     match command.split_whitespace().collect::<Vec<_>>().as_slice() {
-        ["ASSIGN"] => true,
+        ["ASSIGN"] | ["SET"] => true,
         ["ASSIGN", source, identifier] | ["ASSIGN", source, identifier, "AT"] => match *source {
             "GROUP" => !identifier.is_empty(),
             "CUELIST" | "DYNAMIC" | "MACRO" | "TIMECODE" => identifier.parse::<u16>().is_ok(),
@@ -120,18 +122,22 @@ fn record_target(
         .map_err(|message| ActionError::new(ActionErrorKind::Invalid, message))
 }
 
-fn set_target(
+fn command_target(
     state: &AppState,
     session: &Session,
     address: PlaybackAddress,
+    operation: PlaybackTargetOperation,
 ) -> Result<(), ActionError> {
     let pending = state
         .programming
         .get(session.id)
         .map(|programmer| programmer.command_line.trim().to_ascii_uppercase())
-        .filter(|command| supported_pending_set(command))
+        .filter(|command| playback_target_operation(command) == Some(operation))
         .ok_or_else(|| {
-            ActionError::new(ActionErrorKind::Invalid, "ASSIGN target is not pending")
+            ActionError::new(
+                ActionErrorKind::Invalid,
+                "Playback target is no longer pending",
+            )
         })?;
     let (page, position) = match address {
         PlaybackAddress::Playback(address) => (address.page(), address.position()),
@@ -145,28 +151,34 @@ fn set_target(
     };
     // Choosing an object on a touch screen leaves the complete source on
     // the shared command line. The physical playback supplies the target.
-    let separator = if pending == "ASSIGN" || pending.split_whitespace().last() == Some("AT") {
-        ""
-    } else {
-        " AT"
+    let prefix = match pending.as_str() {
+        "SELECT" => String::new(),
+        "SET" | "OFF" | "ASSIGN" => format!("{pending} "),
+        _ if pending.split_whitespace().last() == Some("AT") => format!("{pending} "),
+        _ => format!("{pending} AT "),
     };
-    let command = format!("{pending}{separator} PBK {page} . {position}");
+    let command = format!("{prefix}PBK {page} . {position}");
     let context = ActionContext::operator(session.desk.id, session.id.0, ActionSource::Osc);
-    match execute_existing_command(
+    let result = run_service_with_source(
         state,
         session,
-        &command,
+        context,
+        ProgrammingCommand::Execute {
+            command: Some(command),
+            policy: ExecutionPolicy::Compatibility,
+            origin: CommandOrigin::CommandLine,
+        },
         "osc_target",
-        &context,
-        ExistingCommandPolicy::Compatibility,
-    ) {
-        ExistingCommandOutcome::Accepted { .. } => Ok(()),
-        ExistingCommandOutcome::Rejected { error } => {
+    )?;
+    super::events::publish_osc_result(state, session, "desk", &result);
+    match result.outcome {
+        ProgrammingOutcome::Accepted { .. } => Ok(()),
+        ProgrammingOutcome::Rejected { error } => {
             Err(ActionError::new(ActionErrorKind::Invalid, error))
         }
-        ExistingCommandOutcome::ChoiceRequired { .. } => Err(ActionError::new(
+        ProgrammingOutcome::ChoiceRequired { .. } => Err(ActionError::new(
             ActionErrorKind::Invalid,
-            "ASSIGN Playback targeting cannot require a command choice",
+            "Playback targeting cannot require a command choice",
         )),
     }
 }
@@ -210,8 +222,12 @@ fn emit_result(
     let kind = match (operation, error.is_some()) {
         (PlaybackTargetOperation::Record, false) => "cue_recorded",
         (PlaybackTargetOperation::Record, true) => "cue_record_rejected",
-        (PlaybackTargetOperation::Set, false) => "playback_target_selected",
-        (PlaybackTargetOperation::Set, true) => "playback_target_rejected",
+        (PlaybackTargetOperation::Set | PlaybackTargetOperation::Select, false) => {
+            "playback_target_selected"
+        }
+        (PlaybackTargetOperation::Set | PlaybackTargetOperation::Select, true) => {
+            "playback_target_rejected"
+        }
         (PlaybackTargetOperation::Off, false) => "playback_off_targeted",
         (PlaybackTargetOperation::Off, true) => "playback_off_target_rejected",
     };
@@ -246,7 +262,7 @@ mod tests {
     use super::{PlaybackTargetOperation, playback_target_operation, supported_pending_set};
 
     #[test]
-    fn only_bare_record_set_and_off_arm_supported_playback_targeting() {
+    fn pending_record_set_assign_select_and_off_arm_supported_playback_targeting() {
         for command in ["RECORD", "record ", " REC "] {
             assert_eq!(
                 playback_target_operation(command),
@@ -254,6 +270,7 @@ mod tests {
             );
         }
         for command in [
+            "SET",
             "ASSIGN",
             "ASSIGN CUELIST 41",
             "ASSIGN GROUP 4",
@@ -274,9 +291,13 @@ mod tests {
                 Some(PlaybackTargetOperation::Off)
             );
         }
+        assert_eq!(
+            playback_target_operation(" select "),
+            Some(PlaybackTargetOperation::Select)
+        );
         for unsupported in [
             "RECORD CUE 2",
-            "SET",
+            "SELECT 2",
             "SET GROUP front",
             "ASSIGN DYNAMIC",
             "ASSIGN DYNAMIC 1 AT PBK 2",

@@ -9,6 +9,16 @@ import { playbackFaderDisplay, playbackFaderValue } from "./feedback";
 
 afterEach(cleanup);
 
+it.each([
+	[0, "0% master · ▲"],
+	[42.15686274509804, "42.2% master"],
+	[99.00000000000001, "99% master"],
+	[100, "100% master"],
+] as const)("limits group master %s to one decimal without trailing zeros", (value, label) => {
+	const playback = { target: { type: "group" } } as PlaybackDefinition;
+	expect(playbackFaderDisplay(playback, undefined, value)).toBe(label);
+});
+
 it("accumulates fine encoder wheel steps from fresh authoritative Group projections, with coarse stepping and clamps", () => {
 	const playback = {
 		target: { type: "group", group_id: "1" },

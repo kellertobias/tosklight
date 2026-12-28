@@ -205,17 +205,6 @@ pub(super) fn parse_pending(
     }
 }
 
-pub(super) fn action_touched(action: PlaybackAction) -> bool {
-    matches!(
-        action,
-        PlaybackAction::Master(_)
-            | PlaybackAction::MasterAbsolute(_)
-            | PlaybackAction::MasterTransition { .. }
-            | PlaybackAction::ConfiguredFader { .. }
-            | PlaybackAction::ConfiguredFaderAbsolute { .. }
-    ) || action.pressed().unwrap_or(true)
-}
-
 pub(super) const fn source_name(source: ActionSource) -> &'static str {
     match source {
         ActionSource::Osc => "osc",

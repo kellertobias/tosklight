@@ -52,8 +52,7 @@ function createPlaybackAction(
 ): VerticalTouchFaderAction & { "data-playback-button-index": number } {
 	// Native disabled buttons swallow taps before the card's capture handler
 	// can use them as a destination. Only enable valid command targets.
-	const recordTarget =
-		controller.state.storeArmed && (!controller.hardware || button === 0);
+	const recordTarget = controller.state.storeArmed;
 	const assignTarget =
 		controller.groupAssignmentPending ||
 		controller.commandAssignmentPending ||
@@ -292,6 +291,6 @@ export function createSlotInterceptors(
 function hardwareRecordTarget(target: EventTarget | null, buttonCount: number) {
 	if (!(target instanceof Element)) return false;
 	if (buttonCount > 0)
-		return Boolean(target.closest('[data-playback-button-index="1"]'));
+		return Boolean(target.closest("[data-playback-button-index]"));
 	return !target.closest("button, input, .hardware-playback-controls");
 }
