@@ -172,6 +172,17 @@
 	background: var(--fm-hover);
 }
 
+.file-manager .file-roots .file-os-manager {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	margin-bottom: 0.5rem;
+	padding-inline-start: 0.5rem;
+	background: var(--panel2);
+	border: 1px solid var(--line2);
+	font-weight: 650;
+}
+
 .file-manager .file-roots .ui-button.active {
 	border-left-color: var(--fm-selected-line);
 	background: var(--fm-selected);

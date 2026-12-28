@@ -35,6 +35,12 @@ Unpatched fixtures remain in the show and are information, not errors. Intention
 
 **Remove missing fixtures** is offered only for explicit, non-frozen Group membership. It removes deleted fixture references while retaining existing members in order, including unpatched fixtures and heads. One cleanup is one Group history step. **Undo last cleanup** restores its previous body; it refuses a changed Group rather than undoing another edit. Run the check again after an error or another show edit. Other findings require an operator decision in the relevant editor.
 
+## File Manager
+
+In the desktop app, select **OS File Manager** above **Locations** to open the current folder in File Explorer, Finder or the system file browser. On a narrow pane, select **Navigation** to show the sidebar first. Opening a folder this way leaves any file picker open and preserves its selection.
+
+The button becomes available when the local desk finishes loading the folder. It stays disabled in a web browser or when connected to a remote desk.
+
 ## Help
 
 The Help pane renders the same numbered Markdown catalog used to build this manual. Folder navigation selects a topic, safe relative images are loaded from Help assets, and desk buttons, keyboard keys, tables, and links receive their documentation styling. When live Help is enabled, the catalog refreshes automatically.

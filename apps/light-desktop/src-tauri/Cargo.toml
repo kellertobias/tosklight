@@ -15,6 +15,7 @@ viz-surface = { path = "../../../crates/viz/surface" }
 wgpu.workspace = true
 pollster.workspace = true
 bytemuck = "1"
+dunce = "1"
 raw-window-handle = "0.6"
 tauri = { version = "2", features = ["unstable", "macos-private-api"] }
 tauri-plugin-dialog = "2"

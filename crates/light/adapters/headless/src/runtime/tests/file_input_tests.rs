@@ -1,4 +1,39 @@
 #[tokio::test]
+async fn file_listing_only_offers_local_directories_to_loopback_clients() {
+    let (state, data_dir) = test_state();
+    let folder = data_dir.join("shows").join("Local Folder");
+    std::fs::create_dir_all(&folder).unwrap();
+    let canonical = std::fs::canonicalize(&folder).unwrap();
+    let app = router(state);
+    let (token, _) = login(&app, "Operator").await;
+    for (peer, local) in [
+        (Some("127.0.0.1:5000"), true),
+        (Some("[::1]:5000"), true),
+        (Some("192.0.2.1:5000"), false),
+        (None, false),
+    ] {
+        let mut request = Request::get("/api/v2/files/shows/entries?path=Local%20Folder")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header("x-forwarded-for", "127.0.0.1");
+        if let Some(peer) = peer {
+            let address = peer.parse::<std::net::SocketAddr>().unwrap();
+            request = request.extension(axum::extract::ConnectInfo(address));
+        }
+        let response = app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let listing = json(response).await;
+        assert_eq!(listing["path"], "Local Folder");
+        if local {
+            assert_eq!(listing["local_directory"], canonical.to_str().unwrap());
+        } else {
+            assert!(listing.get("local_directory").is_none());
+        }
+    }
+    drop(app);
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[tokio::test]
 async fn file_input_stays_owned_until_session_close() {
     let (state, data_dir) = test_state();
     let app = router(state.clone());

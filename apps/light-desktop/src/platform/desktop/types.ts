@@ -225,6 +225,7 @@ export interface DesktopBridge {
 	openVisualizer(): Promise<void>;
 	/** Print the report prepared by the current window through the native print dialog. */
 	printPatchPaperwork?(): Promise<void>;
+	openOsFileManager?(directory: string): Promise<void>;
 	/**
 	 * Whether the renderer can draw the Stage into a rectangle of the desk's own window.
 	 *

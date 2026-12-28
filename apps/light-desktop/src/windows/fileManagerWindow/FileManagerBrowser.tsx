@@ -1,6 +1,7 @@
 import { Button, OperationBusyOverlay } from "@tosklight/ui";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { useFiles } from "../../features/files/FilesContext";
+import { useDesktopBridge } from "../../platform/desktop";
 import {
 	extension,
 	FileProperties,
@@ -212,8 +213,43 @@ function TreeFolders({
 
 function FileRoots({ controller }: { controller: FileManagerController }) {
 	const { state, navigation } = controller;
+	const { openOsFileManager } = useDesktopBridge();
+	const [opening, setOpening] = useState(false);
+	// Navigation changes the breadcrumb before the matching listing arrives.
+	const directory =
+		navigation.currentRoot &&
+		state.listing?.root_id === navigation.rootId &&
+		state.listing.path === navigation.currentPath
+			? state.listing.local_directory
+			: undefined;
+	const openFolder = async () => {
+		if (!openOsFileManager || !directory || opening) return;
+		setOpening(true);
+		try {
+			await openOsFileManager(directory);
+		} catch (error) {
+			state.setMessage(
+				`Could not open this folder in the OS file manager: ${String(error)}`,
+			);
+		} finally {
+			setOpening(false);
+		}
+	};
 	return (
 		<aside className="file-roots" aria-label="Folder navigation">
+			<Button
+				className="file-os-manager"
+				disabled={!openOsFileManager || !directory || opening || state.busy}
+				title={
+					openOsFileManager && directory
+						? "Open the current folder in the operating system"
+						: "Available for local folders in the desktop app"
+				}
+				onClick={() => void openFolder()}
+			>
+				<FileKindIcon kind="folder" />
+				{opening ? "Opening…" : "OS File Manager"}
+			</Button>
 			<h3>Locations</h3>
 			{state.roots.map((root) => {
 				const key = `${root.id}:`;

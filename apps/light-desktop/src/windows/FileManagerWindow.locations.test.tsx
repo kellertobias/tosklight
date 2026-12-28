@@ -9,15 +9,19 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileRoot } from "../api/types";
+import { DesktopProvider } from "../platform/desktop";
+import { tauriDesktopBridge } from "../platform/desktop/tauriDesktopBridge";
 import { FileManager } from "./FileManagerWindow";
 
 const mocks = vi.hoisted(() => ({
+	invoke: vi.fn(),
 	fileRoots: vi.fn(),
 	fileEntries: vi.fn(),
 	fileContent: vi.fn(),
 	readFileNote: vi.fn(),
 	fileThumbnail: vi.fn(),
 }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("../features/files/FilesContext", () => ({ useFiles: () => mocks }));
 vi.mock("../features/shellStatus/ShellStatusState", () => ({
 	useConnectionStatus: () => "connected",
@@ -41,6 +45,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+	mocks.invoke.mockReset().mockResolvedValue(undefined);
 	mocks.fileRoots.mockReset().mockResolvedValue([root]);
 	mocks.fileEntries
 		.mockReset()
@@ -61,6 +66,47 @@ afterEach(() => {
 });
 
 describe("File Manager authoritative locations", () => {
+	it("opens the displayed folder from the sidebar and never opens a stale location", async () => {
+		const directory = "C:/Shows/Live Tour";
+		const next = deferred<unknown>();
+		mocks.fileEntries.mockResolvedValueOnce({
+			root_id: "shows", path: "Live Tour", local_directory: directory, entries: [],
+		}).mockReturnValueOnce(next.promise);
+		render(
+			<DesktopProvider bridge={tauriDesktopBridge}>
+				<FileManager picker={{
+					initialDirectory: "Live Tour", onSelect: vi.fn(), onCancel: vi.fn(),
+				}} />
+			</DesktopProvider>,
+		);
+		const sidebar = screen.getByRole("complementary", { name: "Folder navigation" });
+		const open = within(sidebar).getByRole("button", { name: "OS File Manager" });
+		await waitFor(() => expect(open).toBeEnabled());
+		fireEvent.click(open);
+		await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith(
+			"open_os_file_manager", { directory },
+		));
+		const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+		fireEvent.click(within(breadcrumb).getByRole("button", { name: "Shows" }));
+		expect(open).toBeDisabled();
+		await act(async () => next.resolve({ root_id: "shows", path: "", entries: [] }));
+		expect(open).toBeDisabled();
+		expect(mocks.invoke).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports OS launch errors without closing the browser", async () => {
+		mocks.fileEntries.mockResolvedValue({
+			root_id: "shows", path: "", local_directory: "/Shows", entries: [],
+		});
+		mocks.invoke.mockRejectedValueOnce("Folder disconnected");
+		render(<DesktopProvider bridge={tauriDesktopBridge}><FileManager /></DesktopProvider>);
+		const open = screen.getByRole("button", { name: "OS File Manager" });
+		await waitFor(() => expect(open).toBeEnabled());
+		fireEvent.click(open);
+		expect(await screen.findByText(/Folder disconnected/)).toBeVisible();
+		expect(open).toBeEnabled();
+	});
+
 	it("shows pending initial locations rather than a false empty configuration", async () => {
 		const pending = deferred<FileRoot[]>();
 		mocks.fileRoots.mockReturnValue(pending.promise);
