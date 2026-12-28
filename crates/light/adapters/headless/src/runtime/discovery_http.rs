@@ -23,6 +23,10 @@ pub(super) fn router() -> Router<AppState> {
 /// and a desk that could not browse still tells the network it is here.
 #[derive(Default)]
 pub(super) struct DeskDiscovery {
+    #[cfg(test)]
+    test_peers: Vec<Peer>,
+    port: u16,
+    shares: super::show_network::sharing::Shares,
     advertiser: Option<Advertiser>,
     browser: Option<Browser>,
 }
@@ -58,6 +62,10 @@ impl DeskDiscovery {
             }
         };
         Self {
+            #[cfg(test)]
+            test_peers: vec![],
+            port,
+            shares: Default::default(),
             advertiser,
             browser,
         }
@@ -76,6 +84,10 @@ impl DeskDiscovery {
     }
 
     pub(super) fn peers(&self) -> Vec<Peer> {
+        #[cfg(test)]
+        if !self.test_peers.is_empty() {
+            return self.test_peers.clone();
+        }
         self.browser
             .as_ref()
             .map(Browser::peers)
@@ -124,6 +136,22 @@ impl ShowAnnouncement {
 pub(super) struct DiscoveryResource(Arc<DeskDiscovery>);
 
 impl DiscoveryResource {
+    #[cfg(test)]
+    pub(super) fn with_test_peer(peer: Peer) -> Self {
+        Self(Arc::new(DeskDiscovery {
+            test_peers: vec![peer],
+            ..Default::default()
+        }))
+    }
+
+    pub(super) fn port(&self) -> u16 {
+        self.0.port
+    }
+
+    pub(super) fn shares(&self) -> &super::show_network::sharing::Shares {
+        &self.0.shares
+    }
+
     pub(super) fn start(
         port: u16,
         show: Option<ShowAnnouncement>,

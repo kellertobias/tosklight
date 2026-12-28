@@ -77,6 +77,11 @@ const mocks = vi.hoisted(() => ({
     networkSaveFolders: vi.fn(),
     openShow: vi.fn().mockResolvedValue(true),
     networkShows: vi.fn().mockResolvedValue({peers:[]}),
+    networkShowMenu: {
+      announce: vi.fn().mockResolvedValue([]),
+      wait: vi.fn().mockImplementation(() => new Promise(() => {})),
+      answer: vi.fn().mockResolvedValue([]),
+    },
     prepareShowRevision: vi.fn(),
     prepareShowFile: vi.fn(),
     importRemoteShow: vi.fn(),
@@ -208,6 +213,80 @@ afterEach(() => {
 });
 
 describe("QuickSetupModal show workflows", () => {
+	it("renews one menu lease and closes it after an in-flight renewal", async () => {
+		vi.useFakeTimers();
+		try {
+			const menu = mocks.server.networkShowMenu;
+			const renew = loadDeferred<never[]>();
+			const view = render(<QuickSetupModal />);
+			await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+			const id = menu.announce.mock.calls[0][0];
+			menu.announce.mockReturnValueOnce(renew.promise);
+			await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+			expect(menu.announce.mock.calls).toEqual([[id, true], [id, true]]);
+			view.unmount();
+			expect(menu.wait.mock.calls[0][1].aborted).toBe(true);
+			await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+			expect(menu.announce).toHaveBeenCalledTimes(2);
+			await act(async () => renew.resolve([]));
+			expect(menu.announce).toHaveBeenLastCalledWith(id, false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([["Send copy", true], ["Decline", false]] as const)(
+		"only shares the named show with the named requester on an explicit response (%s)",
+		async (button, approve) => {
+			const menu = mocks.server.networkShowMenu;
+			menu.wait.mockResolvedValueOnce([{ request_id: "r1", requester: "Windows desk", address: "10.0.0.2", show: "Club" }]);
+			const view = render(<QuickSetupModal />);
+			const prompt = await screen.findByRole("dialog", { name: "Network show request" });
+			const id = menu.announce.mock.calls[0][0];
+			expect(menu.announce).toHaveBeenCalledWith(id, true);
+			expect(prompt).toHaveTextContent("Windows desk (10.0.0.2) wants a copy of Club");
+			expect(menu.answer).not.toHaveBeenCalled();
+			fireEvent.click(within(prompt).getByRole("button", { name: button }));
+			await waitFor(() => expect(prompt).not.toBeInTheDocument());
+			expect(menu.answer).toHaveBeenCalledExactlyOnceWith(id, "r1", approve);
+			await waitFor(() => expect(menu.wait).toHaveBeenCalledTimes(2));
+			const signal = menu.wait.mock.calls[1][1];
+			mocks.setupOpen = false;
+			view.rerender(<QuickSetupModal />);
+			expect(signal.aborted).toBe(true);
+			await waitFor(() => expect(menu.announce).toHaveBeenLastCalledWith(id, false));
+		},
+	);
+
+	it("refreshes Network and preserves a source desk refusal in the receiving Load dialog", async () => {
+		mocks.realLifecycleProvider = true;
+		const networkShows = vi.fn().mockResolvedValueOnce({ browsing: true, peers: [] }).mockResolvedValue({
+			browsing: true, peers: [{ instance: "mac", name: "MacBook", role: "desk", address: "10.0.0.3", shows: [
+				{ id: "club", name: "Club", updated_at: null, revisions: [] },
+			] }],
+		});
+		const transfer = loadDeferred<never>();
+		const importRemoteShow = vi.fn(() => transfer.promise);
+		const actions = createShowLifecycleActions({
+			api: { shows: { networkShows, importRemoteShow, networkShowMenu: mocks.server.networkShowMenu } },
+		} as unknown as ServerController);
+		render(<ShowLifecycleProvider lifecycle={{ ...mocks.server, ...actions }}><QuickSetupModal /></ShowLifecycleProvider>);
+		fireEvent.click(screen.getByRole("button", { name: /^Load$/ }));
+		const browser = within(screen.getByRole("dialog", { name: "Load show" }));
+		const source = browser.getByRole("button", { name: "Source: Internal" });
+		await waitFor(() => expect(source).toBeEnabled());
+		fireEvent.click(source);
+		fireEvent.click(screen.getByRole("menuitem", { name: "Network" }));
+		await browser.findByText("No shows available in this source.");
+		fireEvent.click(browser.getByRole("button", { name: "Refresh" }));
+		fireEvent.click(await browser.findByRole("button", { name: "Load Latest" }));
+		expect(importRemoteShow).toHaveBeenCalledExactlyOnceWith("mac", "club", null, true);
+		expect(screen.getByText(/within 60 seconds/)).toBeVisible();
+		expect(browser.getByRole("button", { name: "Close Load Show" })).toBeDisabled();
+		await act(async () => transfer.reject(new Error("MacBook declined the transfer.")));
+		expect(await browser.findByRole("alert")).toHaveTextContent("MacBook declined the transfer.");
+	});
+
 	it("shows pending revision metadata until the cold read resolves the saved revision", async () => {
 		const pending = loadDeferred<any[]>();
 		mocks.server.listShowRevisions.mockReturnValue(pending.promise);

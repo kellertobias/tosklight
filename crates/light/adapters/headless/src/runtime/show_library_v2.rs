@@ -81,8 +81,19 @@ async fn run_show_library_action(
         wire::ShowLibraryAction::SaveCopyToPeer { .. }
             | wire::ShowLibraryAction::ExportMvrToPeer { .. }
     );
+    // A desk waiting on approval must still be able to refresh its menu and answer requests.
+    let menu = matches!(
+        &request.action,
+        wire::ShowLibraryAction::ShowMenu { .. }
+            | wire::ShowLibraryAction::AnswerShowRequest { .. }
+    );
+    let _menu_intent = if menu {
+        Some(state.discovery.shares().gate.lock().await)
+    } else {
+        None
+    };
     // A discovered desk may be this server: remote forwarding must leave its local gate free.
-    let _intent = if remote_save {
+    let _intent = if remote_save || menu {
         None
     } else {
         Some(state.replay.acquire_show_library_action().await)
@@ -207,6 +218,16 @@ async fn execute_action(
         Action::PrepareRevision { show_id, revision } => Ok(show_result(
             super::show_revision_source::prepare_named_revision_source(state, show_id, revision)?,
         )),
+        Action::ShowMenu { menu_id, open } => {
+            super::show_network::sharing::menu(state, headers, menu_id, open).await
+        }
+        Action::AnswerShowRequest {
+            menu_id,
+            request_id,
+            approve,
+        } => {
+            super::show_network::sharing::answer(state, headers, menu_id, request_id, approve).await
+        }
         Action::ImportFromDesk {
             instance,
             show_id,
@@ -356,8 +377,14 @@ async fn execute_import_from_desk(
     revision: Option<u64>,
     open: bool,
 ) -> Result<wire::ShowLibraryActionResult, ApiError> {
-    let (source_name, data) =
-        super::show_network::fetch_desk_document(state, &instance, show_id, revision).await?;
+    let (source_name, data) = super::show_network::fetch_desk_document(
+        state,
+        authenticate(state, headers)?.id.0,
+        &instance,
+        show_id,
+        revision,
+    )
+    .await?;
     let name = unique_import_name(state, &source_name)?;
     let imported = execute_create(state, headers, name, Some(STANDARD.encode(data)), false).await?;
     if !open {

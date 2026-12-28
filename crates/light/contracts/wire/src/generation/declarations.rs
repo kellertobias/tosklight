@@ -545,6 +545,8 @@ fn screen_configuration(config: &Config) -> Vec<String> {
 fn show_library(config: &Config) -> Vec<String> {
     vec![
         NetworkShowCatalog::decl(config),
+        crate::v2::show_network::NetworkShowRequest::decl(config),
+        crate::v2::show_network::NetworkShowRequests::decl(config),
         NetworkShowPeer::decl(config),
         NetworkShow::decl(config),
         crate::v2::show_network::NetworkSaveFolders::decl(config),

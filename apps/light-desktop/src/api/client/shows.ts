@@ -10,6 +10,7 @@ import type {
 	MvrImportResolutionAction,
 	MvrExportSummary,
 	NetworkShowCatalog as WireNetworkShowCatalog,
+	NetworkShowRequests,
 	RuntimeShowEntry,
 	ShowLibraryAction,
 	ShowLibraryActionOutcome,
@@ -41,6 +42,27 @@ export interface ExportedMvrFile { root_id: string; path: string; summary: MvrEx
 
 export class ShowApiClient {
 	constructor(private readonly transport: ClientTransport) {}
+
+	readonly networkShowMenu = {
+		announce: (menuId: string, open: boolean) =>
+			this.menuAction({ type: "show_menu", menu_id: menuId, open }),
+		answer: (menuId: string, requestId: string, approve: boolean) =>
+			this.menuAction({ type: "answer_show_request", menu_id: menuId, request_id: requestId, approve }),
+		wait: async (menuId: string, signal: AbortSignal) => {
+			const query = new URLSearchParams({ menu_id: menuId });
+			const result = await this.transport.request<NetworkShowRequests>(
+				`/api/v2/shows/network/requests?${query}`,
+				{ signal, cache: "no-store" },
+			);
+			return result.requests;
+		},
+	};
+
+	private async menuAction(action: Extract<ShowLibraryAction, { type: "show_menu" | "answer_show_request" }>) {
+		const result = await this.action(action);
+		if (result.type !== "show_menu") throw new Error("Unexpected network show response");
+		return result.requests;
+	}
 
 	async shows(): Promise<ShowEntry[]> {
 		const snapshot = await this.transport.request<ShowLibrarySnapshot>(

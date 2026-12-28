@@ -3,6 +3,27 @@ import { ShowApiClient } from "./shows";
 import type { ClientTransport } from "./transport";
 
 describe("ShowApiClient network catalog", () => {
+	it("keeps menu identity across authenticated actions and cancels the long poll on close", async () => {
+		const request = vi.fn().mockResolvedValue({ result: { type: "show_menu", requests: [] } });
+		const { networkShowMenu } = new ShowApiClient({ request } as unknown as ClientTransport);
+		const menuId = crypto.randomUUID();
+		const requestId = crypto.randomUUID();
+		const { signal } = new AbortController();
+		await networkShowMenu.announce(menuId, true);
+		request.mockResolvedValueOnce({ requests: [{ request_id: requestId }] });
+		expect(await networkShowMenu.wait(menuId, signal)).toEqual([{ request_id: requestId }]);
+		expect(request).toHaveBeenNthCalledWith(2, `/api/v2/shows/network/requests?menu_id=${menuId}`, { signal, cache: "no-store" });
+		await networkShowMenu.answer(menuId, requestId, false);
+		await networkShowMenu.announce(menuId, false);
+		const actions = request.mock.calls.filter(([url]) => url === "/api/v2/shows").map(([, init]) => JSON.parse(init.body));
+		expect(actions.map(({ action }) => action)).toEqual([
+			{ type: "show_menu", menu_id: menuId, open: true },
+			{ type: "answer_show_request", menu_id: menuId, request_id: requestId, approve: false },
+			{ type: "show_menu", menu_id: menuId, open: false },
+		]);
+		expect(new Set(actions.map(({ request_id }) => request_id)).size).toBe(3);
+	});
+
 	it("maps discovered show revisions into the application model", async () => {
 		const request = vi.fn().mockResolvedValue({
 			browsing: true,

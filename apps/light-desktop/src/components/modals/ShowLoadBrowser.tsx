@@ -133,6 +133,14 @@ function showLoadListing(
 	return { sourceLabel, folderTitle, folders };
 }
 
+async function networkPeers(lifecycle: QuickSetupModel["authorities"]["lifecycle"]) {
+	if (!lifecycle) throw new Error("Desk is disconnected. Reconnect, then Retry.");
+	const catalog = await lifecycle.networkShows();
+	if (!catalog.browsing && !catalog.peers.length)
+		throw new Error("Network discovery is unavailable. Check network discovery on this desk, then retry.");
+	return catalog.peers;
+}
+
 function useShowLoadBrowserState(model: QuickSetupModel) {
 	const files = useFiles();
 	const lifecycle = model.authorities.lifecycle;
@@ -153,26 +161,22 @@ function useShowLoadBrowserState(model: QuickSetupModel) {
 	const catalogueScope = useRef<string | null>(null);
 	const pendingCatalogue = useRef(false);
 	const readCatalogue = useStableCallback(async (current: () => boolean) => {
-		if (source === "network" && !lifecycle)
-			throw new Error("Desk is disconnected. Reconnect, then Retry.");
-		const found = await files.fileRoots();
-		if (!current()) return;
-		setRoots(found);
-		if (source === "usb" && !rootId) {
-			setEntries([]);
-			setPeers([]);
-			catalogueScope.current = scope;
-			return;
-		}
 		if (source === "network") {
-			if (!lifecycle)
-				throw new Error("Desk is disconnected. Reconnect, then Retry.");
-			const catalog = await lifecycle.networkShows();
+			const network = await networkPeers(lifecycle);
 			if (current()) {
-				setPeers(catalog.peers);
+				setPeers(network);
 				setEntries([]);
 			}
 		} else {
+			const found = await files.fileRoots();
+			if (!current()) return;
+			setRoots(found);
+			if (source === "usb" && !rootId) {
+				setEntries([]);
+				setPeers([]);
+				catalogueScope.current = scope;
+				return;
+			}
 			const directory = await files.fileEntries(rootId, path);
 			if (current()) {
 				setEntries(directory.entries);
@@ -235,7 +239,8 @@ function useShowLoadBrowserState(model: QuickSetupModel) {
 		});
 	}
 	async function perform(row: Row, named: number | null, partial: boolean) {
-		await operation.run(partial ? "prepare" : "load", async (current) => {
+		const phase = row.peer?.role === "desk" ? "transfer" : partial ? "prepare" : "load";
+		await operation.run(phase, async (current) => {
 			requireCatalogueScope(
 				scope,
 				latest.current.scope,
@@ -274,6 +279,7 @@ function useShowLoadBrowserState(model: QuickSetupModel) {
 		selected,
 		revisions,
 		requestClose,
+		refreshNetwork: () => void operation.run("catalogue", readCatalogue),
 		switchSource,
 		setPath,
 		revisionsFor,
@@ -406,6 +412,12 @@ export function ShowLoadBrowser({ model }: { model: QuickSetupModel }) {
 			groups={[{ id: "show-source", actions: showSourceActions(browser) }]}
 		>
 			<div className="show-browser-toolbar">
+				{source === "network" && (
+					<>
+						<Button disabled={busy} onClick={browser.refreshNetwork}>Refresh</Button>
+						<span>Keep Show open on both desks. Approve the request on the source desk.</span>
+					</>
+				)}
 				{source !== "network" && root && (
 					<ShowLocationBar
 						rootLabel={root.label}
@@ -647,6 +659,7 @@ function ShowLoadFeedback({
 		revisions: "Reading named revisions",
 		prepare: "Preparing selected show",
 		load: "Loading selected show",
+		transfer: "Requesting show from the source desk",
 	};
 	return (
 		<>
@@ -656,7 +669,9 @@ function ShowLoadFeedback({
 					title={titles[operation.phase]}
 					label={titles[operation.phase]}
 					message={
-						operation.phase === "prepare"
+						operation.phase === "transfer"
+							? "Approve the transfer on the source desk within 60 seconds. Keep both Show menus open."
+							: operation.phase === "prepare"
 							? "Preparing the show for Partial Load. Please wait."
 							: operation.phase === "load"
 								? "Opening the show. Please wait."

@@ -1,7 +1,7 @@
 import { formatErrorDetails } from "@tosklight/ui";
 import { useEffect, useRef, useState } from "react";
 
-export type ShowLoadPhase = "catalogue" | "revisions" | "prepare" | "load";
+export type ShowLoadPhase = "catalogue" | "revisions" | "prepare" | "load" | "transfer";
 type Task = (current: () => boolean) => Promise<void>;
 
 /** UI lifetime only: invalidating a read ignores its result, it does not abort the server. */
@@ -42,7 +42,7 @@ export function useShowLoadOperation() {
 		}
 	}
 	function cancelRead() {
-		if (active.current === "load" || active.current === "prepare") return false;
+		if (active.current === "load" || active.current === "prepare" || active.current === "transfer") return false;
 		generation.current++;
 		active.current = null;
 		retry.current = null;
@@ -58,7 +58,7 @@ export function useShowLoadOperation() {
 		run,
 		cancelRead,
 		retry: () => retry.current?.(),
-		committing: phase === "load" || phase === "prepare",
+		committing: phase === "load" || phase === "prepare" || phase === "transfer",
 		isBusy: () => active.current !== null,
 	};
 }

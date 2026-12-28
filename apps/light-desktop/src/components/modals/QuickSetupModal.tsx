@@ -28,6 +28,7 @@ import { useApp } from "../../state/AppContext";
 import { saveAuthoredScreen, screenForAddAction } from "../setup/screenConfiguration";
 import { useShowIndicator } from "../shell/showIndicator";
 import { QuickSetupDialogs } from "./QuickSetupDialogs";
+import { NetworkShowMenu } from "./NetworkShowMenu";
 import { ShowHealthEntry } from "../../features/showHealth/ShowHealthEntry";
 import { ShowInformationModal } from "./ShowInformationModal";
 import { subscribeShowLoadRequest } from "./showLoadRequest";
@@ -50,7 +51,7 @@ function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
 	useEffect(() => {
 		if (!options.enabled) return;
 		const handle = (event: KeyboardEvent) => {
-			if (document.querySelector(".ui-input-modal-layer")) return;
+			if (document.querySelector(".ui-input-modal-layer, .network-show-request")) return;
 			const current = optionsRef.current;
 			if (event.key === "Escape" && document.querySelector(".mvr-modal, .load-show-modal"))
 				return; // Registered loading dialogs own their phase-aware close and cancellation.
@@ -638,6 +639,12 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 				<div className="show-status-explanation show-status-warning" role="status">{showStatus}</div>
 			)}
 			<div className="show-status-line"><strong>Status</strong><span>Server {showIndicator.connected ? "connected" : "disconnected"} · Hardware {bootstrap?.hardware_connected ? "connected" : "disconnected"}</span></div>
+			{model.authorities.lifecycle?.networkShowMenu && (
+				<NetworkShowMenu
+					key={model.authorities.session?.session_id}
+					menu={model.authorities.lifecycle.networkShowMenu}
+				/>
+			)}
 			<div className="show-health-entry">
 				<ShowHealthEntry
 					onOpen={() => {
@@ -790,7 +797,18 @@ export function QuickSetupModal() {
 		else setShowInformationOpen(false);
 	}, [model.app.state.setupOpen, setShowInformationOpen]);
 	if (!model.app.state.setupOpen)
-		return standaloneLoad ? <QuickSetupDialogs model={model} /> : null;
+		return standaloneLoad ? (
+			<>
+				<QuickSetupDialogs model={model} />
+				{model.dialogs.loadOpen && model.authorities.lifecycle?.networkShowMenu && (
+					<NetworkShowMenu
+						key={model.authorities.session?.session_id}
+						menu={model.authorities.lifecycle.networkShowMenu}
+						standalone
+					/>
+				)}
+			</>
+		) : null;
 	return (
 		<>
 			<QuickSetupModalView model={model} />

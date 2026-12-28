@@ -12,6 +12,19 @@ pub struct NetworkShowCatalog {
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct NetworkShowRequest {
+    pub request_id: Uuid,
+    pub show: String,
+    pub requester: String,
+    pub address: String,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct NetworkShowRequests {
+    pub requests: Vec<NetworkShowRequest>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct NetworkShowPeer {
     pub instance: String,
     pub name: String,

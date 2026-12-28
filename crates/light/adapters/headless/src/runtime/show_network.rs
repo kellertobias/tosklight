@@ -10,14 +10,14 @@ use base64::Engine;
 use light_discovery::{Peer, Role};
 use light_wire::v2::{
     discovery::DiscoveredRole,
-    show_library::{
-        MvrExportSummary, ShowLibraryActionOutcome, ShowLibraryActionResult, ShowLibrarySnapshot,
-    },
+    show_library::{MvrExportSummary, ShowLibraryActionOutcome, ShowLibraryActionResult},
     show_network as wire,
 };
 use serde::Deserialize;
 use std::time::Duration;
 use uuid::Uuid;
+
+pub(super) mod sharing;
 
 // This separate gate allows a discovery-listed loopback desk to accept its forwarded
 // local save while the caller still serializes remote-save request identity.
@@ -26,6 +26,7 @@ pub(super) static REMOTE_SAVE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex:
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v2/shows/network", get(catalog))
+        .route("/api/v2/shows/network/requests", get(sharing::requests))
         .route(
             "/api/v2/shows/network/{instance}/folders",
             get(save_folders),
@@ -67,6 +68,7 @@ fn remote_peers(peers: Vec<Peer>, own_instance: Option<&str>) -> Vec<Peer> {
 
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
+        .no_proxy()
         .connect_timeout(Duration::from_secs(3))
         .timeout(timeout)
         // A discovered peer cannot redirect the server or its observer credential elsewhere.
@@ -99,27 +101,56 @@ async fn project_peer(client: &reqwest::Client, peer: Peer) -> wire::NetworkShow
         }
         return projected;
     }
-    let mut failure = "No reachable address".to_owned();
-    for base in peer.base_urls() {
-        match desk_catalog(client, &base).await {
-            Ok(snapshot) => {
-                projected.shows = snapshot
-                    .shows
-                    .into_iter()
-                    .map(|entry| wire::NetworkShow {
-                        id: Some(entry.show.id),
-                        name: entry.show.name,
-                        updated_at: Some(entry.show.updated_at),
-                        revisions: entry.revisions,
-                    })
-                    .collect();
-                return projected;
-            }
-            Err(error) => failure = error,
+    if let Some(base) = offered(client, &peer).await {
+        projected.address = base.trim_start_matches("http://").to_owned();
+        if let (Some(name), Some(id)) = (
+            peer.show,
+            peer.show_id.and_then(|id| Uuid::parse_str(&id).ok()),
+        ) {
+            projected.shows.push(wire::NetworkShow {
+                id: Some(id),
+                name,
+                updated_at: None,
+                revisions: vec![],
+            });
+        }
+    } else {
+        projected.error = Some(format!(
+            "Open the Show menu on {} and refresh after discovery. Both desks need a version supporting transfer requests.",
+            peer.name
+        ));
+    }
+    projected
+}
+
+// Probe all interfaces concurrently. Never contact an unrelated proxy and
+// never ask for a desk's library before or after a transfer.
+async fn offered(client: &reqwest::Client, peer: &Peer) -> Option<String> {
+    let mut probes = tokio::task::JoinSet::new();
+    for mut address in peer
+        .addresses
+        .iter()
+        .filter_map(|value| value.parse::<std::net::SocketAddr>().ok())
+    {
+        address.set_port(sharing::transfer_port(address.port()));
+        let base = format!("http://{address}");
+        let client = client.clone();
+        probes.spawn(async move {
+            let response = client
+                .get(format!("{base}/api/v2/shows/offer"))
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .ok()?;
+            (response.status() == StatusCode::NO_CONTENT).then_some(base)
+        });
+    }
+    while let Some(result) = probes.join_next().await {
+        if let Ok(Some(base)) = result {
+            return Some(base);
         }
     }
-    projected.error = Some(failure);
-    projected
+    None
 }
 
 #[derive(Deserialize)]
@@ -158,120 +189,89 @@ async fn close_observer(
     Ok(())
 }
 
-async fn desk_catalog(client: &reqwest::Client, base: &str) -> Result<ShowLibrarySnapshot, String> {
-    let session = observer(client, base).await?;
-    let result = async {
-        client
-            .get(format!("{base}/api/v2/shows"))
-            .bearer_auth(&session.token)
-            .send()
-            .await
-            .map_err(|error| error.to_string())?
-            .error_for_status()
-            .map_err(|error| error.to_string())?
-            .json()
-            .await
-            .map_err(|error| error.to_string())
-    }
-    .await;
-    let cleanup = close_observer(client, base, &session).await;
-    match result {
-        Err(error) => Err(error),
-        Ok(snapshot) => cleanup.map(|()| snapshot),
-    }
-}
-
-/// Fetch only a library UUID from the selected discovery-authorized desk; never accept a host body.
 pub(super) async fn fetch_desk_document(
     state: &AppState,
+    session_id: Uuid,
     instance: &str,
     show_id: Uuid,
     revision: Option<u64>,
 ) -> Result<(String, Vec<u8>), ApiError> {
-    let peer = state
-        .discovery
-        .peer(instance)
-        .ok_or_else(|| ApiError::not_found("network desk"))?;
-    if peer.role != Role::Desk {
-        return Err(ApiError::bad_request("the selected source is not a desk"));
+    if !state.discovery.shares().active(session_id) {
+        return Err(ApiError::conflict(
+            "Open the Show menu on both desks before requesting a show.",
+        ));
     }
-    if show_id.is_nil() {
-        return Err(ApiError::bad_request("show_id must not be nil"));
+    let peer = discovered_desk(state, instance)?;
+    if revision.is_some()
+        || show_id.is_nil()
+        || peer
+            .show_id
+            .as_deref()
+            .and_then(|id| Uuid::parse_str(id).ok())
+            != Some(show_id)
+    {
+        return Err(ApiError::conflict(
+            "The selected desk must have this show open. Refresh the network list.",
+        ));
     }
-    let client = client(Duration::from_secs(60)).map_err(ApiError::internal)?;
-    let mut failure = "No reachable address".to_owned();
-    for base in peer.base_urls() {
-        match desk_document(&client, &base, show_id, revision).await {
-            Ok(document) => return Ok(document),
-            Err(error) => failure = error,
-        }
+    let name = peer
+        .show
+        .clone()
+        .ok_or_else(|| ApiError::conflict("The other desk closed its show."))?;
+    let client = client(Duration::from_secs(120)).map_err(ApiError::internal)?;
+    let base = offered(&client, &peer)
+        .await
+        .ok_or_else(|| ApiError::unavailable("Open the Show menu on both desks, then refresh."))?;
+    let data = request_document(&client, &base, show_id).await?;
+    if !state.discovery.shares().active(session_id) {
+        return Err(ApiError::conflict(
+            "The Show menu closed before the transfer finished.",
+        ));
     }
-    Err(ApiError::bad_gateway(format!("{}: {failure}", peer.name)))
+    Ok((name, data))
 }
 
-async fn desk_document(
+async fn request_document(
     client: &reqwest::Client,
     base: &str,
     show_id: Uuid,
-    revision: Option<u64>,
-) -> Result<(String, Vec<u8>), String> {
-    let session = observer(client, base).await?;
-    let result = async {
-        let snapshot: ShowLibrarySnapshot = client
-            .get(format!("{base}/api/v2/shows"))
-            .bearer_auth(&session.token)
-            .send()
-            .await
-            .map_err(|error| error.to_string())?
-            .error_for_status()
-            .map_err(|error| error.to_string())?
-            .json()
-            .await
-            .map_err(|error| error.to_string())?;
-        let entry = snapshot
-            .shows
-            .into_iter()
-            .find(|entry| entry.show.id == show_id)
-            .ok_or_else(|| "The selected desk show is no longer available".to_owned())?;
-        if let Some(revision) = revision {
-            if !entry
-                .revisions
-                .iter()
-                .any(|saved| saved.revision == revision)
-            {
-                return Err("The selected named revision is no longer available".into());
-            }
+) -> Result<Vec<u8>, ApiError> {
+    let response = client
+        .post(format!("{base}/api/v2/shows/request"))
+        .json(&sharing::Transfer {
+            request_id: Uuid::new_v4(),
+            show_id,
+        })
+        .send()
+        .await
+        .map_err(|error| ApiError::bad_gateway(format!("Show transfer failed: {error}")))?;
+    let error = match response.status() {
+        StatusCode::OK => None,
+        StatusCode::FORBIDDEN => Some("The other desk declined the show request."),
+        StatusCode::CONFLICT => {
+            Some("The other desk changed shows. Refresh before requesting again.")
         }
-        let name = entry.show.name;
-        let url = if let Some(revision) = revision {
-            format!("{base}/api/v2/shows/{show_id}/revisions/{revision}/download")
-        } else {
-            format!("{base}/api/v2/shows/{show_id}/download")
-        };
-        let response = client
-            .get(url)
-            .bearer_auth(&session.token)
-            .send()
-            .await
-            .map_err(|error| error.to_string())?
-            .error_for_status()
-            .map_err(|error| error.to_string())?;
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| error.to_string())?
-            .to_vec();
-        if bytes.is_empty() {
-            return Err("The desk sent an empty show".into());
+        StatusCode::REQUEST_TIMEOUT => Some("The other desk did not answer within 60 seconds."),
+        StatusCode::TOO_MANY_REQUESTS => {
+            Some("There is already a pending show request. Wait for a response.")
         }
-        Ok((name, bytes))
+        StatusCode::NOT_FOUND => {
+            Some("The sending desk has not discovered this desk yet. Refresh and retry.")
+        }
+        StatusCode::GONE => Some("The other desk closed its Show menu."),
+        _ => Some("The other desk could not send the show. Check its Show menu and try again."),
+    };
+    if let Some(error) = error {
+        return Err(ApiError::bad_gateway(error));
     }
-    .await;
-    let cleanup = close_observer(client, base, &session).await;
-    match result {
-        Err(error) => Err(error),
-        Ok(document) => cleanup.map(|()| document),
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| ApiError::bad_gateway(error.to_string()))?;
+    if bytes.is_empty() {
+        return Err(ApiError::bad_gateway("The desk sent an empty show."));
     }
+    Ok(bytes.to_vec())
 }
 
 #[cfg(test)]

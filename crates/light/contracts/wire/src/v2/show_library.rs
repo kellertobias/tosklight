@@ -120,6 +120,15 @@ pub enum ShowLibraryAction {
         #[ts(type = "number")]
         revision: u64,
     },
+    ShowMenu {
+        menu_id: Uuid,
+        open: bool,
+    },
+    AnswerShowRequest {
+        menu_id: Uuid,
+        request_id: Uuid,
+        approve: bool,
+    },
     ImportFromDesk {
         instance: String,
         show_id: Uuid,
@@ -245,6 +254,9 @@ pub struct ShowLibraryActionOutcome {
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ShowLibraryActionResult {
+    ShowMenu {
+        requests: Vec<super::show_network::NetworkShowRequest>,
+    },
     FileSaved {
         root_id: String,
         path: String,

@@ -69,6 +69,16 @@ one step, so **[UND]** takes the whole merge back. If the show changes after you
 preview, preview again. A show that is not an offline copy of the open show cannot be merged; use
 **Partial Load** to copy objects from it instead.
 
+## Request the current show from another Control desk
+
+1. Connect both desks to the same trusted lighting network and open the **Show** menu on both. Leave the menu open on the sending desk.
+2. On the receiving desk choose **Load > Source: Internal > Network**. Choose **Refresh** if you opened the sender's menu later. Choose **Load Latest** beside the show you want.
+3. Check the requesting desk's name, address and the show on the sending desk. Choose **Send copy** or **Decline**. An unanswered request expires after 60 seconds.
+
+The sender keeps its active show. The receiver opens an independent copy. The transfer shares only the approved active show, without browsing the sending desk's library or providing remote control. Closing the Show menu on the sender cancels pending requests. If the application loses contact with its server, the offer expires after 30 seconds.
+
+Both Control desks need a version with transfer requests. Discovery uses mDNS. The transfer uses TCP port 15000 on a standard installation and only listens on private network addresses while the Show menu is open. If a desk appears but cannot offer its show, check both Show menus and the firewall for that port on the trusted network.
+
 ## Load a rig from Architect
 
 Choose **Network** in Load Show to find documents offered by Architect and other desks. Load the intended document to make it the active local show. An independently opened or saved `.show` copy stays independent.

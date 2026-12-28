@@ -7,6 +7,7 @@ import type { ServerCapabilities } from "./capabilityContracts";
 type ShowLifecycleActions = Pick<
 	ServerCapabilities,
 	| "networkShows"
+	| "networkShowMenu"
     | "setShowDescription"
     | "networkSaveFolders"
     | "saveShowCopy"
@@ -189,12 +190,12 @@ function createShowOpeningActions(model: ServerController): ShowOpeningActions {
             return api.shows.exportMvrFile(source.id, name, target);
         },
         networkShows: () => api.shows.networkShows(),
+        networkShowMenu: api.shows.networkShowMenu,
         importRemoteShow: async (instance, id, revision, open) => {
-            try {
-                const show = await api.shows.importRemoteShow(instance, id, revision, open);
-                if (open) await refresh();
-                setShows(await api.shows.shows()); setError(null); return show;
-            } catch(reason) {setError(formatErrorDetails(reason)); return null;}
+            // The Load dialog owns the error so the source desk's denial or timeout stays visible.
+            const show = await api.shows.importRemoteShow(instance, id, revision, open);
+            if (open) await refresh();
+            setShows(await api.shows.shows()); setError(null); return show;
         },
         prepareShowRevision: async (id, revision) => {
             try { const show = await api.shows.prepareRevision(id, revision); setShows(await api.shows.shows()); setError(null); return show; }
