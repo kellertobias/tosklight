@@ -355,11 +355,12 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - label: macOS + USB DMX
-            runner: macos-15
-          - label: Windows
-            runner: windows-2022
+        # Release builds run the same macOS checks on the bundle runner. Only
+        # validation-only dispatches need a separate Apple Silicon runner.
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.rebuild_version != '1.0.0'
+              && '[{"label":"Windows","runner":"windows-2022"},{"label":"macOS + USB DMX","runner":"macos-15"}]'
+              || '[{"label":"Windows","runner":"windows-2022"}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -379,13 +380,11 @@ jobs:
           key: native-extension-draft-${{ runner.os }}
 
       - name: Verify the draft contract and supervised child host
-        run: cargo test -p light-extensions-contract -p light-extensions-host --locked
+        run: &extension-test cargo test -p light-extensions-contract -p light-extensions-host --locked
 
       - name: Lint the portable extension boundary
-        run: cargo clippy -p light-extensions-contract -p light-extensions-host --all-targets --locked -- -D warnings
+        run: &extension-lint cargo clippy -p light-extensions-contract -p light-extensions-host --all-targets --locked -- -D warnings
 
-      # Share the Apple Silicon runner. A second simultaneous macOS request
-      # repeatedly expired in the hosted queue before the USB tests could start.
       - name: Verify USB DMX protocol and serial adapters
         if: runner.os == 'macOS'
         run: &usb-dmx-test cargo test -p light-usb-dmx-core -p light-usb-dmx-serial --locked
@@ -1015,6 +1014,33 @@ jobs:
           workspaces: |
             ${{ matrix.target_cache && '. -> .artifacts/build/cargo' || '.' }}
             ${{ matrix.slug == 'linux-amd64' && '. -> .artifacts/tmp/performance-probe/cargo' || '' }}
+
+      # Keep the native checks on stable while the bundle uses its pinned
+      # Tauri toolchain. A second macOS job repeatedly expired in the queue.
+      - name: Install stable Rust for macOS checks
+        if: runner.os == 'macOS'
+        run: rustup toolchain install stable --profile minimal --component clippy
+
+      - name: Verify the draft contract and supervised child host
+        if: runner.os == 'macOS'
+        env: &stable-checks
+          RUSTUP_TOOLCHAIN: stable
+        run: *extension-test
+
+      - name: Lint the portable extension boundary
+        if: runner.os == 'macOS'
+        env: *stable-checks
+        run: *extension-lint
+
+      - name: Verify USB DMX protocol and serial adapters
+        if: runner.os == 'macOS'
+        env: *stable-checks
+        run: *usb-dmx-test
+
+      - name: Lint USB DMX protocol and serial adapters
+        if: runner.os == 'macOS'
+        env: *stable-checks
+        run: *usb-dmx-lint
 
       - uses: ./.github/actions/package-mirror
         if: runner.os == 'Linux'
