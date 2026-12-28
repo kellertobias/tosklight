@@ -18,6 +18,16 @@ const release = vi.fn().mockResolvedValue(null);
 const authorityCalls: boolean[] = [];
 const appState = { systemControlsOpen: true };
 const deskState = vi.hoisted(() => ({ error: null as string | null }));
+const lighting = vi.hoisted(() => ({
+	connected: false,
+	desk: {
+		id: "desk-1",
+		hardware_led_brightness: 75,
+		hardware_gooseneck_brightness: 50,
+		hardware_gooseneck_color: 25,
+	},
+	save: vi.fn().mockResolvedValue(undefined),
+}));
 const visualizerModel = vi.hoisted(() => ({
 	connected: false,
 	view: {
@@ -248,6 +258,13 @@ vi.mock("../../api/ServerContext", () => ({ useServer: () => server }));
 vi.mock("../../features/deskSnapshot/DeskSnapshotState", () => ({
 	useSessionSnapshot: () => server.session,
 	useActiveShowId: () => "show-a",
+	useHardwareConnected: () => lighting.connected,
+}));
+vi.mock("../../features/screens/ScreensContext", () => ({
+	useScreens: () => ({
+		session: { session_id: "session-1", desk: lighting.desk },
+		updateControlDesk: lighting.save,
+	}),
 }));
 vi.mock("../../features/shellStatus/ShellStatusState", () => ({
 	useServerError: () => deskState.error,
@@ -334,6 +351,7 @@ afterEach(() => {
 		canStop: true,
 	});
 	appState.systemControlsOpen = true;
+	lighting.connected = false;
 	visualizerModel.connected = false;
 	deskState.error = null;
 	requestSystemControlsTab("running");
@@ -360,6 +378,35 @@ afterEach(() => {
 });
 
 describe("SystemControlsModal", () => {
+	it("adjusts connected hardware lighting alongside Desk State without touching DMX output", async () => {
+		lighting.connected = true;
+		const view = render(<SystemControlsModal />);
+		expect(screen.queryByLabelText("Hardware lighting")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("tab", { name: "Desk State" }));
+		expect(screen.getByLabelText("Desk state diagnostics")).toBeInTheDocument();
+		const panel = within(screen.getByRole("region", { name: "Hardware lighting" }));
+		for (const [name, field, initial, value] of [
+			["LED brightness (%)", "hardware_led_brightness", 75, 0],
+			["Gooseneck brightness (%)", "hardware_gooseneck_brightness", 50, 80],
+			["Gooseneck color (white %)", "hardware_gooseneck_color", 25, 100],
+		] as const) {
+			const slider = panel.getByRole("slider", { name });
+			expect(slider).toHaveValue(String(initial));
+			fireEvent.pointerDown(slider);
+			fireEvent.input(slider, { target: { value: String(value) } });
+			fireEvent.pointerUp(slider);
+			await waitFor(() => expect(lighting.save).toHaveBeenLastCalledWith(lighting.desk, {
+				throwOnError: true,
+				hardwareLighting: { [field]: value },
+			}));
+		}
+		expect(outputAuthority.actions?.setOutput).not.toHaveBeenCalled();
+		lighting.connected = false;
+		view.rerender(<SystemControlsModal />);
+		expect(screen.queryByLabelText("Hardware lighting")).not.toBeInTheDocument();
+		expect(screen.getByLabelText("Desk state diagnostics")).toBeInTheDocument();
+	});
+
 	it("switches the core states through title-bar tabs with a stable All Off action", () => {
 		render(<SystemControlsModal />);
 

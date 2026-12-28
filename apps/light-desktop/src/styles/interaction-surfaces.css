@@ -584,11 +584,39 @@
 	min-height: min(560px, calc(100vh - 130px));
 	padding: 16px;
 }
+.desk-state-layout {
+	display: flex;
+	flex-wrap: wrap;
+}
+.desk-state-layout > .screen-settings-card {
+	flex: 1 1 300px;
+	align-self: flex-start;
+	display: grid;
+	gap: 12px;
+	margin: 16px;
+	padding: 14px;
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	background: var(--panel2);
+}
+.desk-state-layout .ui-form-layout {
+	grid-template-columns: minmax(0, 1fr);
+}
+.desk-state-layout .screen-settings-card :is(h3, p) {
+	margin: 0;
+}
+.desk-state-layout .screen-settings-card :is(header p, [role="status"]) {
+	color: var(--muted);
+	font-size: 12px;
+}
 .desk-state-panel {
+	flex: 4 1 360px;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	min-height: min(560px, calc(100vh - 180px));
 	padding: 16px;
 	display: grid;
-	grid-template-columns: 260px minmax(0, 1fr);
+	grid-template-columns: min(260px, 32%) minmax(0, 1fr);
 	grid-template-rows: auto 1fr;
 	gap: 12px;
 }
@@ -787,6 +815,10 @@
 	pointer-events: none;
 }
 @media (max-width: 900px) {
+	.desk-state-layout:has(.screen-settings-card) .desk-state-panel {
+		grid-template-columns: minmax(0, 1fr);
+		min-height: 0;
+	}
 	.system-controls-body {
 		grid-template-columns: 160px minmax(300px, 1fr);
 		grid-template-areas:

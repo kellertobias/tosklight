@@ -27,6 +27,7 @@ import { useProgrammerLifecycleView } from "../../features/programmerLifecycle/P
 import { useProgrammerPreloadLifecycleView } from "../../features/programmerPreloadLifecycle/ProgrammerPreloadLifecycleView";
 import { useProgrammingSelectionView } from "../../features/programmingInteraction/ProgrammingInteractionView";
 import { useApp } from "../../state/AppContext";
+import { HardwareLightingSettings } from "../setup/HardwareLightingSettings";
 import { compatibleSpecialDialogActions } from "./SpecialDialogsModal";
 import { DeskStatePanel } from "./systemControls/DeskStatePanel";
 import { OutputControls } from "./systemControls/OutputControls";
@@ -320,7 +321,12 @@ function SystemControlsContent({
 			/>
 		);
 	if (activeTab === "desk-state")
-		return <DeskStatePanel diagnostics={deskDiagnostics} />;
+		return (
+			<div className="desk-state-layout">
+				<DeskStatePanel diagnostics={deskDiagnostics} />
+				<HardwareLightingSettings />
+			</div>
+		);
 	if (activeTab === "active-programmers")
 		return (
 			<section

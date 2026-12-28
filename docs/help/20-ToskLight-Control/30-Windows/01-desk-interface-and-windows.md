@@ -10,6 +10,8 @@ The Show menu contains show creation/loading, MVR exchange, Desk Setup, Help, de
 
 The **DMX** control beside the command line opens **Running & Output**. Its title-bar tabs keep **Running**, **Desk State**, and **Active Programmers** in one modal; a **Visualizer** tab joins them only while an external Visualizer is connected. It opens on Running unless a warning routes directly to Desk State. **All Off** stays in the title bar on every tab and asks for confirmation before it releases every running playback, dynamic, and Programmer Preload. A red triangle with a white exclamation mark beside DMX means Desk State needs attention. Rejected commands stay marked on the current command line, while connection and critical desk failures use the top status message. Expected no-ops, such as Align with no fixtures selected, leave the desk unchanged without notices, errors or announcements.
 
+With hardware connected, open **DMX > Desk State** to adjust **LED brightness**, **Gooseneck brightness**, and **Gooseneck color** beside the diagnostics. Move the color fader from blue at 0% to white at 100%. The desk applies and saves changes as you move each fader. These are the same controls as in **Desk Setup > Screens & playback**.
+
 Every desk window carries the same window strip with **X**, fullscreen, and move controls. On the
 main window the **X** quits ToskLight, because that window is the desk itself. On an optional screen
 window the **X** closes only that screen; the screen keeps its configuration and reopens from
