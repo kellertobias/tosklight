@@ -1,6 +1,6 @@
 import { Button, ErrorAlert, formatErrorDetails, ModalFrame } from "@tosklight/ui";
 import { useEffect, useRef, useState } from "react";
-import type { NetworkShowRequest } from "../../api/generated/light-wire";
+import type { NetworkShowRequest } from "../../api/types";
 import type { ShowLifecycleActions } from "../../features/showLifecycle/ShowLifecycleContext";
 
 type Menu = ShowLifecycleActions["networkShowMenu"];

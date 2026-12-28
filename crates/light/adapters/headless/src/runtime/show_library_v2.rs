@@ -88,7 +88,7 @@ async fn run_show_library_action(
             | wire::ShowLibraryAction::AnswerShowRequest { .. }
     );
     let _menu_intent = if menu {
-        Some(state.discovery.shares().gate.lock().await)
+        Some(state.discovery.shares().acquire_menu_action().await)
     } else {
         None
     };
@@ -207,8 +207,11 @@ async fn execute_action(
             root_id,
             path,
         } => execute_export_mvr_file(state, show_id, data_base64, name, root_id, path),
-        action @ (Action::SaveCopyToPeer { .. } | Action::ExportMvrToPeer { .. }) => {
-            execute_peer_export_action(state, request_id, action).await
+        action @ (Action::SaveCopyToPeer { .. }
+        | Action::ExportMvrToPeer { .. }
+        | Action::ShowMenu { .. }
+        | Action::AnswerShowRequest { .. }) => {
+            execute_peer_action(state, headers, request_id, action).await
         }
         Action::Create {
             name,
@@ -218,16 +221,6 @@ async fn execute_action(
         Action::PrepareRevision { show_id, revision } => Ok(show_result(
             super::show_revision_source::prepare_named_revision_source(state, show_id, revision)?,
         )),
-        Action::ShowMenu { menu_id, open } => {
-            super::show_network::sharing::menu(state, headers, menu_id, open).await
-        }
-        Action::AnswerShowRequest {
-            menu_id,
-            request_id,
-            approve,
-        } => {
-            super::show_network::sharing::answer(state, headers, menu_id, request_id, approve).await
-        }
         Action::ImportFromDesk {
             instance,
             show_id,
@@ -314,13 +307,24 @@ async fn execute_action(
     }
 }
 
-async fn execute_peer_export_action(
+async fn execute_peer_action(
     state: &AppState,
+    headers: &HeaderMap,
     request_id: &str,
     action: wire::ShowLibraryAction,
 ) -> Result<wire::ShowLibraryActionResult, ApiError> {
     use wire::ShowLibraryAction as Action;
     match action {
+        Action::ShowMenu { menu_id, open } => {
+            super::show_network::sharing::menu(state, headers, menu_id, open).await
+        }
+        Action::AnswerShowRequest {
+            menu_id,
+            request_id,
+            approve,
+        } => {
+            super::show_network::sharing::answer(state, headers, menu_id, request_id, approve).await
+        }
         Action::SaveCopyToPeer {
             instance,
             source_show_id,
@@ -353,7 +357,7 @@ async fn execute_peer_export_action(
             execute_export_mvr_to_peer(state, request_id, instance, show_id, name, root_id, path)
                 .await
         }
-        _ => unreachable!("peer export action was validated by show-library dispatch"),
+        _ => unreachable!("peer action was validated by show-library dispatch"),
     }
 }
 

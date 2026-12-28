@@ -2,6 +2,7 @@ import type {
 	MvrApplyResult,
 	MvrImportPreview,
 	NetworkShowCatalog,
+	NetworkShowRequest,
 	ShowEntry,
 	ShowRevision,
 } from "../types";
@@ -10,6 +11,7 @@ import type {
 	MvrImportResolutionAction,
 	MvrExportSummary,
 	NetworkShowCatalog as WireNetworkShowCatalog,
+	NetworkShowRequest as WireNetworkShowRequest,
 	NetworkShowRequests,
 	RuntimeShowEntry,
 	ShowLibraryAction,
@@ -40,6 +42,10 @@ export interface ShowSaveFolders { roots: import("../types").FileRoot[]; entries
 /** An MVR archive the server wrote, with the summary of exactly what that archive carries. */
 export interface ExportedMvrFile { root_id: string; path: string; summary: MvrExportSummary; }
 
+function networkShowRequest({ request_id, show, requester, address }: WireNetworkShowRequest): NetworkShowRequest {
+	return { request_id, show, requester, address };
+}
+
 export class ShowApiClient {
 	constructor(private readonly transport: ClientTransport) {}
 
@@ -54,14 +60,14 @@ export class ShowApiClient {
 				`/api/v2/shows/network/requests?${query}`,
 				{ signal, cache: "no-store" },
 			);
-			return result.requests;
+			return result.requests.map(networkShowRequest);
 		},
 	};
 
 	private async menuAction(action: Extract<ShowLibraryAction, { type: "show_menu" | "answer_show_request" }>) {
 		const result = await this.action(action);
 		if (result.type !== "show_menu") throw new Error("Unexpected network show response");
-		return result.requests;
+		return result.requests.map(networkShowRequest);
 	}
 
 	async shows(): Promise<ShowEntry[]> {

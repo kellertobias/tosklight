@@ -193,6 +193,13 @@ export interface NetworkShowCatalog {
 	peers: NetworkShowPeer[];
 }
 
+export interface NetworkShowRequest {
+	request_id: string;
+	show: string;
+	requester: string;
+	address: string;
+}
+
 export interface NetworkShowPeer {
 	instance: string;
 	name: string;

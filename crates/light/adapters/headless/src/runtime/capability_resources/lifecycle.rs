@@ -31,6 +31,10 @@ impl LifecycleResource {
         self.shutdown.cancel();
     }
 
+    pub(in crate::runtime) fn child_cancellation(&self) -> CancellationToken {
+        self.shutdown.child_token()
+    }
+
     pub(in crate::runtime) async fn cancelled(&self) {
         self.shutdown.cancelled().await;
     }

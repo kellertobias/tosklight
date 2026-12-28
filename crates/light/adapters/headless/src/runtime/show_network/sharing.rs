@@ -40,7 +40,7 @@ type Reply = Result<Vec<u8>, StatusCode>;
 
 #[derive(Default)]
 pub(in crate::runtime) struct Shares {
-    pub(in crate::runtime) gate: tokio::sync::Mutex<()>,
+    gate: tokio::sync::Mutex<()>,
     hub: Arc<Hub>,
 }
 
@@ -113,6 +113,10 @@ impl Drop for Shares {
 }
 
 impl Shares {
+    pub(in crate::runtime) async fn acquire_menu_action(&self) -> impl Drop + '_ {
+        self.gate.lock().await
+    }
+
     pub(super) fn active(&self, session: Uuid) -> bool {
         let mut inner = self.hub.inner.lock();
         inner.prune();
@@ -192,7 +196,7 @@ pub(in crate::runtime) async fn menu(
                     continue;
                 }
             };
-            start_listener(hub, listener, ip);
+            start_listener(state, listener, ip)?;
         }
     }
     Ok(ShowLibraryActionResult::ShowMenu {
@@ -207,28 +211,36 @@ fn private_lan(ip: IpAddr) -> bool {
     }
 }
 
-fn start_listener(hub: &Arc<Hub>, listener: TcpListener, ip: IpAddr) {
-    let cancel = CancellationToken::new();
+fn start_listener(state: &AppState, listener: TcpListener, ip: IpAddr) -> Result<(), ApiError> {
+    let hub = &state.discovery.shares().hub;
+    let cancel = state.lifecycle.child_cancellation();
     hub.inner.lock().listeners.insert(ip, cancel.clone());
-    let hub = hub.clone();
-    tokio::spawn(async move {
-        let app = lan_router(hub.clone());
-        let server = axum::serve(
-            listener,
-            app.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .with_graceful_shutdown(async move {
-            loop {
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(1)) => hub.inner.lock().prune(),
-                    _ = cancel.cancelled() => break,
+    let owner = hub.clone();
+    state
+        .lifecycle
+        .schedule(async move {
+            let app = lan_router(owner.clone());
+            let server = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(async move {
+                loop {
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(1)) => owner.inner.lock().prune(),
+                        _ = cancel.cancelled() => break,
+                    }
                 }
+            });
+            if let Err(error) = server.await {
+                tracing::warn!(%error, "show transfer stopped");
             }
-        });
-        if let Err(error) = server.await {
-            tracing::warn!(%error, "show transfer stopped");
-        }
-    });
+            Ok(())
+        })
+        .map_err(|error| {
+            hub.inner.lock().listeners.remove(&ip);
+            ApiError::unavailable(error.to_string())
+        })
 }
 
 #[derive(Deserialize)]

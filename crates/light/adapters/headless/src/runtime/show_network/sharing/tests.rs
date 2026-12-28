@@ -86,23 +86,28 @@ async fn two_menus_request_consent_and_install_only_the_approved_copy() {
     let source_menu = Uuid::new_v4();
     let target_menu = Uuid::new_v4();
     let hub = source.discovery.shares().hub.clone();
-    let app = lan_router(hub.clone());
-    let server = tokio::spawn(async move {
-        axum::serve(
-            listener,
-            app.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-        .unwrap();
-    });
     let client = super::super::client(Duration::from_secs(2)).unwrap();
-    assert!(super::super::offered(&client, &peer).await.is_none());
+    let task_driver = tokio::spawn(
+        crate::runtime::capabilities::runtime::supervisor::drive_owned_tasks(
+            source.lifecycle.cancellation_token(),
+            source.lifecycle.take_task_receiver().unwrap(),
+        ),
+    );
+    assert_eq!(
+        offer(
+            State(hub.clone()),
+            ConnectInfo(listener.local_addr().unwrap())
+        )
+        .await,
+        StatusCode::GONE
+    );
     action(
         &sender,
         &sender_token,
         json!({"type":"show_menu","menu_id":source_menu,"open":true}),
     )
     .await;
+    start_listener(&source, listener, "127.0.0.1".parse().unwrap()).unwrap();
     action(
         &receiver,
         &receiver_token,
@@ -184,7 +189,8 @@ async fn two_menus_request_consent_and_install_only_the_approved_copy() {
     )
     .await;
     assert!(super::super::offered(&client, &peer).await.is_none());
-    server.abort();
+    source.lifecycle.request_shutdown();
+    task_driver.await.unwrap().unwrap();
     drop((source, target, sender, receiver));
     let _ = std::fs::remove_dir_all(source_dir);
     let _ = std::fs::remove_dir_all(target_dir);
