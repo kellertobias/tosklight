@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **490 root cases across 159 files**.
+Default catalog: **491 root cases across 159 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -502,6 +502,7 @@ Default catalog: **490 root cases across 159 files**.
 | product-demo.spec.ts | BENCH-PRODUCT-DEMO-001 @bench @ui @demo › narrates the complete Full HD product demo surface in one regression run | repository contract | @bench @ui @demo | product-demo | generated show/video | serial | migrated-semantic-world |
 | show-health.spec.ts | @ui Show Health finds a broken Group, fixes once, undoes and opens the exact Group | repository contract | @ui | show-health | standard failure evidence | parallel | pending-semantic-migration |
 | show-health.spec.ts | @ui Show Health navigates from cached Media and confirms an intentional Stage origin | repository contract | @ui | show-health | standard failure evidence | parallel | pending-semantic-migration |
+| show-load-browser.spec.ts | @ui Save switches between a revision and a new show as the name changes | repository contract | @ui | show-load-browser | standard failure evidence | parallel | pending-semantic-migration |
 | show-load-browser.spec.ts | TL-542 @ui › folder browser and revision actions preserve source shows (software only) | repository contract | @ui | show-load-browser | standard failure evidence | parallel | pending-semantic-migration |
 | show-load-browser.spec.ts | TL-542 @ui › folder browser and revision actions preserve source shows (hardware connected) | repository contract | @ui | show-load-browser | standard failure evidence | parallel | pending-semantic-migration |
 | show-load-browser.spec.ts | TL-679 @ui › Save As creates a folder, saves into it and replaces a show only after confirmation | repository contract | @ui | show-load-browser | standard failure evidence | parallel | pending-semantic-migration |

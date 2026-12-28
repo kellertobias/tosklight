@@ -204,10 +204,10 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
                     {revisionCopy && revision && (originalShow
                         ? <Button disabled={saving} onClick={() => model.actions.requestOverwrite(originalShow)}>Overwrite Original Show</Button>
                         : <span>The original show is no longer available.</span>)}
-                    <SwitchField bare className="show-save-offline" label="Take Offline Copy" checked={offline}
+                    <SwitchField bare className="show-save-offline" label="Take Offline Copy" offLabel="Off" onLabel="On" checked={offline}
                         disabled={saving || (!offline && !offlineAvailable)}
                         onChange={event => toggleOffline(event.target.checked)} />
-                    <SwitchField bare className="show-save-template" label="Save as Template" checked={!offline && baseShow}
+                    <SwitchField bare className="show-save-template" label="Save as Template" offLabel="Off" onLabel="On" checked={!offline && baseShow}
                         disabled={saving || offline || Boolean(revision)} onChange={event => setBaseShow(event.target.checked)} />
                 </div>
             </div>
