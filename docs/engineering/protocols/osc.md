@@ -122,7 +122,12 @@ independent captures; a compact route retains its capture across selected-page c
 control ID identifies the same physical control across route changes. Ordinary permanent button
 actions keep their normal semantics.
 
-For an interactive desk, send `[pressed, control_id, 1]` to a Playback `button/{1..6}` route.
+For interactive operation, send `[pressed, request_id, 1]` to `programmer/set` to arm Set
+on the shared command line immediately, even when an operator window is open. Use the same
+request ID string for both edges. Shift plus Set still arms Assign. Without the final integer,
+the focused operator window gets first choice of the Set action.
+
+Send `[pressed, control_id, 1]` to a Playback `button/{1..6}` route.
 The last argument is an OSC integer. With Record armed, every button requests the desktop Record
 dialog for the resolved page and position. Only confirmation writes a Cue. Cancel leaves Record
 armed. Clients without this flag retain direct recording on the top button or a buttonless label.

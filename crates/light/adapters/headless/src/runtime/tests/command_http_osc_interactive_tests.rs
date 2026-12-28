@@ -80,6 +80,41 @@ async fn setup() -> CommandHttpScenario {
 }
 
 #[tokio::test]
+async fn interactive_set_and_button_are_ordered_even_with_an_operator_screen() {
+    let scenario = setup().await;
+    let state = &scenario.state;
+    let _screen = state.sessions.register_operator_socket(scenario.session.id);
+    arm(&scenario, "");
+    let press = [
+        OscArgument::Bool(true),
+        OscArgument::String("interactive-set".into()),
+        OscArgument::Int(1),
+    ];
+    assert!(handle_programmer_osc(
+        state,
+        "/light/desk/programmer/set",
+        &press,
+        Some(SOURCE)
+    ));
+    assert_eq!(line(&scenario), "SET");
+    button(&scenario, "desk/playback/4/73", 2);
+    assert_eq!(line(&scenario), "");
+    let events = state.events.audit_events();
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == "playback_configuration_requested"
+                && event.payload["address"] == serde_json::json!({"page":4,"position":73}))
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| event.kind == "desk_action" && event.payload["action"] == "set")
+    );
+    let _ = std::fs::remove_dir_all(scenario.data_dir);
+}
+
+#[tokio::test]
 async fn interactive_record_delegates_every_button_once_and_keeps_the_armed_option() {
     let scenario = setup().await;
     let state = &scenario.state;

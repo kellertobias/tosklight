@@ -749,6 +749,14 @@ pub(in crate::runtime) fn run_service_with_preload_resources(
 ) -> Result<ProgrammingResult, ActionError> {
     let ports =
         ServerProgrammingPorts::new(state, session, source, true).with_preload_resources(resources);
+    run_service_with_ports(context, command, &ports)
+}
+
+fn run_service_with_ports(
+    context: ActionContext,
+    command: ProgrammingCommand,
+    ports: &ServerProgrammingPorts<'_>,
+) -> Result<ProgrammingResult, ActionError> {
     let input = match &command {
         ProgrammingCommand::ApplyKey {
             key,
@@ -758,11 +766,12 @@ pub(in crate::runtime) fn run_service_with_preload_resources(
         } => Some((*key, *phase, *gesture)),
         _ => None,
     };
-    let result = state
+    let result = ports
+        .state()
         .programming
-        .handle(ActionEnvelope { context, command }, &ports)?;
+        .handle(ActionEnvelope { context, command }, ports)?;
     if let Some((key, phase, gesture)) = input {
-        super::desk_keys::dispatch(&ports, &result, key, phase, gesture)?;
+        super::desk_keys::dispatch(ports, &result, key, phase, gesture)?;
     }
     Ok(result)
 }
@@ -826,19 +835,19 @@ pub(crate) fn route_osc_command_gesture_outcome(
         );
         return Some(false);
     };
-    Some(
-        match run_service_with_preload_resources(state, session, context, command, "osc", resources)
-        {
-            Ok(result) => {
-                publish_osc_result(state, session, path, &result);
-                true
-            }
-            Err(error) => {
-                publish_osc_rejection(state, session, error.message);
-                false
-            }
-        },
-    )
+    let ports = ServerProgrammingPorts::new(state, session, "osc", true)
+        .with_preload_resources(resources)
+        .with_inline_set(action == "set-prefix");
+    Some(match run_service_with_ports(context, command, &ports) {
+        Ok(result) => {
+            publish_osc_result(state, session, path, &result);
+            true
+        }
+        Err(error) => {
+            publish_osc_rejection(state, session, error.message);
+            false
+        }
+    })
 }
 
 pub(crate) fn publish_osc_rejection(state: &AppState, session: &Session, error: String) {
@@ -863,7 +872,7 @@ pub(crate) fn osc_command_key(action: &str) -> Option<CommandKey> {
             .map(CommandKey::Digit);
     }
     Some(match action {
-        "set" => CommandKey::Set,
+        "set" | "set-prefix" => CommandKey::Set,
         "grp" | "group" => CommandKey::Group,
         "cue" => CommandKey::Cue,
         "playback" | "pbk" => CommandKey::Playback,

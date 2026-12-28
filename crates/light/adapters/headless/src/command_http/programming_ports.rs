@@ -55,6 +55,7 @@ pub(crate) struct ServerProgrammingPorts<'a> {
     source: &'static str,
     require_unlocked: bool,
     persist: bool,
+    inline_set: bool,
     operator_surface: std::sync::OnceLock<Option<light_core::SessionId>>,
     preload_resources: std::sync::Mutex<Option<crate::runtime::preload::PreloadResources>>,
 }
@@ -72,6 +73,7 @@ impl<'a> ServerProgrammingPorts<'a> {
             source,
             require_unlocked,
             persist: true,
+            inline_set: false,
             operator_surface: std::sync::OnceLock::new(),
             preload_resources: std::sync::Mutex::new(None),
         }
@@ -81,6 +83,11 @@ impl<'a> ServerProgrammingPorts<'a> {
         *self
             .operator_surface
             .get_or_init(|| self.state.sessions.operator_surface(self.session))
+    }
+
+    pub(super) fn with_inline_set(mut self, inline: bool) -> Self {
+        self.inline_set = inline;
+        self
     }
 
     pub(in crate::runtime) fn with_preload_resources(
@@ -528,7 +535,7 @@ pub(super) fn clear_command_line(
 
 impl ProgrammingPorts for ServerProgrammingPorts<'_> {
     fn has_operator_surface(&self) -> bool {
-        self.operator_surface().is_some()
+        !self.inline_set && self.operator_surface().is_some()
     }
 
     fn authorize(&self, context: &ActionContext) -> Result<(), ActionError> {

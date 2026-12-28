@@ -307,5 +307,12 @@ pub(super) fn handle_programmer_osc(
     if handled {
         return true;
     }
+    // Interactive surfaces can send their target on the next datagram. Commit
+    // the prefix before returning, without a round trip through the desktop.
+    let action = if action == "set" && matches!(arguments.get(2), Some(OscArgument::Int(1))) {
+        "set-prefix"
+    } else {
+        action
+    };
     route_programmer_osc_action(state, &session, parts[1], action, request_id)
 }
