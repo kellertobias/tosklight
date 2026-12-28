@@ -14,7 +14,7 @@ export interface ServerShowContext {
     prepareShowRevision: (id: string, revision: number) => Promise<ShowEntry | null>;
     prepareShowFile: (root: string, path: string, name: string) => Promise<ShowEntry | null>;
     openShowFile: (root: string, path: string, name: string) => Promise<boolean>;
-	saveShowAs: (name: string, options?: { baseShow?: boolean; latest?: boolean }) => Promise<boolean>;
+	saveShowAs: (name: string, options?: { baseShow?: boolean; latest?: boolean; revisionName?: string }) => Promise<boolean>;
 	overwriteShow: (destinationId: string) => Promise<boolean>;
 	initializeEmptyShow: (baseShowId?: string) => Promise<boolean>;
 	uploadShow: (file: File, overwrite?: boolean) => Promise<void>;

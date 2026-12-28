@@ -45,10 +45,10 @@ test("Show title meets the frame before and after scrolling @ui", async ({
 	});
 	expect(await menu.evaluate((frame) => frame.scrollTop)).toBeGreaterThan(0);
 	await flushTitle(menu);
-	await button(menu, "Save Named Revision").click();
-	const revision = page.getByRole("dialog", { name: "Save named revision" });
-	await flushTitle(revision);
-	await button(revision, "Cancel").click();
+	await button(menu, "Save").click();
+	const save = page.getByRole("dialog", { name: "Save show", exact: true });
+	await flushTitle(save);
+	await button(save, "Close Save Show").click();
 	await button(menu, "Close Show").click();
 	await expect(menu).toBeHidden();
 });

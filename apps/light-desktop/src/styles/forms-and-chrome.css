@@ -465,8 +465,8 @@
 	justify-content: center;
 	gap: 7px;
 }
-.show-primary-actions .ui-button > span {
-	font-size: 18px;
+.show-primary-actions .ui-button > svg {
+	flex-shrink: 0;
 }
 .show-navigation-primary {
 	display: grid;
@@ -1073,12 +1073,13 @@
 }
 .load-show-modal .ui-modal-title-heading,
 .show-revisions-modal .ui-modal-title-heading {
-	padding: 0;
+	padding: 2px 0;
 	max-width: none;
 	white-space: normal;
 	overflow-wrap: anywhere;
 	text-overflow: clip;
 }
+.show-revisions-modal > .ui-modal-titlebar .ui-modal-title-copy { flex-basis: auto; }
 .load-show-modal > p,
 .show-revisions-modal > p,
 .load-show-modal > .show-browser-toolbar { margin: 12px 32px; }
@@ -1102,8 +1103,13 @@
 .ui-modal-stack-layer > .save-show-modal[role="dialog"] { width: min(1120px, calc(100vw - 36px)); max-height: 90vh; padding: 0; }
 .save-show-modal > .ui-modal-titlebar { margin: 0; }
 .show-save-body { padding: 0; overflow: auto; min-height: 0; }
-.show-save-body .show-name-input { height: 48px; min-height: 48px; margin: 0; font-size: inherit; }
-.show-save-fields > .ui-text-control { margin-top: 16px; }
+.show-save-body .show-name-input { height: 48px; min-height: 48px; margin: 0; font-size: 17px; }
+.show-save-fields { --form-label-width: 120px; }
+.show-save-fields > .ui-form-field { font-size: 14px; }
+.show-save-fields > .ui-form-field + .ui-form-field { margin-top: 10px; }
+.show-save-fields > .show-row-actions { flex-wrap: wrap; gap: 18px; }
+.show-save-fields > .show-row-actions > :is(button, span) { margin-right: auto; }
+.show-save-copy-note { color: var(--muted); margin: 12px 0 0; }
 
 .show-save-location-section { margin: 16px; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
 .show-save-location { display: flex; justify-content: space-between; gap: 16px; width: 100%; margin: 0; border: 0; border-radius: 0; text-align: left; min-height: 48px; }
@@ -1125,10 +1131,10 @@
 .save-show-modal .ui-modal-title-copy { max-width: none; flex: 1; padding: 12px 32px; }
 .save-show-modal .ui-modal-title-heading { padding: 0; max-width: none; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .show-save-fields > .show-row-actions { margin-top: 16px; justify-content: flex-end; }
-.show-save-template { display: flex; align-items: center; gap: 12px; }
-.show-save-template > label { cursor: pointer; }
-.show-save-template .ui-switch-control { padding: 0; border: 0; background: transparent; }
-.show-save-template .ui-switch-states { display: none; }
+:is(.show-save-template, .show-save-offline) { display: flex; align-items: center; gap: 12px; }
+:is(.show-save-template, .show-save-offline) > label { cursor: pointer; }
+:is(.show-save-template, .show-save-offline) .ui-switch-control { padding: 0; border: 0; background: transparent; }
+:is(.show-save-template, .show-save-offline) .ui-switch-states { display: none; }
 #show-save-folders { border-top: 1px solid var(--line2); }
 #show-save-folders .show-save-folder-toolbar { padding-top: 12px; }
 

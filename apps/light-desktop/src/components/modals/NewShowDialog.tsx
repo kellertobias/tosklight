@@ -56,7 +56,7 @@ export function NewShowDialog({ model }: { model: QuickSetupModel }) {
                         <td><time dateTime={show.updated_at}>{savedTime(show.updated_at)}</time></td>
                         <td><Button disabled={Boolean(busy)} aria-label={`Create show from ${show.name}`} onClick={() => void create(`Creating show from ${show.name}…`, () => lifecycle?.initializeEmptyShow(show.id))}>Create show</Button></td>
                     </tr>)}</tbody>
-                </table></WindowScrollArea> : <p>No base shows are saved. Select “Save as Template” in Save As to add one.</p>}
+                </table></WindowScrollArea> : <p>No base shows are saved. Select “Save as Template” in Save after entering a new name.</p>}
             </section>
             {busy && <p role="status">{busy}</p>}
             {error && <ErrorAlert as="p" role="alert" className="modal-warning">{error}</ErrorAlert>}

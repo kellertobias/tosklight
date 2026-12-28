@@ -90,27 +90,23 @@ export class ShowOperatorAdapter {
 			"SHOW SAVE",
 			active.revision_copy
 				? `Confirm that revision copy "${active.name}" remains separately autosaved.`
-				: `Confirm autosave convergence for "${active.name}"; ordinary shows have no manual Save mutation.`,
+				: `Check that "${active.name}" is autosaved without creating a revision.`,
 		);
 		const menu = await this.openShowMenu();
+		const currentShow = menu.getByRole("button", {
+			name: `Current show: ${active.name}`,
+			exact: true,
+		});
+		await expect(currentShow).toBeVisible();
+		await expect(currentShow).toContainText("Last saved:");
+		await expect(currentShow).not.toContainText("Last saved: Unknown");
+		const save = await this.openSaveDialog(menu);
+		await expect(save.getByRole("textbox", { name: "Show name", exact: true })).toHaveValue(active.name);
 		if (active.revision_copy) {
-			await menu.getByRole("button", { name: "Save", exact: true }).click();
-			await this.browser()
-				.getByRole("dialog", { name: "Save revision copy", exact: true })
-				.getByRole("button", { name: "Keep as Separate Show", exact: true })
-				.click();
-		} else {
-			const currentShow = menu.getByRole("button", {
-				name: `Current show: ${active.name}`,
-				exact: true,
-			});
-			await expect(currentShow).toBeVisible();
-			await expect(currentShow).toContainText("Last saved:");
-			await expect(currentShow).not.toContainText("Last saved: Unknown");
-			await expect(
-				menu.getByRole("button", { name: "Save", exact: true }),
-			).toHaveCount(0);
+			await expect(save.getByRole("button", { name: "Overwrite Original Show", exact: true })).toBeVisible();
 		}
+		await save.getByRole("button", { name: "Close Save Show", exact: true }).click();
+		await expect(save).toBeHidden();
 		await this.assertAutosaved();
 		return showHandle({ id: active.id, name: active.name });
 	}
@@ -132,12 +128,7 @@ export class ShowOperatorAdapter {
 			await this.api.openShow(created.id, { transition: "hold_current" });
 			return showHandle({ id: created.id, name: created.name });
 		}
-		const menu = await this.openShowMenu();
-		await menu.getByRole("button", { name: "Save As", exact: true }).click();
-		const dialog = this.browser().getByRole("dialog", {
-			name: "Save show",
-			exact: true,
-		});
+		const dialog = await this.openSaveDialog();
 		await dialog.getByRole("textbox", { name: "Show name" }).fill(normalized);
 		await dialog
 			.getByRole("button", {
@@ -164,18 +155,11 @@ export class ShowOperatorAdapter {
 			);
 			return saved.revision;
 		}
-		const menu = await this.openShowMenu();
-		await menu
-			.getByRole("button", { name: "Save Named Revision", exact: true })
-			.click();
-		const dialog = this.browser().getByRole("dialog", {
-			name: "Save named revision",
-			exact: true,
-		});
+		const dialog = await this.openSaveDialog();
 		await dialog
 			.getByRole("textbox", { name: "Revision name" })
 			.fill(normalized);
-		await dialog.getByRole("button", { name: /^Save Revision \d+$/ }).click();
+		await dialog.getByRole("button", { name: "Save", exact: true }).click();
 		await expect(dialog).toBeHidden();
 		const revision = await this.findRevision(active.id, { name: normalized });
 		return revision.revision;
@@ -322,6 +306,14 @@ export class ShowOperatorAdapter {
 
 	private async waitForActiveId(id: string): Promise<void> {
 		await expect.poll(async () => (await this.active()).id).toBe(id);
+	}
+
+	private async openSaveDialog(menu?: Locator): Promise<Locator> {
+		menu ??= await this.openShowMenu();
+		await menu.getByRole("button", { name: "Save", exact: true }).click();
+		const dialog = this.browser().getByRole("dialog", { name: "Save show", exact: true });
+		await expect(dialog).toBeVisible();
+		return dialog;
 	}
 
 	private async openLoadDialog(): Promise<Locator> {

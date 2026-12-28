@@ -12,7 +12,7 @@ Fixtures without a usable profile remain visible as unresolved import records, w
 
 ## Export MVR
 
-Choose **Save As** and press **Export MVR** in the title bar. The active show is written as an `.mvr` archive under the name in the name field, into the location the dialog shows; there is no preview step. The dialog then summarizes the archive it just wrote: where it was saved, how many fixtures and scenery objects it carries, what MVR does not include (cues, presets, playbacks, users, and desk layouts), and every export warning in full. Read the warnings before handing the archive on: they say which fixture profiles were generated or left without a GDTF, and what the receiving application will miss. **Copy warnings** copies them for the receiving team; **Dismiss** clears the summary, which otherwise stays until you save or export again. If the export fails (for example because a file of that name already exists there) the dialog shows the error with a copy button instead, and nothing is overwritten.
+Choose **Save** and press **Export MVR** in the title bar. The active show is written as an `.mvr` archive under the name in the name field, into the location the dialog shows; there is no preview step. The dialog then summarizes the archive it just wrote: where it was saved, how many fixtures and scenery objects it carries, what MVR does not include (cues, presets, playbacks, users, and desk layouts), and every export warning in full. Read the warnings before handing the archive on: they say which fixture profiles were generated or left without a GDTF, and what the receiving application will miss. **Copy warnings** copies them for the receiving team; **Dismiss** clears the summary, which otherwise stays until you save or export again. If the export fails (for example because a file of that name already exists there) the dialog shows the error with a copy button instead, and nothing is overwritten.
 
 The export includes fixture UUIDs, patch, transforms, and a GDTF file for each fixture type that can be represented, so another application (including the GDTF Share MVR viewer) can open the archive. A retained original GDTF is reused only when its recorded import snapshot matches the actual profile being exported. Edited profiles and older imports without that association receive a specific warning and are exported from their current embedded profile. Shipped fixtures and desk-authored profiles without source archives follow the same generated path: modes, exact channels, fine bytes, splits, supported function ranges and physical endpoints, defaults, Highlight values and one beam per logical head.
 
@@ -26,6 +26,6 @@ An imported MVR fixture takes its whole orientation as its rotation, with its br
 
 Visual-only Venue fixtures are exported as fixtures; there is no separate Stage scene-asset collection. Check the archive in the receiving application before relying on it as an interchange master.
 
-![Save Show As showing the summary and warnings of an MVR export](../../assets/screenshots/workflows/mvr-export.png)
+![Save Show showing the summary and warnings of an MVR export](../../assets/screenshots/workflows/mvr-export.png)
 
 MVR is an exchange format, not a replacement for the native `.show` history. Keep the native show and named revisions as the operational source.

@@ -94,6 +94,9 @@ function createShowCreationActions(
 					created = await api.shows.createShow(name, btoa(binary), false);
 				} else created = await api.shows.createShow(name);
 				created = await api.shows.setBaseShow(created.id, options.baseShow ?? false);
+				// The session still points to the source until the copy has been opened.
+				if (options.revisionName?.trim())
+					await api.shows.saveShowRevision(created.id, options.revisionName.trim());
 				if (shouldOpen)
 					await whileLoadingShow(model, `Loading show ${name}…`, async () => {
 						await api.shows.openShow(created.id, "hold_current");

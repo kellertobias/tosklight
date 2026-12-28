@@ -36,9 +36,8 @@ test("physical Enter names a persisted empty show without creating a second iden
   const empty = createdBootstrap.active_show!;
   expect(empty.name).toMatch(/^New Empty Show(?: [1-9]\d*)?$/);
   expect((await showSnapshot<{ id: string; name: string }>(request, session)).find((show) => show.id === empty.id)).toMatchObject(empty);
-  await page.getByRole("button", { name: "Save As", exact: true }).click();
-  await page.getByLabel("Show name").click();
-  await page.keyboard.type("My Show");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("Show name").fill("My Show");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Save show" })).toBeHidden();
   await expect(page.locator(".show-details>b")).toHaveText("My Show");

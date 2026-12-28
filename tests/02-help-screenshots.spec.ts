@@ -363,9 +363,9 @@ async function captureWorkflowReference(page: Page) {
 		.getByRole("button", { name: "Close revisions", exact: true })
 		.click();
 	await closeNested(".load-show-modal");
-	// Save As writes the MVR archive straight to the chosen location and then shows the server's
+	// Save writes the MVR archive straight to the chosen location and then shows the server's
 	// summary of that archive: where it went, what it carries and every export warning.
-	await page.getByRole("button", { name: "Save As", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	const saveAs = page.getByRole("dialog", { name: "Save show" });
 	await saveAs.getByRole("button", { name: "Export MVR", exact: true }).click();
 	const exportSummary = saveAs.getByRole("status", {

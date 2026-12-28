@@ -556,7 +556,7 @@ async function downloadShow(api: ApiDriver, id: string): Promise<Buffer> {
 
 async function saveAsThroughUi(page: Page, name: string): Promise<void> {
 	await openShowMenu(page);
-	await page.getByRole("button", { name: "Save As", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.getByRole("textbox", { name: "Show name" }).fill(name);
 	await page
 		.getByRole("button", { name: "Save as New Show", exact: true })
@@ -594,12 +594,10 @@ async function saveNamedRevisionThroughUi(
 	name: string,
 ): Promise<void> {
 	await openShowMenu(page);
-	await page
-		.getByRole("button", { name: "Save Named Revision", exact: true })
-		.click();
-	const dialog = page.getByRole("dialog", { name: "Save named revision" });
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Save show", exact: true });
 	await dialog.getByLabel("Revision name").fill(name);
-	await dialog.getByRole("button", { name: /^Save Revision/ }).click();
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.locator(".show-details")).toContainText(name);
 	await closeShowMenu(page);

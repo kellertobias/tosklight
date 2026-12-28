@@ -333,7 +333,7 @@ async function restartAndRenameRevisionCopy(
 		name: "Show",
 		exact: true,
 	});
-	await restartedShowMenu.getByRole("button", { name: "Save As" }).click();
+	await restartedShowMenu.getByRole("button", { name: "Save", exact: true }).click();
 	const newName = `show-005-independent-${crypto.randomUUID()}`;
 	const saveAs = page.getByRole("dialog", { name: "Save show" });
 	await saveAs.getByRole("textbox", { name: "Show name" }).fill(newName);
@@ -372,19 +372,14 @@ async function overwriteDestinationFromRevisionCopy(
 	state: RevisionCopyState,
 	copy: RevisionShow,
 ): Promise<void> {
-	await page.getByRole("button", { name: "Save As", exact: true }).click();
-	let overwriteDestination = page
-		.locator(".overwrite-destination-list article")
-		.filter({ has: page.getByText(state.destinationName, { exact: true }) });
-	await overwriteDestination
-		.getByRole("button", { name: "Choose Destination" })
-		.click();
-	let confirmation = page.getByRole("alertdialog", {
-		name: new RegExp(`Confirm overwrite ${escapeRegex(state.destinationName)}`),
-	});
-	await expect(confirmation).toContainText(
-		`Replace ${state.destinationName} Latest Autosave?`,
-	);
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const save = page.getByRole("dialog", { name: "Save show", exact: true });
+	await save.getByRole("button", { name: /^Location:/ }).click();
+	await save.getByRole("button", { name: `Use name ${state.destinationName}`, exact: true }).click();
+	const replace = save.getByRole("button", { name: "Replace Show", exact: true });
+	await replace.click();
+	const confirmation = page.getByRole("dialog", { name: "Confirm replace show", exact: true });
+	await expect(confirmation).toContainText(`${state.destinationName}.show`);
 	await confirmation.getByRole("button", { name: "Cancel" }).click();
 	expect(
 		(
@@ -398,23 +393,10 @@ async function overwriteDestinationFromRevisionCopy(
 		).body.name,
 	).toBe("destination-before-overwrite");
 
-	await page.getByRole("button", { name: "Save As", exact: true }).click();
-	overwriteDestination = page
-		.locator(".overwrite-destination-list article")
-		.filter({ has: page.getByText(state.destinationName, { exact: true }) });
-	await overwriteDestination
-		.getByRole("button", { name: "Choose Destination" })
-		.click();
-	confirmation = page.getByRole("alertdialog", {
-		name: new RegExp(`Confirm overwrite ${escapeRegex(state.destinationName)}`),
-	});
-	await confirmation
-		.getByRole("button", {
-			name: new RegExp(
-				`Replace ${escapeRegex(state.destinationName)} Latest Autosave`,
-			),
-		})
-		.click();
+	await replace.click();
+	await confirmation.getByRole("button", { name: "Replace Show", exact: true }).click();
+	await expect(save.getByRole("status").filter({ hasText: `Replaced ${state.destinationName}` })).toBeVisible();
+	await save.getByRole("button", { name: "Close Save Show", exact: true }).click();
 	await expect
 		.poll(
 			async () =>
@@ -481,10 +463,10 @@ async function overwriteOriginalFromRevisionCopy(
 		.getByRole("dialog", { name: "Show", exact: true })
 		.getByRole("button", { name: "Save", exact: true })
 		.click();
-	const manualSave = page.getByRole("dialog", { name: "Save revision copy" });
+	const manualSave = page.getByRole("dialog", { name: "Save show", exact: true });
 	await expect(
-		manualSave.getByRole("button", { name: "Keep as Separate Show" }),
-	).toBeVisible();
+		manualSave.getByRole("textbox", { name: "Show name", exact: true }),
+	).toHaveValue(renamedCopy.name);
 	await expect(
 		manualSave.getByRole("button", { name: "Overwrite Original Show" }),
 	).toBeVisible();
@@ -508,7 +490,7 @@ async function overwriteOriginalFromRevisionCopy(
 		.getByRole("button", { name: "Save", exact: true })
 		.click();
 	await page
-		.getByRole("dialog", { name: "Save revision copy" })
+		.getByRole("dialog", { name: "Save show", exact: true })
 		.getByRole("button", { name: "Overwrite Original Show" })
 		.click();
 	await page

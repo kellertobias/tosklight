@@ -9,8 +9,8 @@ changed the same thing.
 
 ## MERGE-001 — Taking an offline copy records where it started
 
-From the Show menu the operator presses **Take Offline Copy**, enters a name and a destination
-(Internal or a USB drive) and confirms.
+From the Show menu the operator presses **Save**, chooses **Take Offline Copy**, sets a distinct
+name and destination (Internal or a USB drive) and confirms with **Save as New Show**.
 
 - The desk saves a named revision **Offline copy: <name>** of the open show, then the copy.
 - Every Group and Preset in the open show and the copy carries the same permanent identity.
@@ -20,7 +20,7 @@ From the Show menu the operator presses **Take Offline Copy**, enters a name and
 ## MERGE-002 — Separate edits merge without conflicts
 
 Given the copy changed Cue 2 by adding Fixture 3 and the desk changed Cue 1, and each side edited
-different objects, **Merge Offline Copy** shows a summary by kind and no conflicts for these
+different objects, **Merge Show** shows a summary by kind and no conflicts for these
 edits. A Cue changed on both sides for different fixtures merges fixture by fixture.
 
 ## MERGE-003 — The same value changed on both sides is the operator's choice

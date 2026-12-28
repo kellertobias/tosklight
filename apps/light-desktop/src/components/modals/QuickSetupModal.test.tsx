@@ -72,6 +72,7 @@ const mocks = vi.hoisted(() => ({
     overwriteShow: vi.fn(),
     saveShowRevision: vi.fn(),
     saveShowAs: vi.fn(),
+    takeOfflineCopy: vi.fn(),
     saveShowCopy: vi.fn(),
     exportMvrFile: vi.fn(),
     networkSaveFolders: vi.fn(),
@@ -136,6 +137,7 @@ vi.mock(
 );
 vi.mock("../../features/selectiveImport/SelectiveImportContext", () => ({
 	useSelectiveImport: () => ({
+		takeOfflineCopy: mocks.server.takeOfflineCopy,
 		catalog: mocks.server.selectiveImportCatalog,
 		preview: mocks.server.previewSelectiveImport,
 		apply: mocks.server.applySelectiveImport,
@@ -343,10 +345,10 @@ describe("QuickSetupModal show workflows", () => {
 		mocks.server.listShowRevisions.mockReturnValue(pending.promise);
 		mocks.server.saveShowRevision.mockResolvedValue({ show_id: "copy", revision: 1, name: "Fresh focus", created_at: "" });
 		render(<QuickSetupModal />);
-		fireEvent.click(screen.getByRole("button", { name: /Save Named Revision/ }));
-		const dialog = screen.getByRole("dialog", { name: "Save named revision" });
-		fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Fresh focus" } });
-		fireEvent.click(within(dialog).getByRole("button", { name: "Save Revision 1" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		const dialog = screen.getByRole("dialog", { name: "Save show" });
+		fireEvent.change(within(dialog).getByRole("textbox", { name: "Revision name" }), { target: { value: "Fresh focus" } });
+		fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 		expect(await screen.findByText(/Last named revision: Fresh focus/)).toBeVisible();
 		await act(async () => pending.resolve([]));
 		expect(screen.getByText(/Last named revision: Fresh focus/)).toBeVisible();
@@ -359,10 +361,10 @@ describe("QuickSetupModal show workflows", () => {
 		mocks.server.saveShowRevision.mockReturnValue(save.promise);
 		const view = render(<QuickSetupModal />);
 		await screen.findByText("Last named revision: None");
-		fireEvent.click(screen.getByRole("button", { name: /Save Named Revision/ }));
-		const dialog = screen.getByRole("dialog", { name: "Save named revision" });
-		fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Old show focus" } });
-		fireEvent.click(within(dialog).getByRole("button", { name: "Save Revision 1" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		const dialog = screen.getByRole("dialog", { name: "Save show" });
+		fireEvent.change(within(dialog).getByRole("textbox", { name: "Revision name" }), { target: { value: "Old show focus" } });
+		fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 		mocks.server.bootstrap = { ...mocks.server.bootstrap, active_show: { ...mocks.server.bootstrap.active_show, id: "other" } };
 		view.rerender(<QuickSetupModal />);
 		await act(async () => save.resolve({ show_id: "copy", revision: 1, name: "Old show focus", created_at: "" }));
@@ -472,8 +474,8 @@ describe("QuickSetupModal show workflows", () => {
     expect(menu).toHaveTextContent("Current changes are autosaved to this copy, not to Tour");
 
     fireEvent.click(within(menu).getByRole("button", { name: "Save" }));
-    const save = screen.getByRole("dialog", { name: "Save revision copy" });
-    expect(save).toHaveTextContent("Autosave already protects this copy");
+    const save = screen.getByRole("dialog", { name: "Save show" });
+    expect(within(save).getByLabelText("Show name")).toHaveValue("Tour-rev-3-2026-07-17");
     fireEvent.click(within(save).getByRole("button", { name: "Overwrite Original Show" }));
 
     const confirmation = screen.getByRole("alertdialog", { name: "Confirm overwrite Tour" });
@@ -483,9 +485,9 @@ describe("QuickSetupModal show workflows", () => {
     await waitFor(() => expect(mocks.server.overwriteShow).toHaveBeenCalledWith("original"));
   });
 
-  it("keeps revisions and Latest Autosave out of Save As", async () => {
+  it("offers a new revision without listing old revisions in Save", async () => {
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", { name: "Save As" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const dialog = screen.getByRole("dialog", { name: "Save show" });
     expect(dialog).not.toHaveTextContent("Latest Autosave");
     expect(dialog).not.toHaveTextContent("Original show");
@@ -493,10 +495,56 @@ describe("QuickSetupModal show workflows", () => {
     expect(within(dialog).getByRole("switch", {name: "Save as Template"})).not.toBeChecked();
   });
 
+  it("saves a timestamped revision for an unchanged name even when its own file is listed", async () => {
+    const name = mocks.server.bootstrap.active_show.name;
+    mocks.files.fileEntries.mockResolvedValue({ entries: [{ kind: "file", name: name + ".show" }] });
+    mocks.server.saveShowRevision.mockResolvedValue({ name: "Saved", revision: 1, created_at: "" });
+    render(<QuickSetupModal />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Save show" }));
+    fireEvent.click(await dialog.findByRole("button", {name:/Location: Shows/}));
+    await dialog.findByRole("button", {name: "Use name " + name});
+    fireEvent.keyDown(dialog.getByLabelText("Revision name"), { key: "Enter" });
+    await waitFor(() => expect(mocks.server.saveShowRevision).toHaveBeenCalledWith(expect.stringMatching(/\d/)));
+    expect(mocks.server.saveShowAs).not.toHaveBeenCalled();
+    expect(mocks.server.saveShowCopy).not.toHaveBeenCalled();
+  });
+
+  it("suggests an offline name and restores the original revision draft when cancelled", async () => {
+    render(<QuickSetupModal />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Save show" }));
+    const offline = dialog.getByRole("switch", { name: "Take Offline Copy" });
+    await waitFor(() => expect(offline).toBeEnabled());
+    fireEvent.change(dialog.getByLabelText("Revision name"), { target: {value:"Draft"} });
+    fireEvent.click(offline);
+    const name = mocks.server.bootstrap.active_show.name;
+    expect(dialog.getByLabelText("Show name")).toHaveValue(name + " - offline");
+    expect(dialog.getByLabelText("Revision name")).toHaveValue("Offline copy: " + name + " - offline");
+    expect(dialog.getByRole("switch", {name:"Save as Template"})).toBeDisabled();
+    fireEvent.click(offline);
+    expect(dialog.getByLabelText("Show name")).toHaveValue(name);
+    expect(dialog.getByLabelText("Revision name")).toHaveValue("Draft");
+    expect(dialog.getByRole("button", {name:"Save"})).toBeEnabled();
+  });
+
+  it("sends an optional revision name with the new show", async () => {
+    render(<QuickSetupModal />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Save show" }));
+    fireEvent.change(dialog.getByLabelText("Show name"), { target: {value:"Tour B"} });
+    fireEvent.change(dialog.getByLabelText("Revision name"), { target: {value:" Snapshot "} });
+    const create = dialog.getByRole("button", {name:"Save as New Show"});
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await waitFor(() => expect(mocks.server.saveShowAs).toHaveBeenCalledWith("Tour B", {baseShow:false, latest:false, revisionName:"Snapshot"}));
+    expect(mocks.server.saveShowRevision).not.toHaveBeenCalled();
+  });
+
   it("initializes the save designation from an existing base", async () => {
     mocks.server.bootstrap.active_show.is_base_show = true;
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name: "Save As"}));
+    fireEvent.click(screen.getByRole("button", {name: "Save"}));
     await waitFor(() => expect(screen.getByRole("switch", {name: "Save as Template"})).toBeChecked());
     delete mocks.server.bootstrap.active_show.is_base_show;
   });
@@ -504,7 +552,7 @@ describe("QuickSetupModal show workflows", () => {
   it("saves and exports into the selected folder with Source in the title", async () => {
     mocks.files.fileEntries.mockImplementation(async (_root: string, path: string) => ({entries:path ? [] : [{kind:"folder",name:"Tour folder",path:"Tour folder"}]}));
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name:"Save As"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
     const dialog = screen.getByRole("dialog", {name:"Save show"});
     const source = within(dialog).getByRole("button", {name:"Source: Internal"});
     expect(source.closest(".ui-title-chrome")).not.toBeNull();
@@ -544,7 +592,7 @@ describe("QuickSetupModal show workflows", () => {
       return {paths:[input.name],complete:true,items:[]};
     });
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name:"Save As"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
     const dialog = screen.getByRole("dialog", {name:"Save show"});
     fireEvent.click(await within(dialog).findByRole("button", {name:/Location: Shows/}));
 
@@ -589,7 +637,7 @@ describe("QuickSetupModal show workflows", () => {
       return {entries:path ? [] : [{kind:"folder",name:"Tour folder",path:"Tour folder"}]};
     });
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name:"Save As"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
     const dialog = screen.getByRole("dialog", {name:"Save show"});
     fireEvent.click(await within(dialog).findByRole("button", {name:/Location: Shows/}));
     fireEvent.click(await within(dialog).findByRole("button", {name:"Tour folder"}));
@@ -616,7 +664,7 @@ describe("QuickSetupModal show workflows", () => {
       omitted:["cues, presets, playbacks, users, and desk layouts"],
       warnings:["ToskLight generated GDTF files from the current fixture profiles","Acme · Spot (revision 2): GDTF could not be generated: curve. Export its native .toskfixture package to preserve the complete profile."]}});
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name:"Save As"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
     const dialog = screen.getByRole("dialog", {name:"Save show"});
     await waitFor(() => expect(within(dialog).getByRole("button",{name:"Export MVR"})).toBeEnabled());
     fireEvent.click(within(dialog).getByRole("button",{name:"Export MVR"}));
@@ -640,6 +688,7 @@ describe("QuickSetupModal show workflows", () => {
 
     fireEvent.click(within(dialog).getByRole("button",{name:"Export MVR"}));
     await within(dialog).findByRole("status",{name:"MVR export summary"});
+    fireEvent.change(within(dialog).getByLabelText("Show name"), { target: {value:"Export copy"} });
     fireEvent.click(within(dialog).getByRole("button",{name:"Save as New Show"}));
     await waitFor(() => expect(within(dialog).queryByRole("status",{name:"MVR export summary"})).not.toBeInTheDocument());
   });
@@ -647,7 +696,7 @@ describe("QuickSetupModal show workflows", () => {
   it("keeps a copyable error and no summary when the MVR export fails", async () => {
     mocks.server.exportMvrFile.mockRejectedValue(new Error("show not found"));
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", {name:"Save As"}));
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
     const dialog = screen.getByRole("dialog", {name:"Save show"});
     await waitFor(() => expect(within(dialog).getByRole("button",{name:"Export MVR"})).toBeEnabled());
     fireEvent.click(within(dialog).getByRole("button",{name:"Export MVR"}));
@@ -658,7 +707,7 @@ describe("QuickSetupModal show workflows", () => {
     expect(within(dialog).queryByText("Exporting MVR…")).not.toBeInTheDocument();
   });
 
-  it.each(["Load", "Save As"])("lists each USB drive in the %s Source menu and replaces denied folders with an error", async (action) => {
+  it.each(["Load", "Save"])("lists each USB drive in the %s Source menu and replaces denied folders with an error", async (action) => {
     mocks.files.fileRoots.mockResolvedValue([
       {id:"shows",label:"Shows",writable:true,removable:false},
       {id:"usb-a",label:"Tour USB",writable:true,removable:true},
@@ -689,7 +738,7 @@ describe("QuickSetupModal show workflows", () => {
     mocks.files.fileRoots.mockResolvedValue([{id:"shows",label:"Shows",writable:true,removable:false},{id:"share",label:"Show share",writable:true,removable:false,network:true}]);
     mocks.server.networkShows.mockResolvedValue({peers:[{instance:"desk-one",name:"Lighting desk",role:"desk",shows:[],error:null},{instance:"architect-one",name:"Architect",role:"architect",shows:[],error:null}]});
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button",{name:"Save As"}));
+    fireEvent.click(screen.getByRole("button",{name:"Save"}));
     const dialog = screen.getByRole("dialog",{name:"Save show"});
     await waitFor(() => expect(within(dialog).getByRole("button",{name:"Source: Internal"})).toBeEnabled());
     fireEvent.click(within(dialog).getByRole("button",{name:"Source: Internal"}));
@@ -699,8 +748,8 @@ describe("QuickSetupModal show workflows", () => {
     expect(within(dialog).getByRole("button",{name:"Architect"})).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button",{name:"Lighting desk"}));
     fireEvent.change(within(dialog).getByRole("textbox",{name:"Show name"}),{target:{value:"Tour-rev-3-2026-07-17"}});
-    await waitFor(() => expect(within(dialog).getByRole("button",{name:"Save as New Show"})).toBeEnabled());
-    fireEvent.click(within(dialog).getByRole("button",{name:"Save as New Show"}));
+    await waitFor(() => expect(within(dialog).getByRole("button",{name:"Save"})).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole("button",{name:"Save"}));
     await waitFor(() => expect(mocks.server.saveShowCopy).toHaveBeenCalledWith("Tour-rev-3-2026-07-17",{rootId:"shows",path:"",instance:"desk-one"},false,false));
   });
 
@@ -717,7 +766,7 @@ describe("QuickSetupModal show workflows", () => {
 
   it("closes the top dialog on Escape before closing the Show menu", () => {
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", { name: "Save As" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     fireEvent.keyDown(window, { key: "Escape" });
 
@@ -739,11 +788,11 @@ describe("QuickSetupModal show workflows", () => {
       { id: "other", name: "Festival", revision: 2, updated_at: "", path: "festival.show" },
     ];
     render(<QuickSetupModal />);
-    fireEvent.click(screen.getByRole("button", { name: "Save As" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const dialog = screen.getByRole("dialog", { name: "Save show" });
     expect(within(dialog).getByRole("heading", {name:"Name Empty Show"})).toBeInTheDocument();
     const titleBar = dialog.querySelector(".ui-modal-titlebar") as HTMLElement;
-    expect(within(titleBar).getByRole("button", { name: "Name Empty Show" })).toBeInTheDocument();
+    expect(within(titleBar).getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Rename Show" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Or replace an existing Latest Autosave")).not.toBeInTheDocument();
@@ -790,7 +839,7 @@ describe("QuickSetupModal show workflows", () => {
     mocks.server.shows = mocks.server.shows.filter((show) => show.id !== "original");
     render(<QuickSetupModal />);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    const save = screen.getByRole("dialog", { name: "Save revision copy" });
+    const save = screen.getByRole("dialog", { name: "Save show" });
     expect(save).toHaveTextContent("original show is no longer available");
     expect(within(save).queryByRole("button", { name: "Overwrite Original Show" })).not.toBeInTheDocument();
   });

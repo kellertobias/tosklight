@@ -36,13 +36,7 @@ import { showDate, showPatchSummary } from "./showSummary";
 
 interface QuickSetupKeyboardOptions {
 	enabled: boolean;
-	revisionOpen: boolean;
-	saveAsOpen: boolean;
 	closeTopLayer: () => void;
-	saveNamedRevision: () => Promise<void>;
-	saveAs: () => Promise<void>;
-	setRevisionName: Dispatch<SetStateAction<string>>;
-	setShowName: Dispatch<SetStateAction<string>>;
 }
 
 function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
@@ -61,19 +55,6 @@ function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
 				current.closeTopLayer();
 				return;
 			}
-			if (!current.revisionOpen && !current.saveAsOpen) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			if (event.key === "Enter") {
-				if (current.revisionOpen) void current.saveNamedRevision();
-				else if (current.saveAsOpen) void current.saveAs();
-				return;
-			}
-			const setValue = current.revisionOpen
-				? current.setRevisionName
-				: current.setShowName;
-			if (event.key === "Backspace") setValue((value) => value.slice(0, -1));
-			else if (event.key.length === 1) setValue((value) => value + event.key);
 		};
 		window.addEventListener("keydown", handle, true);
 		return () => window.removeEventListener("keydown", handle, true);
@@ -83,13 +64,9 @@ function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
 interface ShowRevisionControllerOptions {
 	enabled: boolean;
 	activeShowId?: string;
-	revisionName: string;
-	shows: ShowEntry[];
 	listShowRevisions: (showId: string, options?: { throwOnError?: boolean }) => Promise<ShowRevision[]>;
 	saveShowRevision: (name: string) => Promise<ShowRevision | null>;
 	openShowRevision: (showId: string, revision: number) => Promise<boolean>;
-	setRevisionName: Dispatch<SetStateAction<string>>;
-	setRevisionOpen: Dispatch<SetStateAction<boolean>>;
 	setLoadOpen: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -98,6 +75,7 @@ function useShowRevisionController(options: ShowRevisionControllerOptions) {
 	optionsRef.current = options;
 	const [byShow, setByShow] = useState<Record<string, ShowRevision[]>>({});
 	const readGeneration = useRef(0);
+	const [refresh, setRefresh] = useState(0);
 	const [readState, setReadState] = useState<{ showId: string; status: "loading" | "loaded" | "unavailable" }>();
 	useEffect(() => {
 		if (!options.enabled || !options.activeShowId) return;
@@ -115,14 +93,14 @@ function useShowRevisionController(options: ShowRevisionControllerOptions) {
 				if (!cancelled && generation === readGeneration.current) setReadState({ showId, status: "unavailable" });
 			});
 		return () => { cancelled = true; };
-	}, [options.enabled, options.activeShowId, optionsRef]);
-	const saveNamed = async (value = optionsRef.current.revisionName) => {
+	}, [options.enabled, options.activeShowId, optionsRef, refresh]);
+	const saveNamed = async (value: string) => {
 		const current = optionsRef.current;
 		const name = value.trim();
-		if (!name || !current.activeShowId) return;
+		if (!name || !current.activeShowId) return false;
 		const showId = current.activeShowId;
 		const revision = await current.saveShowRevision(name);
-		if (!revision) return;
+		if (!revision) return false;
 		setByShow((loaded) => ({
 			...loaded,
 			[showId]: [revision, ...(loaded[showId] ?? [])],
@@ -131,8 +109,7 @@ function useShowRevisionController(options: ShowRevisionControllerOptions) {
 			++readGeneration.current;
 			setReadState({ showId, status: "loaded" });
 		}
-		current.setRevisionName("");
-		current.setRevisionOpen(false);
+		return true;
 	};
     const openLoadMenu = async () => optionsRef.current.setLoadOpen(true);
 	const loadNamed = async (showId: string, revision: number) => {
@@ -141,6 +118,7 @@ function useShowRevisionController(options: ShowRevisionControllerOptions) {
 			current.setLoadOpen(false);
 	};
 	return {
+		refreshRevisions: () => setRefresh(count => count + 1),
 		revisionReadStatus: readState && readState.showId === options.activeShowId ? readState.status : "loading",
 		activeRevisions: options.activeShowId
 			? (byShow[options.activeShowId] ?? [])
@@ -286,13 +264,8 @@ export function useMvrController(lifecycle: ReturnType<typeof useShowLifecycle>)
 }
 
 function useQuickSetupDialogState() {
-	const [showName, setShowName] = useState("");
-	const [baseShow, setBaseShow] = useState(false);
-	const [revisionOpen, setRevisionOpen] = useState(false);
 	const [showInformationOpen, setShowInformationOpen] = useState(false);
-	const [revisionName, setRevisionName] = useState("");
 	const [saveAsOpen, setSaveAsOpen] = useState(false);
-	const [copySaveOpen, setCopySaveOpen] = useState(false);
 	const [overwriteTarget, setOverwriteTarget] = useState<ShowEntry | null>(
 		null,
 	);
@@ -304,29 +277,19 @@ function useQuickSetupDialogState() {
 	const usbShowPickerTrigger = useRef<(() => void) | null>(null);
 	const osShowPickerInput = useRef<HTMLInputElement | null>(null);
 	const [newShowOpen, setNewShowOpen] = useState(false);
-	const [offlineCopyOpen, setOfflineCopyOpen] = useState(false);
 	const [mergeOpen, setMergeOpen] = useState(false);
 	const [confirmShutdown, setConfirmShutdown] = useState(false);
-	const saveDestinationSubmit = useRef<{save(): Promise<void>; busy: boolean} | null>(null);
-	const [destination, setDestination] = useState<"local" | "flash">("local");
+	const closeSave = useRef<(() => void) | null>(null);
 	return {
-		saveDestinationSubmit,
-		baseShow,
-		setBaseShow,
+		closeSave,
 		confirmShutdown,
-		copySaveOpen,
-		destination,
 		loadOpen,
 		newShowOpen,
-		offlineCopyOpen,
-		setOfflineCopyOpen,
 		mergeOpen,
 		setMergeOpen,
 		osShowPickerInput,
 		overwriteBusy,
 		overwriteTarget,
-		revisionName,
-		revisionOpen,
 		showInformationOpen,
 		saveAsOpen,
 		partialSource,
@@ -334,19 +297,13 @@ function useQuickSetupDialogState() {
 		selectiveImportClose,
 		selectiveImportOpen,
 		setConfirmShutdown,
-		setCopySaveOpen,
-		setDestination,
 		setLoadOpen,
 		setNewShowOpen,
 		setOverwriteBusy,
 		setOverwriteTarget,
-		setRevisionName,
-		setRevisionOpen,
 		setShowInformationOpen,
 		setSaveAsOpen,
 		setSelectiveImportOpen,
-		setShowName,
-		showName,
 		usbShowPickerTrigger,
 	};
 }
@@ -355,15 +312,11 @@ function closeQuickSetupTopLayer(dialogs: ReturnType<typeof useQuickSetupDialogS
 	if (dialogs.showInformationOpen) dialogs.setShowInformationOpen(false);
 	else if (dialogs.overwriteTarget && !dialogs.overwriteBusy)
 		dialogs.setOverwriteTarget(null);
-	else if (dialogs.copySaveOpen) dialogs.setCopySaveOpen(false);
-	else if (dialogs.revisionOpen) dialogs.setRevisionOpen(false);
-	else if (dialogs.saveAsOpen) {
-		if (!dialogs.saveDestinationSubmit.current?.busy) dialogs.setSaveAsOpen(false);
-	} else if (dialogs.selectiveImportOpen)
+	else if (dialogs.saveAsOpen) dialogs.closeSave.current?.();
+	else if (dialogs.selectiveImportOpen)
 		dialogs.selectiveImportClose.current?.();
 	else if (dialogs.loadOpen) dialogs.setLoadOpen(false);
 	else if (dialogs.newShowOpen) dialogs.setNewShowOpen(false);
-	else if (dialogs.offlineCopyOpen) dialogs.setOfflineCopyOpen(false);
 	else if (dialogs.mergeOpen) dialogs.setMergeOpen(false);
 	else if (dialogs.confirmShutdown) dialogs.setConfirmShutdown(false);
 	else close();
@@ -379,7 +332,6 @@ function useQuickSetupModel() {
 	const desktop = useDesktopBridge();
 	const dialogs = useQuickSetupDialogState();
 	const mvr = useMvrController(lifecycle);
-	const flashDriveConnected = false;
 	const showIndicator = useShowIndicator();
 	const patchedFixtures = usePatchedFixturesView(state.setupOpen);
 	const patchSummary = useMemo(() => showPatchSummary(patchedFixtures), [patchedFixtures]);
@@ -388,12 +340,6 @@ function useQuickSetupModel() {
 		activeShow?.name ?? "",
 	);
 	const activeShowId = activeShow?.id;
-    useEffect(() => {
-        if (dialogs.saveAsOpen) dialogs.setBaseShow(activeShow?.is_base_show ?? false);
-    }, [dialogs.saveAsOpen, activeShowId, activeShow?.is_base_show]);
-    useEffect(() => {
-        if (dialogs.saveAsOpen) dialogs.setShowName(activeShow?.name ?? "");
-    }, [dialogs.saveAsOpen, activeShowId]);
 	const revisionCopy = activeShow?.revision_copy;
 	const originalShow = revisionCopy
 		? (lifecycle?.shows ?? []).find((show) => show.id === revisionCopy.show_id)
@@ -409,16 +355,13 @@ function useQuickSetupModel() {
 		loadNamed: loadNamedRevision,
 		openLoadMenu,
 		saveNamed: saveNamedRevision,
+		refreshRevisions,
 	} = useShowRevisionController({
 		enabled: state.setupOpen,
 		activeShowId,
-		revisionName: dialogs.revisionName,
-		shows: lifecycle?.shows ?? [],
 		listShowRevisions: lifecycle?.listShowRevisions ?? (async () => { throw new Error("Desk is disconnected"); }),
 		saveShowRevision: lifecycle?.saveShowRevision ?? (async () => null),
 		openShowRevision: lifecycle?.openShowRevision ?? (async () => false),
-		setRevisionName: dialogs.setRevisionName,
-		setRevisionOpen: dialogs.setRevisionOpen,
 		setLoadOpen: dialogs.setLoadOpen,
 	});
 	const latestRevision = activeRevisions[0];
@@ -431,27 +374,10 @@ function useQuickSetupModel() {
 				: "None";
 	useQuickSetupKeyboard({
 		enabled: state.setupOpen,
-		revisionOpen: dialogs.revisionOpen,
-		saveAsOpen: dialogs.saveAsOpen,
 		closeTopLayer: () => closeQuickSetupTopLayer(dialogs, close),
-		saveNamedRevision,
-		saveAs: async () => { if (dialogs.saveDestinationSubmit.current) await dialogs.saveDestinationSubmit.current.save(); else await saveAs(); },
-		setRevisionName: dialogs.setRevisionName,
-		setShowName: dialogs.setShowName,
 	});
-	async function saveAs(value = dialogs.showName, latest = false) {
-		const name = value.trim();
-		if (!name) return false;
-		if (!(await lifecycle?.saveShowAs(name, {baseShow: dialogs.baseShow, latest}))) return false;
-		if (dialogs.destination === "flash" && bootstrap?.active_show)
-			await lifecycle?.downloadShow({ ...bootstrap.active_show, name });
-		dialogs.setSaveAsOpen(false);
-		dialogs.setShowName("");
-        return true;
-	}
 	function requestOverwrite(show: ShowEntry) {
 		dialogs.setSaveAsOpen(false);
-		dialogs.setCopySaveOpen(false);
 		dialogs.setOverwriteTarget(show);
 	}
 	async function confirmOverwrite() {
@@ -480,8 +406,8 @@ function useQuickSetupModel() {
 			lockDesk,
 			openLoadMenu,
 			requestOverwrite,
-			saveAs,
 			saveNamedRevision,
+			refreshRevisions,
 			shutDownDesk,
 		},
 		app: { dispatch, state },
@@ -501,7 +427,6 @@ function useQuickSetupModel() {
 			activeShow,
 			activeShowId,
 			activeShowIsProvisional,
-			flashDriveConnected,
 			originalShow,
 			revisionCopy,
 			revisionsByShow,
@@ -592,6 +517,15 @@ function QuickSetupTitleBar({ model }: { model: QuickSetupModel }) {
 	);
 }
 
+function ShowActionIcon({ path }: { path: string }) {
+	return (
+		<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+			fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+			<path d={path} />
+		</svg>
+	);
+}
+
 function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 	const { lastNamedRevision, activeShow, revisionCopy, showIndicator, patchSummary } =
 		model.view;
@@ -664,33 +598,18 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 				<span>Software build <strong>{__LIGHT_BUILD__}</strong></span>
 			</div>
 			<div className="show-primary-actions">
-				<Button onClick={() => dialogs.setRevisionOpen(true)}>
-					<span aria-hidden="true">💾</span> Save Named Revision
-				</Button>
-				{revisionCopy && (
-					<Button onClick={() => dialogs.setCopySaveOpen(true)}>
-						<span aria-hidden="true">✓</span> Save
-					</Button>
-				)}
-				<Button onClick={() => dialogs.setSaveAsOpen(true)}>
-					<span aria-hidden="true">✎</span> Save As
+				<Button disabled={!activeShow} onClick={() => dialogs.setSaveAsOpen(true)}>
+					<ShowActionIcon path="M4 3h12l5 5v13H3V3h1ZM8 3v6h8V3M7 21v-8h10v8" /> Save
 				</Button>
 				<Button onClick={() => void model.actions.openLoadMenu()}>
-					<span aria-hidden="true">↥</span> Load
+					<ShowActionIcon path="M3 17V5h7l2 3h9v3M3 19l3-8h16l-3 8H3Z" /> Load
 				</Button>
 				<Button onClick={() => dialogs.setNewShowOpen(true)}>
-					<span aria-hidden="true">＋</span> New Show
+					<ShowActionIcon path="M12 4v16M4 12h16" /> New Show
 				</Button>
-				{activeShow && (
-					<>
-						<Button onClick={() => dialogs.setOfflineCopyOpen(true)}>
-							<span aria-hidden="true">⇣</span> Take Offline Copy
-						</Button>
-						<Button onClick={() => dialogs.setMergeOpen(true)}>
-							<span aria-hidden="true">⇡</span> Merge Offline Copy
-						</Button>
-					</>
-				)}
+				<Button disabled={!activeShow} onClick={() => dialogs.setMergeOpen(true)}>
+					<ShowActionIcon path="M5 20v-3c0-5 7-4 7-9V3m7 17v-3c0-5-7-4-7-9M8 7l4-4 4 4" /> Merge Show
+				</Button>
 			</div>
 		</div>
 	);

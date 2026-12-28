@@ -1,4 +1,4 @@
-import { Button, ErrorAlert, ModalTitleBar, TextInput } from "@tosklight/ui";
+import { Button, ErrorAlert, ModalTitleBar } from "@tosklight/ui";
 import { useEffect, useRef, useState } from "react";
 import { RootConfinedFilePickerButton } from "../files/RootConfinedFilePickerButton";
 import { MvrImportPreview } from "./MvrImportPreview";
@@ -11,103 +11,11 @@ export { MvrImportPreview } from "./MvrImportPreview";
 
 import type { QuickSetupModel } from "./QuickSetupModal";
 import { SelectiveShowImportModal } from "./SelectiveShowImportModal";
-import { OfflineCopyDialog, ShowMergeModal } from "./ShowMergeDialogs";
+import { ShowMergeModal } from "./ShowMergeDialogs";
 import { StackedModal } from "./StackedModal";
 
 interface ModelProps {
 	model: QuickSetupModel;
-}
-
-function NamedRevisionDialog({ model }: ModelProps) {
-	const { activeRevisions } = model.view;
-	const { saveNamedRevision } = model.actions;
-	const { revisionName, setRevisionName, setRevisionOpen } = model.dialogs;
-	if (!model.dialogs.revisionOpen) return null;
-	return (
-		<StackedModal onClose={() => setRevisionOpen(false)}>
-			<div
-				className="nested-modal named-revision-modal"
-				role="dialog"
-				aria-modal="true"
-				aria-label="Save named revision"
-			>
-				<ModalTitleBar
-					title="Save Named Revision"
-					onClose={() => setRevisionOpen(false)}
-				/>
-				<p>
-					This creates a restore point from the current autosaved show. Autosave
-					continues afterward.
-				</p>
-				<TextInput
-					clearable
-					className="show-name-input"
-					autoFocus
-					value={revisionName}
-					onChange={(event) => setRevisionName(event.target.value)}
-					onKeyboardCommit={(value) => void saveNamedRevision(value)}
-					placeholder="e.g. Before trying alternate cue timing"
-					aria-label="Revision name"
-				/>
-				<footer>
-					<Button onClick={() => setRevisionOpen(false)}>Cancel</Button>
-					<Button
-						variant="primary"
-						disabled={!revisionName.trim()}
-						onClick={() => void saveNamedRevision()}
-					>
-						Save Revision {(activeRevisions[0]?.revision ?? 0) + 1}
-					</Button>
-				</footer>
-			</div>
-		</StackedModal>
-	);
-}
-
-function CopySaveDialog({ model }: ModelProps) {
-	const { originalShow } = model.view;
-	const { requestOverwrite } = model.actions;
-	const { copySaveOpen, setCopySaveOpen } = model.dialogs;
-	if (!copySaveOpen) return null;
-	return (
-		<StackedModal onClose={() => setCopySaveOpen(false)}>
-			<div
-				className="nested-modal revision-copy-save-modal"
-				role="dialog"
-				aria-modal="true"
-				aria-label="Save revision copy"
-			>
-				<ModalTitleBar
-					title="Save Revision Copy"
-					onClose={() => setCopySaveOpen(false)}
-				/>
-				<p>
-					Autosave already protects this copy. Choose where this copy should
-					remain.
-				</p>
-				<div className="dialog-grid">
-					<Button variant="primary" onClick={() => setCopySaveOpen(false)}>
-						Keep as Separate Show
-					</Button>
-					{originalShow ? (
-						<Button onClick={() => requestOverwrite(originalShow)}>
-							Overwrite Original Show
-						</Button>
-					) : (
-						<p className="modal-warning">
-							The original show is no longer available. This copy remains an
-							independent show.
-						</p>
-					)}
-					<Button onClick={() => setCopySaveOpen(false)}>Cancel</Button>
-				</div>
-			</div>
-		</StackedModal>
-	);
-}
-
-function SaveAsDialog({ model }: ModelProps) {
-	return model.dialogs.saveAsOpen ? <ShowSaveBrowser model={model} /> : null;
 }
 
 function OverwriteDialog({ model }: ModelProps) {
@@ -193,18 +101,11 @@ function SelectiveImportDialog({ model }: ModelProps) {
 	);
 }
 
-function OfflineCopyDialogs({ model }: ModelProps) {
+function MergeDialog({ model }: ModelProps) {
 	const { activeShow } = model.view;
 	const { lifecycle } = model.authorities;
 	const dialogs = model.dialogs;
 	if (!activeShow) return null;
-	if (dialogs.offlineCopyOpen)
-		return (
-			<OfflineCopyDialog
-				activeShow={activeShow}
-				onClose={() => dialogs.setOfflineCopyOpen(false)}
-			/>
-		);
 	if (dialogs.mergeOpen)
 		return (
 			<ShowMergeModal
@@ -401,13 +302,11 @@ function ShutdownDialog({ model }: ModelProps) {
 export function QuickSetupDialogs({ model }: ModelProps) {
 	return (
 		<>
-			<NamedRevisionDialog model={model} />
-			<CopySaveDialog model={model} />
-			<SaveAsDialog model={model} />
+			{model.dialogs.saveAsOpen && <ShowSaveBrowser key={model.view.activeShowId} model={model} />}
 			<OverwriteDialog model={model} />
 			<LoadDialog model={model} />
 			<SelectiveImportDialog model={model} />
-			<OfflineCopyDialogs model={model} />
+			<MergeDialog model={model} />
 			<NewShowDialog model={model} />
 			<MvrDialog model={model} />
 			<ShutdownDialog model={model} />

@@ -10,7 +10,7 @@ Select **Current show** in the Show menu to open **Show Information**. It shows 
 
 Open the Show menu and choose **New Show**. Start with an empty show, a clean Demo Show, a template, or [an MVR import](18-mvr-exchange.md).
 
-**Create Empty Show** immediately creates and autosaves a working show named **New Empty Show**, adding a number when needed. You can program before naming it. Its first internal **Save As** renames that same show and keeps its identity and programming.
+**Create Empty Show** immediately creates and autosaves a working show named **New Empty Show**, adding a number when needed. You can program before naming it. To name it, choose **Save**, change **Show name** and press **Name Empty Show**. This keeps the same show and its programming.
 
 On a new installation, **Default Stage Show** is the working copy of the bundled Demo Show. Your changes autosave to that copy. **Load Clean Built-in Default** creates a separate fresh copy from the untouched bundled source.
 
@@ -18,7 +18,7 @@ Use [template shows](19-template-shows.md) for your own reusable starting rigs a
 
 ## Load a show
 
-1. Choose **Load Show** from the Show menu.
+1. Choose **Load** from the Show menu.
 2. Open **Source: Internal** in the title bar and choose **Internal**, a listed **USB** drive, or **Network**.
 3. Browse folders. The location bar above the table names the folder you are in; choose any step in it, or **Up one folder**, to go back.
 4. Choose **Load Latest** beside the intended show.
@@ -27,9 +27,17 @@ Folders appear before `.show` files. Each show row includes its last-saved time 
 
 **Partial Load** opens the selected source's dependency and conflict preview without activating it. It is available for the latest autosave and named revisions.
 
-## Save a copy
+## Save a revision or a new show
 
-Open **Save Show As** to choose a name and destination. Its title-bar Source dropdown offers Internal, connected USB drives, and Network. USB drives appear directly in that list.
+Choose **Save** in the Show menu. The current show name is already filled in.
+
+- Keep the name and default internal location to save a revision. Enter a **Revision name** or leave it blank to use the date and time. Press **Save** at the top right. Edits continue to autosave after this restore point.
+- Change **Show name** to create and open a separate internal show. If you enter a revision name, that revision belongs to the new show. Press **Save as New Show**.
+- To make a reusable starting point, change the name and enable **Save as Template**.
+
+## Save to another destination
+
+Open **Source** in the title bar to choose Internal, a connected USB drive, or Network.
 
 Click **Location** to expand the folder table. It lists the folders and the `.show` files already in the current folder, with the same location bar and **Up one folder** as Load Show. Open the destination folder, then collapse the table to keep its path visible above the name. Folder-read failures show an error in place of the folder list.
 
@@ -41,18 +49,14 @@ To overwrite a show in the folder, choose its row or type its name. The row is h
 
 For established internal shows, selecting an existing show as the destination opens a separate overwrite confirmation. Read [Named revisions and copies](17-revisions-and-copies.md) before confirming it. A failed save leaves an actionable status with the destination or reason.
 
-**Save Named Revision** creates an immutable restore point; ordinary edits continue to autosave. Create a revision before a large repatch or programming change.
-
 ## Program offline and merge back
 
 Two programmers can work on one show at the same time on different desks and bring the work
 together afterwards.
 
-1. In the Show menu, press **Take Offline Copy**, name the copy and choose **Internal** or a USB
-   drive. The desk saves a named revision **Offline copy: <name>** of the open show and writes
-   the copy next to your other shows.
+1. Choose **Save**, enable **Take Offline Copy** and give the copy a distinct name. Choose **Internal** or a USB drive, then press **Save as New Show**. The desk creates the **Offline copy: <name>** revision for merging and keeps the original open.
 2. Open and program the copy on another desk. Keep programming the original here if you like.
-3. Back on this desk, with the original open, press **Merge Offline Copy** and choose the copy.
+3. Back on this desk, with the original open, press **Merge Show** and choose the copy.
 
 The merge compares the copy with the show as it was when the copy was taken:
 

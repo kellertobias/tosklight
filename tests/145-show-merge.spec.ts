@@ -75,12 +75,16 @@ test("TL-858 @ui › an offline copy merges back: separate edits merge, a confli
 
 	// Take the copy from the Show menu.
 	let menu = await openShowMenu(page);
-	await menu.getByRole("button", { name: "Take Offline Copy" }).click();
-	const take = page.getByRole("dialog", { name: "Take offline copy" });
-	await take.getByRole("textbox", { name: "Offline copy name" }).fill("Programmer B");
-	await take.getByRole("button", { name: "Take Offline Copy", exact: true }).click();
-	await expect(take.getByRole("status")).toContainText("Saved Programmer B");
-	await take.getByRole("button", { name: "Done", exact: true }).click();
+	await menu.getByRole("button", { name: "Save", exact: true }).click();
+	const take = page.getByRole("dialog", { name: "Save show", exact: true });
+	await take.getByRole("textbox", { name: "Show name", exact: true }).fill("Programmer B");
+	const offline = take.getByRole("switch", { name: "Take Offline Copy", exact: true });
+	await expect(offline).not.toBeChecked();
+	await offline.locator("..").click();
+	await expect(offline).toBeChecked();
+	await take.getByRole("button", { name: "Save as New Show", exact: true }).click();
+	await expect(take.getByRole("status").filter({ hasText: "Saved Programmer B" })).toBeVisible();
+	await take.getByRole("button", { name: "Close Save Show", exact: true }).click();
 	const copy = (await api.shows<{ id: string; name: string }>()).find((item) => item.name === "Programmer B");
 	expect(copy).toBeDefined();
 	expect((await api.showRevisions<{ name: string }>(show.id)).map((revision) => revision.name)).toContain("Offline copy: Programmer B");
@@ -95,8 +99,8 @@ test("TL-858 @ui › an offline copy merges back: separate edits merge, a confli
 	await api.seedShowObject(show.id, "group", GROUP, { id: GROUP, name: "Desk group", fixtures: [fixture(2)] });
 
 	menu = await openShowMenu(page);
-	await menu.getByRole("button", { name: "Merge Offline Copy" }).click();
-	const merge = page.getByRole("dialog", { name: "Merge offline copy" });
+	await menu.getByRole("button", { name: "Merge Show", exact: true }).click();
+	const merge = page.getByRole("dialog", { name: "Merge show", exact: true });
 	await merge.getByRole("button", { name: /Offline copy/ }).click();
 	await page.getByRole("option", { name: "Programmer B", exact: true }).click();
 	await expect(merge.getByRole("table", { name: "Merge summary" })).toBeVisible();

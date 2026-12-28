@@ -9,7 +9,7 @@ rig moves to another application.
 ## MVR-EXPORT-001 — Summary and warnings after a one-press export
 
 Given an open show with two patched fixtures whose profile has no retained source GDTF, the
-operator opens **Save As**, enters a unique name and presses **Export MVR** once.
+operator opens **Save**, enters a unique name and presses **Export MVR** once.
 
 - The archive is written to the location the dialog shows; no preview step or second press is
   needed.

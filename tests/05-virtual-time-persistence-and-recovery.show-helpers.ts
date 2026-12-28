@@ -365,12 +365,10 @@ export async function saveNamedRevisionThroughUi(
 	name: string,
 ): Promise<void> {
 	await page.getByRole("button", { name: /Open show menu/ }).click();
-	await page
-		.getByRole("button", { name: "Save Named Revision", exact: true })
-		.click();
-	const dialog = page.getByRole("dialog", { name: "Save named revision" });
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Save show", exact: true });
 	await dialog.getByLabel("Revision name").fill(name);
-	await dialog.getByRole("button", { name: /^Save Revision/ }).click();
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.locator(".show-details")).toContainText(name);
 	await page.getByRole("button", { name: "Close Show", exact: true }).click();

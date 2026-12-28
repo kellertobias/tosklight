@@ -53,6 +53,19 @@ describe("base shows and Latest Autosave", () => {
             refresh: vi.fn(), setError: vi.fn(), setShows: vi.fn(),
             beginDeskLoading: vi.fn().mockReturnValue(1), finishDeskLoading: vi.fn() };
     }
+    it("writes the requested revision on the new show without changing the source history", async () => {
+        const desk = model();
+        const copy = {id: "new", name: "Tour B"};
+        desk.api.shows.downloadShow.mockResolvedValue({ arrayBuffer: async () => new ArrayBuffer(0) });
+        desk.api.shows.createShow.mockResolvedValue(copy);
+        desk.api.shows.setBaseShow.mockResolvedValue(copy);
+        const saveShowRevision = vi.fn();
+        Object.assign(desk.api.shows, {saveShowRevision});
+        const actions = createShowLifecycleActions(desk as unknown as ServerController);
+        expect(await actions.saveShowAs(copy.name, {revisionName:"Opening"})).toBe(true);
+        expect(saveShowRevision).toHaveBeenCalledExactlyOnceWith(copy.id, "Opening");
+        expect(desk.api.shows.openShow).toHaveBeenCalledWith(copy.id, "hold_current");
+    });
     it("keeps the same current autosave identity without copying unrelated data", async () => {
         const desk = model();
         expect(await createShowLifecycleActions(desk as unknown as ServerController).saveShowAs("Tour", {latest: true, baseShow: true})).toBe(true);

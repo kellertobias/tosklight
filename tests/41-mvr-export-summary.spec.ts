@@ -8,7 +8,7 @@ const GENERATED_WARNING = "ToskLight generated GDTF files from the current fixtu
 async function openSaveAs(page: Page) {
 	const menu = page.getByRole("dialog", { name: "Show", exact: true });
 	if (!(await menu.isVisible())) await page.getByRole("button", { name: /Open show menu/ }).click();
-	await menu.getByRole("button", { name: "Save As", exact: true }).click();
+	await menu.getByRole("button", { name: "Save", exact: true }).click();
 	const save = page.getByRole("dialog", { name: "Save show", exact: true });
 	await expect(save).toBeVisible();
 	return save;

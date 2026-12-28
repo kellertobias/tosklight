@@ -4,7 +4,6 @@ import {
 	formatErrorDetails,
 	ModalTitleBar,
 	SelectField,
-	TextInput,
 } from "@tosklight/ui";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -12,133 +11,10 @@ import type {
 	ShowMergePreview,
 	ShowMergeResolution,
 } from "../../api/client/showMerge";
-import type { FileRoot, ShowEntry } from "../../api/types";
-import { useFiles } from "../../features/files/FilesContext";
+import type { ShowEntry } from "../../api/types";
 import { useOptionalSelectiveImport } from "../../features/selectiveImport/SelectiveImportContext";
 import { StackedModal } from "./StackedModal";
 import "./showMerge.css";
-
-/**
- * Take Offline Copy: a restore point of the open show plus a copy that remembers it, so the
- * programming done in the copy elsewhere can be merged back (TL-858).
- */
-export function OfflineCopyDialog({
-	activeShow,
-	onClose,
-}: {
-	activeShow: ShowEntry;
-	onClose: () => void;
-}) {
-	const merge = useOptionalSelectiveImport();
-	const files = useFiles();
-	const [name, setName] = useState(`${activeShow.name} – offline`);
-	const [roots, setRoots] = useState<FileRoot[]>([]);
-	const [rootId, setRootId] = useState("shows");
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState("");
-	const [taken, setTaken] = useState<string | null>(null);
-	useEffect(() => {
-		let current = true;
-		void files
-			.fileRoots()
-			.then((found) => current && setRoots(found))
-			.catch((reason) => current && setError(formatErrorDetails(reason)));
-		return () => {
-			current = false;
-		};
-	}, [files]);
-	const destinations = [
-		{ value: "shows", label: "Internal" },
-		...roots
-			.filter((root) => root.removable && !root.network && root.writable)
-			.map((root) => ({ value: root.id, label: `USB: ${root.label}` })),
-	];
-	const close = () => {
-		if (!busy) onClose();
-	};
-	async function take() {
-		if (!merge?.takeOfflineCopy || !name.trim() || busy) return;
-		setBusy(true);
-		setError("");
-		try {
-			const copy = await merge.takeOfflineCopy(name.trim(), rootId, "");
-			setTaken(copy.name);
-		} catch (reason) {
-			setError(formatErrorDetails(reason));
-		} finally {
-			setBusy(false);
-		}
-	}
-	return (
-		<StackedModal onClose={close}>
-			<div
-				className="nested-modal offline-copy-modal"
-				role="dialog"
-				aria-modal="true"
-				aria-label="Take offline copy"
-			>
-				<ModalTitleBar
-					title="Take Offline Copy"
-					closeDisabled={busy}
-					onClose={close}
-				/>
-				{taken ? (
-					<p role="status">
-						Saved <b>{taken}</b>. Program it on another desk, then use Merge
-						Offline Copy here to bring the work back into{" "}
-						<b>{activeShow.name}</b>.
-					</p>
-				) : (
-					<>
-						<p>
-							Saves a named revision of <b>{activeShow.name}</b> and a copy
-							that remembers it. Changes made in the copy merge back into this
-							show later; changes made on both sides are shown side by side.
-						</p>
-						<TextInput
-							clearable
-							className="show-name-input"
-							autoFocus
-							value={name}
-							disabled={busy}
-							onChange={(event) => setName(event.target.value)}
-							onKeyboardCommit={() => void take()}
-							aria-label="Offline copy name"
-						/>
-						<SelectField
-							ariaLabel="Save offline copy to"
-							label="Save to"
-							value={rootId}
-							options={destinations}
-							disabled={busy}
-							onChange={setRootId}
-						/>
-						{busy && <p role="status">Taking offline copy…</p>}
-						{error && (
-							<ErrorAlert as="p" role="alert">
-								{error}
-							</ErrorAlert>
-						)}
-					</>
-				)}
-				<footer>
-					<Button disabled={busy} onClick={close}>
-						{taken ? "Done" : "Cancel"}
-					</Button>
-					{!taken && (
-						<Button
-							variant="primary"
-							disabled={busy || !name.trim() || !merge?.takeOfflineCopy}
-							onClick={() => void take()}
-						>
-							Take Offline Copy
-						</Button>
-					)}
-				</footer>
-			</div>
-		</StackedModal>
-	);
-}
 
 const KIND_LABELS: Record<string, string> = {
 	cue_list: "Cuelists",
@@ -269,10 +145,10 @@ export function ShowMergeModal({
 				className="nested-modal show-merge-modal"
 				role="dialog"
 				aria-modal="true"
-				aria-label="Merge offline copy"
+				aria-label="Merge show"
 			>
 				<ModalTitleBar
-					title="Merge Offline Copy"
+					title="Merge Show"
 					closeDisabled={busy}
 					onClose={close}
 				/>

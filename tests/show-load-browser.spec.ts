@@ -58,6 +58,40 @@ async function expectSharedScrollbar(area: Locator) {
 	await scroller.evaluate(node => { node.scrollTop = 0; });
 }
 
+test("@ui Save switches between a revision and a new show as the name changes", async ({ api, desk, page }) => {
+	const name = `Save test ${crypto.randomUUID().slice(0, 8)}`;
+	const source = await api.createShow<ShowRecord>({ name });
+	await api.openShow(source.id, { transition: "hold_current" });
+	await desk.open(api.baseUrl);
+	await page.getByRole("button", { name: /Open show menu/ }).click();
+	const menu = page.getByRole("dialog", { name: "Show", exact: true });
+	const actions = menu.locator(".show-primary-actions").getByRole("button");
+	await expect(actions).toHaveCount(4);
+	for (const action of ["Save", "Load", "New Show", "Merge Show"]) {
+		await expect(menu.getByRole("button", { name: action, exact: true })).toBeVisible();
+	}
+
+	await menu.getByRole("button", { name: "Save", exact: true }).click();
+	const save = page.getByRole("dialog", { name: "Save show", exact: true });
+	const showName = save.getByRole("textbox", { name: "Show name", exact: true });
+	const revisionName = save.getByRole("textbox", { name: "Revision name", exact: true });
+	const title = save.locator(".ui-modal-titlebar");
+	const accept = title.getByRole("button", { name: "Save", exact: true });
+	await expect(showName).toHaveValue(source.name);
+	await expect(revisionName).toHaveValue("");
+	await expect(accept).toBeVisible();
+	await showName.fill(`${name} copy`);
+	await expect(title.getByRole("button", { name: "Save as New Show", exact: true })).toBeVisible();
+	await showName.fill(name);
+	await revisionName.fill("Before focus");
+	await accept.click();
+	await expect(save).toBeHidden();
+	await expect(menu).toContainText("Before focus");
+	const { active_show } = await api.request<{ active_show: ShowRecord }>("GET", "/api/v2/bootstrap", undefined, false);
+	expect(active_show.id).toBe(source.id);
+	expect((await api.showRevisions<{ name: string }>(source.id)).map(item => item.name)).toEqual(["Before focus"]);
+});
+
 for (const hardwareConnected of [false, true]) {
 	test(`TL-542 @ui › folder browser and revision actions preserve source shows (${hardwareConnected ? "hardware connected" : "software only"})`, async ({ api, bench, desk, page, show }) => {
 		test.setTimeout(90_000);
@@ -139,7 +173,7 @@ for (const hardwareConnected of [false, true]) {
 			expect((await api.showRevisions<{ revision: number; name: string }>(source.id))).toContainEqual(expect.objectContaining({ revision: named.revision, name: "Operator checkpoint" }));
 			const menu = page.getByRole("dialog", { name: "Show", exact: true });
 			if (!(await menu.isVisible())) await page.getByRole("button", { name: /Open show menu/ }).click();
-			await menu.getByRole("button", { name: "Save As", exact: true }).click();
+			await menu.getByRole("button", { name: "Save", exact: true }).click();
 			const save = page.getByRole("dialog", { name: "Save show", exact: true });
 			await expect(save.locator(".ui-modal-titlebar").getByRole("button", { name: /^Source:/ })).toBeInViewport();
 			const location = save.getByRole("button", { name: /^Location:/ });
@@ -202,7 +236,7 @@ test("TL-679 @ui › Save As creates a folder, saves into it and replaces a show
 	const directory = () => api.request<{ entries: Array<{ name: string; size: number; modified_millis: number | null }> }>("GET", `/api/v2/files/shows/entries?path=${encodeURIComponent(folder)}`);
 	const menu = page.getByRole("dialog", { name: "Show", exact: true });
 	if (!(await menu.isVisible())) await page.getByRole("button", { name: /Open show menu/ }).click();
-	await menu.getByRole("button", { name: "Save As", exact: true }).click();
+	await menu.getByRole("button", { name: "Save", exact: true }).click();
 	const save = page.getByRole("dialog", { name: "Save show", exact: true });
 	const location = save.getByRole("button", { name: /^Location:/ });
 	await location.click();
@@ -221,7 +255,7 @@ test("TL-679 @ui › Save As creates a folder, saves into it and replaces a show
 	await expect(save.getByRole("status").filter({ hasText: `Saved ${copyName}` })).toBeVisible();
 	await expect.poll(async () => (await directory()).entries.map(item => item.name)).toEqual([`${copyName}.show`]);
 	const saved = (await directory()).entries[0];
-	const catalogued = (await api.shows<ShowRecord & { path: string }>()).filter(item => item.path.endsWith(`${folder}/${copyName}.show`));
+	const catalogued = (await api.shows<ShowRecord & { path: string }>()).filter(item => item.path.replaceAll("\\", "/").endsWith(`${folder}/${copyName}.show`));
 	expect(catalogued).toHaveLength(1);
 
 	// The existing show is listed, and reusing its name turns the action into an explicit replace.
@@ -239,7 +273,7 @@ test("TL-679 @ui › Save As creates a folder, saves into it and replaces a show
 	await save.getByRole("button", { name: "Replace Show", exact: true }).click();
 	await confirm.getByRole("button", { name: "Replace Show", exact: true }).click();
 	await expect(save.getByRole("status").filter({ hasText: `Replaced ${copyName}` })).toBeVisible();
-	const after = (await api.shows<ShowRecord & { path: string }>()).filter(item => item.path.endsWith(`${folder}/${copyName}.show`));
+	const after = (await api.shows<ShowRecord & { path: string }>()).filter(item => item.path.replaceAll("\\", "/").endsWith(`${folder}/${copyName}.show`));
 	expect(after.map(item => item.id)).toEqual(catalogued.map(item => item.id));
 	expect(after[0].revision).toBeGreaterThan(catalogued[0].revision);
 	expect((await directory()).entries.map(item => item.name)).toEqual([`${copyName}.show`]);
