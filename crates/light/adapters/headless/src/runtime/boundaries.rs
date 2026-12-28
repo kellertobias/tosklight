@@ -92,6 +92,7 @@ pub(super) fn desk_lock_response(configuration: DeskLockConfiguration) -> DeskLo
         message: configuration.message,
         wallpaper: configuration.wallpaper,
         unlock_mode: configuration.unlock_mode,
+        pin_length: configuration.pin_length,
     }
 }
 
@@ -217,6 +218,7 @@ pub(super) async fn update_desk_lock(
                     return Err(ApiError::bad_request("PIN must contain 4-12 digits"));
                 }
                 let salt = Uuid::new_v4().to_string();
+                configuration.pin_length = Some(pin.len());
                 configuration.pin_hash = Some(pin_hash(&salt, &pin));
                 configuration.pin_salt = Some(salt);
             }
@@ -226,6 +228,7 @@ pub(super) async fn update_desk_lock(
                 ));
             }
         } else {
+            configuration.pin_length = None;
             configuration.pin_hash = None;
             configuration.pin_salt = None;
         }
@@ -277,6 +280,9 @@ pub(super) async fn unlock_desk(
             if !valid {
                 return Err(ApiError::unauthorized("incorrect PIN"));
             }
+            // Older installations only stored the salt and hash. Learn the length
+            // from a successful unlock without resetting the existing credential.
+            configuration.pin_length = Some(pin.len());
         }
         configuration.locked = false;
         write_desk_lock(&state, &configuration)?;

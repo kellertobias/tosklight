@@ -3,14 +3,15 @@
 	z-index: 10000;
 	inset: 0;
 	display: grid;
-	place-items: center;
-	padding: 24px;
+	place-items: safe center;
+	overflow: auto;
+	padding: clamp(8px, 3vh, 24px);
 	background: #070a0d center / cover no-repeat;
 	color: #fff;
 }
 .desk-lock-overlay > section {
 	width: min(520px, 100%);
-	padding: 32px;
+	padding: clamp(12px, 4vh, 32px);
 	border: 1px solid #ffffff55;
 	border-radius: 14px;
 	background: #080b0fe8;
@@ -23,12 +24,45 @@
 }
 .desk-lock-overlay p {
 	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 18vh;
+	overflow: auto;
 	font-size: 18px;
 }
-.desk-lock-overlay .ui-form-field {
-	text-align: left;
+.desk-lock-pin {
+	width: min(100%, 300px);
+	margin: auto;
 }
-.desk-lock-overlay button {
+.desk-lock-pin input {
+	width: 100%;
+	height: 50px;
+	font-size: 24px;
+	letter-spacing: 0.18em;
+	text-align: center;
+}
+.desk-lock-pin-status {
+	min-height: 26px;
+	line-height: 26px;
+	color: var(--muted);
+}
+.desk-lock-pin input[aria-invalid="true"] + .desk-lock-pin-status {
+	color: #ff8c90;
+}
+.desk-lock-keypad {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+.desk-lock-keypad button {
+	min-height: clamp(44px, 8vh, 62px);
+	font-size: 21px;
+	font-variant-numeric: tabular-nums;
+}
+.desk-lock-keypad button:nth-child(10) {
+	font-size: 15px;
+}
+.desk-lock-overlay section > button,
+.desk-lock-pin > button {
 	min-width: 180px;
 	min-height: 54px;
 	margin-top: 14px;

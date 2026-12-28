@@ -6,6 +6,11 @@ async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
     let (token, _) = login(&app, "Operator").await;
     let configure = app.clone().oneshot(Request::post("/api/v2/desk-lock/update").header(header::AUTHORIZATION, format!("Bearer {token}")).header(header::CONTENT_TYPE,"application/json").body(Body::from(r#"{"request_id":"desk-lock-configure","message":"Call the operator","wallpaper":null,"unlock_mode":"pin","pin":"1234"}"#)).unwrap()).await.unwrap();
     assert_eq!(configure.status(), StatusCode::OK);
+    let response = json(configure).await;
+    assert_eq!(response["pin_length"], 4);
+    for secret in ["pin", "pin_hash", "pin_salt"] {
+        assert!(response.get(secret).is_none());
+    }
     let lock = app
         .clone()
         .oneshot(
@@ -22,6 +27,7 @@ async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
     let reopened = DeskStore::open(data_dir.join("desk.sqlite")).unwrap();
     let persisted: DeskLockConfiguration =
         serde_json::from_str(&reopened.setting(DESK_LOCK_KEY).unwrap().unwrap()).unwrap();
+    assert_eq!(persisted.pin_length, Some(4));
     assert!(
         persisted.locked,
         "a server restart must reopen the desk as locked"
@@ -38,6 +44,11 @@ async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
         .await
         .unwrap();
     assert_eq!(blocked.status(), StatusCode::CONFLICT);
+    // An existing lock without length metadata still checks the original PIN.
+    let mut legacy = serde_json::to_value(&persisted).unwrap();
+    legacy.as_object_mut().unwrap().remove("pin_length");
+    state.installation.set_setting(DESK_LOCK_KEY, &legacy.to_string()).unwrap();
+    assert!(read_desk_lock(&state).locked);
     let wrong = app
         .clone()
         .oneshot(
@@ -50,6 +61,7 @@ async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
         .await
         .unwrap();
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(read_desk_lock(&state).pin_length, None);
 
     let second_login = app
         .clone()
@@ -93,6 +105,8 @@ async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
         .await
         .unwrap();
     assert_eq!(unlock.status(), StatusCode::OK);
+    assert_eq!(json(unlock).await["pin_length"], 4);
+    assert_eq!(read_desk_lock(&state).pin_length, Some(4));
     let stored = state
         .installation
         .setting(DESK_LOCK_KEY)

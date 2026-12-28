@@ -36,6 +36,11 @@ Desk Lock is one lock over the whole installation. Locking the desk in front of 
 screen and every attached control surface with it, including an OSC wing. Running output is
 unaffected; only input is held.
 
+With **PIN required**, enter the digits on the keypad that appears with the lock screen or type
+them on the keyboard. The desk checks the PIN after the last digit and clears an incorrect entry
+for another attempt. For a PIN saved before the desk tracked its length, press **Unlock Desk**
+or Enter once after typing the PIN. The next unlock checks automatically.
+
 ## Shows and recovery
 
 **Desk Setup > Shows & recovery** displays the active show, library, server state, and autosave status. Set the recovery checkpoint interval from 5-3600 seconds, with a 30-second default.

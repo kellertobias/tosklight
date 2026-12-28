@@ -48,11 +48,9 @@ export class BrowserDeskLock {
 			await expect(lateLock).toContainText("Call the operator");
 
 			await primaryLock.getByLabel("PIN").fill("9999");
-			await primaryLock.getByRole("button", { name: "Unlock Desk" }).click();
 			await expect(primaryLock.getByText("Incorrect PIN")).toBeVisible();
 			await expect(peerLock).toBeVisible();
 			await primaryLock.getByLabel("PIN").fill("1234");
-			await primaryLock.getByRole("button", { name: "Unlock Desk" }).click();
 			await expect(primaryLock).toBeHidden();
 			await expect(peerLock).toBeHidden();
 			await expect(lateLock).toBeHidden();

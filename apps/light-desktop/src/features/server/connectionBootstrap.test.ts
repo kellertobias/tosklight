@@ -212,6 +212,26 @@ describe("connection bootstrap resources", () => {
 		expect(harness.clientMethods.bootstrap).not.toHaveBeenCalled();
 	});
 
+	it("shows the lock on restart without attempting to remove disconnected clients", async () => {
+		const harness = createHarness();
+		const lock = { locked: true, unlock_mode: "pin" };
+		harness.clientMethods.deskLock.mockResolvedValue(lock);
+		harness.clientMethods.bootstrap.mockResolvedValue({
+			...bootstrap(),
+			clients: [
+				{
+					client_id: "old-client",
+					connected: false,
+					can_remove: true,
+					desk: { id: "desk-old" },
+				},
+			],
+		});
+		await bootstrapConnection(harness.state, vi.fn(), () => false, "primary");
+		expect(harness.clientMethods.removeClient).not.toHaveBeenCalled();
+		expect(harness.state.deskLockStore.install).toHaveBeenCalledWith(lock);
+	});
+
 	it("loads only interactive resources before making the desk available", async () => {
 		const harness = createHarness();
 		const loadShowObjects = vi.fn().mockResolvedValue(undefined);

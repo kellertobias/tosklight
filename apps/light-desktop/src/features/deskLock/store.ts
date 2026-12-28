@@ -42,7 +42,8 @@ export function equalDeskLock(
 		left.locked === right.locked &&
 		left.message === right.message &&
 		left.wallpaper === right.wallpaper &&
-		left.unlock_mode === right.unlock_mode
+		left.unlock_mode === right.unlock_mode &&
+		left.pin_length === right.pin_length
 	);
 }
 

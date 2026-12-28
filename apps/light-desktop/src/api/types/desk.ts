@@ -170,6 +170,7 @@ export interface DeskLockState {
 	message: string;
 	wallpaper: string | null;
 	unlock_mode: "button" | "pin";
+	pin_length?: number;
 }
 
 export interface ControlDesk {

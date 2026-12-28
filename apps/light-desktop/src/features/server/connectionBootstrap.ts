@@ -180,8 +180,9 @@ export async function bootstrapConnection(
 	state.setBootstrap(initial);
 	const session = await restoreOrLogin(state.api, role);
 	const refreshed = await state.api.runtime.bootstrap();
-	// Client housekeeping belongs to the desk window; a screen is not a client of its own.
-	const connectedBootstrap = mayCreateSession(role)
+	const deskLock = await state.api.desk.deskLock();
+	// Cleanup is a write. A locked desk must still reach the unlock screen on startup.
+	const connectedBootstrap = mayCreateSession(role) && !deskLock.locked
 		? await removeDisconnectedOtherClients(
 				state.api,
 				refreshed,
@@ -189,7 +190,6 @@ export async function bootstrapConnection(
 			)
 		: refreshed;
 	state.setBootstrap(connectedBootstrap);
-	const deskLock = await state.api.desk.deskLock();
 	const bootstrap = await ensureActiveShow(
 		state,
 		connectedBootstrap,

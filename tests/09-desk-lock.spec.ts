@@ -58,13 +58,14 @@ test.describe("docs/testing/10-desk-lock-and-operator-ui.md", () => {
 			).rejects.toThrow(/409.*desk is locked/);
 			api.session = pageDeskSession;
 
+			await expect(lock.getByLabel("PIN")).toBeFocused();
 			await lock.getByLabel("PIN").fill("9999");
-			await lock.getByRole("button", { name: "Unlock Desk" }).click();
 			await expect(lock.getByText("Incorrect PIN")).toBeVisible();
 			await expect(lock).toBeVisible();
 			await expect(secondLock).toBeVisible();
-			await lock.getByLabel("PIN").fill("1234");
-			await lock.getByRole("button", { name: "Unlock Desk" }).click();
+			for (const digit of "1234") {
+				await lock.getByRole("button", { name: digit, exact: true }).click();
+			}
 			await expect(lock).toBeHidden();
 			await expect(secondLock).toBeHidden();
 			await expect(lateLock).toBeHidden();

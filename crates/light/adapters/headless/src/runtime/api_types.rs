@@ -11,6 +11,7 @@ pub(super) struct DeskLockConfiguration {
     pub(super) message: String,
     pub(super) wallpaper: Option<String>,
     pub(super) unlock_mode: String,
+    pub(super) pin_length: Option<usize>,
     pub(super) pin_salt: Option<String>,
     pub(super) pin_hash: Option<String>,
 }
@@ -22,6 +23,7 @@ impl Default for DeskLockConfiguration {
             message: "Desk locked".into(),
             wallpaper: None,
             unlock_mode: "button".into(),
+            pin_length: None,
             pin_salt: None,
             pin_hash: None,
         }
@@ -34,6 +36,8 @@ pub(super) struct DeskLockResponse {
     pub(super) message: String,
     pub(super) wallpaper: Option<String>,
     pub(super) unlock_mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) pin_length: Option<usize>,
 }
 
 #[derive(Deserialize)]
