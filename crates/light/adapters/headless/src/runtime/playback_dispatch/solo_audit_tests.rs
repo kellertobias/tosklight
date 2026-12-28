@@ -187,5 +187,6 @@ async fn solo_dispatch_audit_reports_actual_released_aliases_and_osc_source() {
             .count(),
         1
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }

@@ -97,6 +97,7 @@ async fn compact_osc_hold_release_retains_page_and_explicit_source_is_independen
         Some("127.0.0.1:19101")
     ));
     assert!(!flash(&state, 2));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -182,6 +183,7 @@ async fn osc_cancel_surface_clears_receipts_without_releasing_other_surface() {
         Some("127.0.0.1:19101")
     ));
     assert!(!flash(&state, 1));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -278,6 +280,7 @@ async fn accepted_same_id_cold_install_invalidates_previous_osc_release() {
         flash(&state, 1),
         "old release must never touch new same-ID runtime"
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -328,6 +331,7 @@ async fn osc_subscription_replacement_and_unsubscribe_cancel_captured_controls()
         Some("127.0.0.1:19101")
     ));
     assert!(!flash(&state, 1));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -381,6 +385,7 @@ async fn direct_osc_flash_and_swap_without_control_ids_are_independent() {
             .unwrap()
             .swap_active
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -413,6 +418,7 @@ async fn same_osc_source_explicit_pages_without_ids_hold_independently() {
         source
     ));
     assert!(!flash(&state, 2));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -448,6 +454,7 @@ async fn osc_playback_waits_for_writer_and_preserves_flash_release() {
         Some("127.0.0.1:19100")
     ));
     assert!(!flash(&state, 1));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -536,6 +543,7 @@ async fn real_udp_osc_writer_contention_keeps_press_release_order() {
     );
     cancel.cancel();
     driver.await.unwrap();
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -577,6 +585,7 @@ async fn queued_osc_press_rejects_replaced_runtime_without_source_side_effects()
             .iter()
             .any(|event| event.kind == "osc_playback_rejected")
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -632,6 +641,7 @@ async fn cancelled_final_osc_admission_cannot_activate() {
             .iter()
             .any(|event| event.kind == "osc_playback_rejected")
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -689,6 +699,7 @@ async fn stale_osc_dispatch_cannot_consume_armed_record_or_assign() {
             | "playback_target_rejected"
     )));
     assert!(!flash(&state, 1));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -733,5 +744,6 @@ async fn native_release_keeps_original_page_and_does_not_consume_an_osc_hold() {
     assert!(flash(&state, 2));
     assert!(osc(false));
     assert!(!flash(&state, 2));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }

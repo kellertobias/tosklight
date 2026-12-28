@@ -97,6 +97,7 @@ async fn unknown_and_malformed_surface_sources_cannot_inherit_native_session_or_
             page
         );
     }
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 #[tokio::test]
@@ -145,6 +146,7 @@ async fn unsubscribed_source_cannot_restart_but_unsubscribe_preserves_permanent_
         !enabled(&state),
         "old socket cannot restart after unsubscribe"
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 #[tokio::test]
@@ -189,6 +191,7 @@ async fn expired_missing_inactive_and_wrong_path_subscribers_are_rejected() {
         assert!(!enabled(&state));
         state.sessions.insert_session(session.clone());
     }
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 #[tokio::test]
@@ -238,6 +241,7 @@ async fn registered_guest_top_button_one_bypasses_native_record_while_private_no
         Some("127.0.0.1:19331")
     ));
     assert!(enabled(&state));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -313,6 +317,7 @@ async fn queued_lease_loss(condition: &'static str) {
         "RECORD"
     );
     assert_eq!(state.output.snapshot().cue_lists, before.cue_lists);
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 #[tokio::test]
@@ -376,6 +381,7 @@ async fn reserved_mappings_require_a_lease_but_ordinary_mappings_remain_supporte
     send(reserved);
     assert_eq!(state.output.control_projection().grand_master, 0.75);
     assert!(enabled(&state));
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 
@@ -473,6 +479,7 @@ async fn queued_page_unsubscribe_cannot_change_page_or_create_page_object() {
         state.output.snapshot().playback_pages,
         before.playback_pages
     );
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }
 #[tokio::test]
@@ -517,5 +524,6 @@ async fn queued_reserved_mapping_cannot_transfer_to_a_replacement_session() {
     drop(writer);
     worker.await.unwrap();
     assert_eq!(state.output.control_projection().grand_master, 1.0);
+    drop(state);
     std::fs::remove_dir_all(path).unwrap();
 }

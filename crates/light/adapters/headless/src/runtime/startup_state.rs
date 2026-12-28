@@ -206,12 +206,13 @@ impl PersistentState {
         rebase_desk_show_paths(&desk, &data_dir)?;
         let default_show = ensure_default_show_available(&desk, &data_dir)?;
         // The original desk remains incompatible by design. Only the automatic
-        // fallback needs the recovery prompt. Once the operator has chosen a
-        // separate show, run its normal startup checks and surface their errors.
+        // fallback needs the recovery prompt. A committed load has a timestamp,
+        // even when the operator deliberately returns to the built-in default.
+        // Explicit startup files also qualify, but have no load timestamp.
         let desk_recovery = if desk_recovery.is_some()
             && desk
                 .active_show()?
-                .is_some_and(|show| show.id != default_show.id)
+                .is_some_and(|show| show.id != default_show.id || show.last_loaded_at.is_some())
         {
             None
         } else {
