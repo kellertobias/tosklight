@@ -16,38 +16,17 @@ const isShowFile = (entry: FileEntry) => entry.kind === "file" && entry.name.toL
 const showStem = (name: string) => name.replace(/\.show$/i, "");
 const dateLabel = (value: number | null) => value == null ? "—" : new Date(value).toLocaleString();
 
-/** Save destinations are confined server folders, including mounted shares and discovered desks. */
-export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
-    const files = useFiles();
-    const lifecycle = model.authorities.lifecycle;
-    const dialogs = model.dialogs;
-    const {activeShow, activeShowIsProvisional, originalShow, revisionCopy} = model.view;
+function useSaveDraft(model: QuickSetupModel, destination: {
+    source: Source; root?: FileRoot; localDefault: boolean; shows: FileEntry[]; busy: boolean;
+    setError: (message: string) => void; setStatus: (message: string) => void;
+}) {
+    const {activeShow, activeShowIsProvisional} = model.view;
     const {takeOfflineCopy} = model.authorities.selectiveImport;
+    const {source, root, localDefault, shows, busy, setError, setStatus} = destination;
     const [showName, setShowName] = useState(activeShow?.name ?? "");
     const [revisionName, setRevisionName] = useState("");
     const [baseShow, setBaseShow] = useState(activeShow?.is_base_show ?? false);
     const [offline, setOffline] = useState(false);
-    const [source, setSource] = useState<Source>("internal");
-    const [roots, setRoots] = useState<FileRoot[]>([]);
-    const [peer, setPeer] = useState<NetworkShowPeer | null>(null);
-    const [rootId, setRootId] = useState("shows");
-    const [path, setPath] = useState("");
-    const [saving, setSaving] = useState(false);
-    const [locationOpen, setLocationOpen] = useState(false);
-    const [folderDraft, setFolderDraft] = useState<string | null>(null);
-    const [replaceTarget, setReplaceTarget] = useState<FileEntry | null>(null);
-    const [error, setError] = useState("");
-    const {entries, peers, remoteRoots, reading, reread} = useDestinationListing({files, lifecycle, source, peer, rootId, path, locationOpen, setRootId, setError});
-    const [status, setStatus] = useState("");
-    const [exported, setExported] = useState<MvrExportReport | null>(null);
-    const busy = (locationOpen && reading) || saving;
-    const availableRoots = peer ? remoteRoots : roots.filter(root =>
-        (source === "internal" ? root.id === "shows" : source === "usb" ? root.removable && !root.network : root.network));
-    const root = availableRoots.find(item => item.id === rootId);
-    const localDefault = source === "internal" && rootId === "shows" && !path;
-    const target = {rootId, path, ...(peer ? {instance:peer.instance} : {})};
-    const folders = entries.filter(item => item.kind === "folder");
-    const shows = entries.filter(isShowFile);
     const typedName = showName.trim();
     const sameName = !!activeShow && showStem(typedName) === showStem(activeShow.name.trim());
     const revision = localDefault && sameName;
@@ -69,6 +48,89 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
         setOffline(checked);
         setError(""); setStatus("");
     }
+    const acceptLabel = !offline && existingShow ? "Replace Show"
+        : sameName || !typedName ? "Save" : namingEmpty ? "Name Empty Show" : "Save as New Show";
+    return {
+        showName, editName, typedName, baseShow, setBaseShow, offline, setOffline, toggleOffline,
+        revisionName, setRevisionName, revisionLabel, revision, canNameRevision, namingEmpty,
+        existingShow, offlineAvailable, canSave, acceptLabel,
+    };
+}
+
+function ShowSaveFields({model, draft, saving, save}: {
+    model: QuickSetupModel;
+    draft: ReturnType<typeof useSaveDraft>;
+    saving: boolean;
+    save: () => Promise<void>;
+}) {
+    const {originalShow, revisionCopy} = model.view;
+    const {
+        showName, editName, typedName, baseShow, setBaseShow, offline, toggleOffline,
+        revisionName, setRevisionName, revision, canNameRevision, existingShow, offlineAvailable,
+    } = draft;
+    function submitOnEnter(event: React.KeyboardEvent<HTMLInputElement>) {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void save();
+    }
+    return <div className="show-save-fields">
+        <TextField label="Show name" labelPlacement="side" clearable className="show-name-input"
+            autoFocus value={showName} onValueChange={editName} onKeyDown={submitOnEnter}
+            placeholder="Show name" aria-label="Show name" disabled={saving} />
+        <TextField label="Revision name" labelPlacement="side" clearable={canNameRevision}
+            value={offline ? `Offline copy: ${typedName}` : canNameRevision ? revisionName : ""}
+            onValueChange={setRevisionName} onKeyDown={submitOnEnter}
+            placeholder={revision ? "Optional, defaults to date and time" : canNameRevision ? "Optional" : "Internal shows only"}
+            aria-label="Revision name" disabled={saving || !canNameRevision} />
+        {existingShow && <p className="show-save-replace-note" role="note">{offline
+            ? "This name is taken. Choose another name for the offline copy."
+            : `${existingShow.name} already exists here. Saving asks before replacing it.`}</p>}
+        {offline && <p className="show-save-copy-note">Keep the original open and create a copy you can merge back later.</p>}
+        <div className="show-row-actions">
+            {revisionCopy && revision && (originalShow
+                ? <Button disabled={saving} onClick={() => model.actions.requestOverwrite(originalShow)}>Overwrite Original Show</Button>
+                : <span>The original show is no longer available.</span>)}
+            <SwitchField bare className="show-save-offline" label="Take Offline Copy" offLabel="Off" onLabel="On" checked={offline}
+                disabled={saving || (!offline && !offlineAvailable)}
+                onChange={event => toggleOffline(event.target.checked)} />
+            <SwitchField bare className="show-save-template" label="Save as Template" offLabel="Off" onLabel="On" checked={!offline && baseShow}
+                disabled={saving || offline || Boolean(revision)} onChange={event => setBaseShow(event.target.checked)} />
+        </div>
+    </div>;
+}
+
+/** Save destinations are confined server folders, including mounted shares and discovered desks. */
+export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
+    const files = useFiles();
+    const lifecycle = model.authorities.lifecycle;
+    const dialogs = model.dialogs;
+    const {activeShow} = model.view;
+    const {takeOfflineCopy} = model.authorities.selectiveImport;
+    const [source, setSource] = useState<Source>("internal");
+    const [roots, setRoots] = useState<FileRoot[]>([]);
+    const [peer, setPeer] = useState<NetworkShowPeer | null>(null);
+    const [rootId, setRootId] = useState("shows");
+    const [path, setPath] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [locationOpen, setLocationOpen] = useState(false);
+    const [folderDraft, setFolderDraft] = useState<string | null>(null);
+    const [replaceTarget, setReplaceTarget] = useState<FileEntry | null>(null);
+    const [error, setError] = useState("");
+    const {entries, peers, remoteRoots, reading, reread} = useDestinationListing({files, lifecycle, source, peer, rootId, path, locationOpen, setRootId, setError});
+    const [status, setStatus] = useState("");
+    const [exported, setExported] = useState<MvrExportReport | null>(null);
+    const busy = (locationOpen && reading) || saving;
+    const availableRoots = peer ? remoteRoots : roots.filter(root =>
+        (source === "internal" ? root.id === "shows" : source === "usb" ? root.removable && !root.network : root.network));
+    const root = availableRoots.find(item => item.id === rootId);
+    const localDefault = source === "internal" && rootId === "shows" && !path;
+    const target = {rootId, path, ...(peer ? {instance:peer.instance} : {})};
+    const folders = entries.filter(item => item.kind === "folder");
+    const shows = entries.filter(isShowFile);
+    const draft = useSaveDraft(model, {source, root, localDefault, shows, busy, setError, setStatus});
+    const {typedName, revision, offline, canSave, existingShow, namingEmpty, canNameRevision,
+        revisionLabel, baseShow, acceptLabel} = draft;
     const close = () => {if (!saving) dialogs.setSaveAsOpen(false);};
 
     useEffect(() => {
@@ -80,7 +142,7 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
         setPath(next); setFolderDraft(null); setStatus("");
     }
     function switchSource(next: Source, driveId?: string) {
-        if (next === "network") setOffline(false);
+        if (next === "network") draft.setOffline(false);
         setSource(next); setPeer(null); setPath(""); setStatus(""); setExported(null); setFolderDraft(null); setLocationOpen(true);
         setRootId(next === "internal" ? "shows" : next === "usb" ? driveId ?? roots.find(item => item.removable && !item.network)?.id ?? "" : "");
     }
@@ -146,17 +208,11 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
         };
         return () => {dialogs.closeSave.current = null;};
     });
-    function submitOnEnter(event: React.KeyboardEvent<HTMLInputElement>) {
-        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        void save();
-    }
     async function exportMvr() {
         if (!root?.writable || busy) return;
         setSaving(true); setError(""); setExported(null); setStatus("Exporting MVR…");
         try {
-            const saved = await lifecycle!.exportMvrFile(showName.trim() || model.view.activeShow?.name || "Show", target);
+            const saved = await lifecycle!.exportMvrFile(typedName || activeShow?.name || "Show", target);
             setExported({...saved, location: peer?.name ?? root.label}); setStatus("");
         } catch(reason) {setError(formatErrorDetails(reason));setStatus("");}
         finally {setSaving(false);}
@@ -166,8 +222,6 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
     const title = namingEmpty ? "Name Empty Show" : "Save Show";
     const browsingDestinations = source === "network" && !rootId && !peer;
     const canCreateFolder = Boolean(root?.writable) && !peer && !browsingDestinations;
-    const acceptLabel = !offline && existingShow ? "Replace Show"
-        : sameName || !typedName ? "Save" : namingEmpty ? "Name Empty Show" : "Save as New Show";
     return <><ModalFrame title={title} ariaLabel="Save show" dialogClassName="nested-modal save-show-modal"
         closeLabel="Close Save Show" closeDisabled={saving} policy={{escape:!saving && !replaceTarget,backdrop:!saving && !replaceTarget}} onClose={close}
         groups={[{id:"export",actions:[{id:"export-mvr",label:"Export MVR",disabled:busy || !root?.writable || !model.view.activeShow,onPress:()=>void exportMvr()}]},{id:"save-source",actions:[{id:"source",kind:"dropdown",ariaLabel:`Source: ${sourceLabel}`,label:<>Source: {sourceLabel} <span aria-hidden="true">⌄</span></>,disabled:busy,
@@ -183,34 +237,11 @@ export function ShowSaveBrowser({model}: {model: QuickSetupModel}) {
                 <span aria-hidden="true">{locationOpen ? "▴" : "▾"}</span>
             </Button>
             {locationOpen && <SaveDestinationPanel panel={{source, peer, peers, availableRoots, root, rootId, path, folders, shows, existingShow, reading, busy, saving, error, folderDraft, browsingDestinations, canCreateFolder,
-                navigate, setRootId, setPeer, setFolderDraft, createFolder:()=>void createFolder(), chooseShow:(show:FileEntry)=>{editName(showStem(show.name));setStatus("");}, newFolder:()=>{setFolderDraft("");setStatus("");}}} />}
+                navigate, setRootId, setPeer, setFolderDraft, createFolder:()=>void createFolder(), chooseShow:(show:FileEntry)=>draft.editName(showStem(show.name)), newFolder:()=>{setFolderDraft("");setStatus("");}}} />}
             </div>
             {error && !locationOpen && <ErrorAlert as="p" className="show-browser-error" role="alert">{error}</ErrorAlert>}{status && <p className="show-save-message" role="status">{status}</p>}
             {exported && <MvrExportSummary report={exported} onDismiss={() => setExported(null)} />}
-            <div className="show-save-fields">
-                <TextField label="Show name" labelPlacement="side" clearable className="show-name-input"
-                    autoFocus value={showName} onValueChange={editName} onKeyDown={submitOnEnter}
-                    placeholder="Show name" aria-label="Show name" disabled={saving} />
-                <TextField label="Revision name" labelPlacement="side" clearable={canNameRevision}
-                    value={offline ? `Offline copy: ${typedName}` : canNameRevision ? revisionName : ""}
-                    onValueChange={setRevisionName} onKeyDown={submitOnEnter}
-                    placeholder={revision ? "Optional, defaults to date and time" : canNameRevision ? "Optional" : "Internal shows only"}
-                    aria-label="Revision name" disabled={saving || !canNameRevision} />
-                {existingShow && <p className="show-save-replace-note" role="note">{offline
-                    ? "This name is taken. Choose another name for the offline copy."
-                    : `${existingShow.name} already exists here. Saving asks before replacing it.`}</p>}
-                {offline && <p className="show-save-copy-note">Keep the original open and create a copy you can merge back later.</p>}
-                <div className="show-row-actions">
-                    {revisionCopy && revision && (originalShow
-                        ? <Button disabled={saving} onClick={() => model.actions.requestOverwrite(originalShow)}>Overwrite Original Show</Button>
-                        : <span>The original show is no longer available.</span>)}
-                    <SwitchField bare className="show-save-offline" label="Take Offline Copy" offLabel="Off" onLabel="On" checked={offline}
-                        disabled={saving || (!offline && !offlineAvailable)}
-                        onChange={event => toggleOffline(event.target.checked)} />
-                    <SwitchField bare className="show-save-template" label="Save as Template" offLabel="Off" onLabel="On" checked={!offline && baseShow}
-                        disabled={saving || offline || Boolean(revision)} onChange={event => setBaseShow(event.target.checked)} />
-                </div>
-            </div>
+            <ShowSaveFields model={model} draft={draft} saving={saving} save={save} />
         </div>
     </ModalFrame>
     {replaceTarget && <ReplaceShowConfirmation name={replaceTarget.name} location={`${peer?.name ?? root?.label ?? ""} / ${path || ""}`} saving={saving} busy={busy} onCancel={()=>setReplaceTarget(null)} onReplace={()=>void save(true)} />}
