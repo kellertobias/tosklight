@@ -4,7 +4,9 @@ Switch the lower control section to Playbacks. An ordinary tap or click on Speed
 
 Tap tempo keeps a rolling calculation bucket. When the currently shown or calculated speed is 10 BPM or faster, a gap longer than 10 seconds makes the later tap the first tap of a new bucket. Below 10 BPM, that reset gap is longer than 30 seconds instead. The previous speed remains shown until the new bucket has enough taps to calculate a replacement.
 
-Choose the microphone once under **Desk Setup > Network & Inputs > Sound > Sound input**. Permission and the selected device ID stay in this browser, scoped to the desk rather than to an individual Speed Group. They are never written into the show, so another machine or browser starts unassigned instead of trying to open a device that may not exist there. If a saved local input still exists when the application reconnects, the browser resumes capture for Speed Groups that use Sound to Light.
+Choose the microphone under **Audio input on this desk** in Sound to Light or under **Desk Setup > Network & Inputs > Sound > Sound input**. Changing the input takes effect immediately for all Speed Groups on this desk, even before you apply the group's tempo settings. **System default input** uses the microphone selected by your operating system. **Not assigned** stops local capture. Microphone permission and input selection stay local to this desk and browser. Another machine starts unassigned. On reconnect, groups using Sound to Light resume capture from the saved input when available.
+
+If **Input level** stays at zero, check microphone permission, the selected device and input gain. If that meter moves but **Selected band** stays quiet, try **Full range** before narrowing the frequency region.
 
 Each Speed Group source is exactly one of **Manual**, **Speed Group**, or **Sound to Light**. Manual hides source-specific settings. Speed Group follows another group; the current group is excluded and the desk rejects direct or indirect reference cycles. Sound to Light exposes the analysis settings and live feedback below.
 

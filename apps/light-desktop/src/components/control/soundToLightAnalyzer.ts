@@ -233,22 +233,24 @@ export class SoundToLightAudioAnalyzer {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      this.stream = stream;
       const context = new Context();
+      this.context = context;
       const source = context.createMediaStreamSource(stream);
       const analyser = context.createAnalyser();
       analyser.fftSize = 2_048;
       analyser.smoothingTimeConstant = 0.2;
       source.connect(analyser);
-      this.stream = stream;
-      this.context = context;
       this.source = source;
       this.analyser = analyser;
       stream.getAudioTracks().forEach((track) => track.addEventListener("ended", () => {
         if (this.stopped) return;
+        this.stop();
         this.onStatus({ phase: "source_missing", message: "The selected audio input was disconnected.", observation: null });
         this.reportUnavailable();
       }, { once: true }));
       if (context.state === "suspended") await context.resume();
+      if (this.stopped || this.context !== context) return;
       this.onStatus({ phase: "capturing", message: "Audio input is available and being analyzed.", observation: null });
       const timeDomain = new Float32Array(analyser.fftSize);
       const frequencyDomain = new Uint8Array(analyser.frequencyBinCount);
@@ -268,7 +270,9 @@ export class SoundToLightAudioAnalyzer {
         this.onObservation(observation);
         this.onStatus({
           phase: "capturing",
-          message: observation.usable_signal ? "Usable signal detected." : "Input is connected, but the selected band is quiet.",
+          message: observation.usable_signal ? "Usable signal detected."
+            : observation.level < 0.01 ? "Input is connected, but the microphone level is low. Check the selected input and gain."
+            : "Input is connected, but the selected band is quiet.",
           observation,
         });
       };
@@ -276,6 +280,7 @@ export class SoundToLightAudioAnalyzer {
       this.timer = window.setInterval(sample, 100);
     } catch (reason) {
       if (this.stopped) return;
+      this.stop();
       const error = reason as DOMException;
       const denied = error?.name === "NotAllowedError" || error?.name === "SecurityError";
       const missing = error?.name === "NotFoundError" || error?.name === "OverconstrainedError";

@@ -2,15 +2,14 @@ import { formatErrorDetails } from "@tosklight/ui";
 import { ErrorAlert } from "@tosklight/ui";
 import {
 	Button,
-	FormField,
 	FormLayout,
-	Input,
 	ModalRegistration,
 	ModalTitleBar,
 	NumberField,
 	SelectField,
 } from "@tosklight/ui";
-import { useEffect, useState } from "react";
+import { HorizontalFaderField } from "@tosklight/ui/faders";
+import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
 	FrequencyPreset,
@@ -21,7 +20,7 @@ import type {
 	SpeedGroupSoundState,
 	SpeedGroupSource,
 } from "../../api/types";
-import type { SoundCaptureStatus } from "./soundToLightAnalyzer";
+import type { AudioInputDevice, SoundCaptureStatus } from "./soundToLightAnalyzer";
 import { formatSpeedGroupBpm } from "./speedGroupFormatting";
 import "./SoundToLightModal.css";
 
@@ -71,6 +70,8 @@ function sourceLabel(state: SpeedGroupSoundState) {
 function validationError(configuration: SoundToLightConfig) {
 	if (configuration.frequency.type === "custom") {
 		if (
+			!Number.isInteger(configuration.frequency.low_hz) ||
+			!Number.isInteger(configuration.frequency.high_hz) ||
 			configuration.frequency.low_hz < 20 ||
 			configuration.frequency.high_hz > 20_000 ||
 			configuration.frequency.low_hz >= configuration.frequency.high_hz
@@ -96,17 +97,20 @@ function validationError(configuration: SoundToLightConfig) {
 	)
 		return "Smoothing must stay between 0 and 0.99.";
 	if (
+		!Number.isFinite(configuration.minimum_bpm) ||
+		!Number.isFinite(configuration.maximum_bpm) ||
 		configuration.minimum_bpm < 0.1 ||
 		configuration.maximum_bpm > 999 ||
 		configuration.minimum_bpm >= configuration.maximum_bpm
 	)
 		return "Minimum BPM must be lower than maximum BPM, within 0.1–999.";
 	if (
+		!Number.isInteger(configuration.signal_hold_millis) ||
 		configuration.signal_hold_millis < 0 ||
 		configuration.signal_hold_millis > 60_000
 	)
 		return "Signal hold must stay between 0 and 60 seconds.";
-	if (configuration.multiplier < 0.125 || configuration.multiplier > 8)
+	if (!Number.isFinite(configuration.multiplier) || configuration.multiplier < 0.125 || configuration.multiplier > 8)
 		return "Multiplier must stay between 0.125× and 8×.";
 	return null;
 }
@@ -130,41 +134,76 @@ function Meter({ label, value }: { label: string; value: number }) {
 	);
 }
 
-function RangeField({
-	label,
-	value,
-	minimum,
-	maximum,
-	step,
-	unit,
-	onChange,
+function SoundNumberField({
+	value, min, max, precision = 0, onValueChange, ...field
 }: {
 	label: string;
+	"aria-label": string;
 	value: number;
-	minimum: number;
-	maximum: number;
-	step: number;
+	min: number;
+	max: number;
+	precision?: number;
+	step?: number;
 	unit: string;
-	onChange: (value: number) => void;
+	onValueChange(value: number): void;
 }) {
+	// Allow partial typing below the lower bound (e.g. "1" on the way to 120 Hz).
+	// Only a bounded, rounded number reaches live analysis or the portable settings.
+	const [partial, setPartial] = useState<string | null>(null);
+	const digits = String(Math.floor(max)).length + (precision ? precision + 1 : 0);
+	const change = (text: string) => {
+		const parsed = Number(text);
+		if (!text || !Number.isFinite(parsed) || parsed < min) {
+			setPartial(text);
+			return;
+		}
+		setPartial(null);
+		const scale = 10 ** precision;
+		onValueChange(Math.min(max, Math.round(parsed * scale) / scale));
+	};
 	return (
-		<FormField label={label}>
-			<div className="sound-range-field">
-				<Input
-					type="range"
-					aria-label={label}
-					min={minimum}
-					max={maximum}
-					step={step}
-					value={value}
-					onChange={(event) => onChange(Number(event.target.value))}
-				/>
-				<output>
-					{value}
-					{unit}
-				</output>
-			</div>
-		</FormField>
+		<NumberField
+			{...field}
+			min={min}
+			max={max}
+			allowDecimal={precision > 0}
+			maxLength={digits}
+			value={partial ?? Number(value.toFixed(precision))}
+			onChangeCapture={(event) => {
+				const input = event.currentTarget;
+				if (!precision) input.value = input.value.split(/[.,]/)[0];
+				else if (input.value.includes(",")) input.value = input.value.replace(",", ".");
+			}}
+			onValueChange={change}
+			onBlur={() => setPartial(null)}
+			onKeyboardCommit={() => setPartial(null)}
+		/>
+	);
+}
+
+function DeskAudioInput({
+	devices = [], deviceId = "", onDeviceChange, unavailable,
+}: Pick<SoundToLightModalProps, "devices" | "deviceId" | "onDeviceChange"> & {
+	unavailable: boolean;
+}) {
+	if (!onDeviceChange) return null;
+	const options = [
+		{ value: "", label: "Not assigned" },
+		{ value: "default", label: "System default input" },
+		...devices
+			.filter(({ deviceId }) => deviceId && deviceId !== "default")
+			.map(({ deviceId, label }) => ({ value: deviceId, label })),
+	];
+	if (!options.some((option) => option.value === deviceId))
+		options.push({ value: deviceId, label: unavailable ? "Saved input (unavailable)" : "Saved input" });
+	return (
+		<SelectField
+			label="Audio input on this desk"
+			value={deviceId}
+			options={options}
+			onChange={onDeviceChange}
+			description="Shared by all Speed Groups. Changes apply immediately."
+		/>
 	);
 }
 
@@ -172,6 +211,7 @@ function SoundToLightFields({
 	group,
 	state,
 	capture,
+	audioInput,
 	draft,
 	source,
 	frequency,
@@ -187,6 +227,7 @@ function SoundToLightFields({
 	group: SpeedGroupId;
 	state: SpeedGroupSoundState;
 	capture: SoundCaptureStatus;
+	audioInput: ReactNode;
 	draft: SoundToLightConfig;
 	source: SpeedGroupSource;
 	frequency: FrequencyPreset | "custom";
@@ -246,7 +287,7 @@ function SoundToLightFields({
 			/>
 			{source.type === "sound_to_light" && (
 				<SoundConfigurationFields
-					{...{ state, capture, draft, onUpdate, onCustomFrequencyChange }}
+					{...{ state, capture, audioInput, draft, onUpdate, onCustomFrequencyChange }}
 				/>
 			)}
 		</>
@@ -327,6 +368,7 @@ function SoundLivePanel({
 type ConfigurationFieldsProps = {
 	state: SpeedGroupSoundState;
 	capture: SoundCaptureStatus;
+	audioInput: ReactNode;
 	draft: SoundToLightConfig;
 	onUpdate: <Key extends keyof SoundToLightConfig>(
 		key: Key,
@@ -338,6 +380,7 @@ type ConfigurationFieldsProps = {
 function SoundConfigurationFields({
 	state,
 	capture,
+	audioInput,
 	draft,
 	onUpdate,
 	onCustomFrequencyChange,
@@ -347,6 +390,7 @@ function SoundConfigurationFields({
 	return (
 		<>
 			<div className="sound-status-grid" aria-label="Audio status">
+				{audioInput}
 				<article className={`status-${capture.phase}`}>
 					<small>Audio source</small>
 					<strong>{captureLabel(capture)}</strong>
@@ -359,9 +403,31 @@ function SoundConfigurationFields({
 			<p className="sound-capture-message">{capture.message}</p>
 			<FormLayout
 				columns={2}
-				minColumnWidth={250}
+				minColumnWidth={300}
 				className="sound-configuration-grid"
 			>
+				{draft.frequency.type === "custom" && (
+					<>
+						<SoundNumberField
+							label="Low frequency"
+							aria-label="Custom low frequency"
+							value={draft.frequency.low_hz}
+							min={20}
+							max={draft.frequency.high_hz - 1}
+							unit="Hz"
+							onValueChange={(low_hz) => onCustomFrequencyChange({ low_hz })}
+						/>
+						<SoundNumberField
+							label="High frequency"
+							aria-label="Custom high frequency"
+							value={draft.frequency.high_hz}
+							min={draft.frequency.low_hz + 1}
+							max={20_000}
+							unit="Hz"
+							onValueChange={(high_hz) => onCustomFrequencyChange({ high_hz })}
+						/>
+					</>
+				)}
 				<SelectField
 					label="Analysis"
 					value="tempo_bpm"
@@ -369,113 +435,79 @@ function SoundConfigurationFields({
 					options={[{ value: "tempo_bpm", label: "Tempo / BPM" }]}
 					onChange={() => undefined}
 				/>
-				{draft.frequency.type === "custom" && (
-					<div className="sound-custom-frequency">
-						<NumberField
-							label="Low frequency"
-							aria-label="Custom low frequency"
-							value={draft.frequency.low_hz}
-							min={20}
-							max={19_999}
-							unit="Hz"
-							onValueChange={(value) =>
-								onCustomFrequencyChange({ low_hz: Number(value) })
-							}
-						/>
-						<NumberField
-							label="High frequency"
-							aria-label="Custom high frequency"
-							value={draft.frequency.high_hz}
-							min={21}
-							max={20_000}
-							unit="Hz"
-							onValueChange={(value) =>
-								onCustomFrequencyChange({ high_hz: Number(value) })
-							}
-						/>
-					</div>
-				)}
-				<RangeField
+				<HorizontalFaderField
 					label="Input gain"
 					value={draft.input_gain_db}
 					minimum={-60}
 					maximum={60}
 					step={1}
-					unit=" dB"
+					display={Number(draft.input_gain_db.toFixed(1)) + " dB"}
+					exactInput={{ unit: "dB" }}
 					onChange={(value) => onUpdate("input_gain_db", value)}
 				/>
-				<RangeField
+				<HorizontalFaderField
 					label="Confidence threshold"
 					value={draft.confidence_threshold}
 					minimum={0}
 					maximum={1}
 					step={0.01}
-					unit=""
+					displayFormat="decimal"
+					exactInput={{}}
 					onChange={(value) => onUpdate("confidence_threshold", value)}
 				/>
-				<RangeField
+				<HorizontalFaderField
 					label="Tempo smoothing"
 					value={draft.smoothing}
 					minimum={0}
 					maximum={0.99}
 					step={0.01}
-					unit=""
+					displayFormat="decimal"
+					exactInput={{}}
 					onChange={(value) => onUpdate("smoothing", value)}
 				/>
-				<NumberField
+				<SoundNumberField
 					label="Minimum accepted tempo"
 					aria-label="Minimum accepted BPM"
 					value={draft.minimum_bpm}
 					min={0.1}
-					max={998}
-					step={1}
-					allowDecimal
+					max={Math.round(draft.maximum_bpm * 10 - 1) / 10}
+					step={0.1}
+					precision={1}
 					unit="BPM"
-					onChange={(event) =>
-						onUpdate("minimum_bpm", Number(event.target.value))
-					}
+					onValueChange={(value) => onUpdate("minimum_bpm", value)}
 				/>
-				<NumberField
+				<SoundNumberField
 					label="Maximum accepted tempo"
 					aria-label="Maximum accepted BPM"
 					value={draft.maximum_bpm}
-					min={0.2}
+					min={Math.round(draft.minimum_bpm * 10 + 1) / 10}
 					max={999}
-					step={1}
-					allowDecimal
+					step={0.1}
+					precision={1}
 					unit="BPM"
-					onChange={(event) =>
-						onUpdate("maximum_bpm", Number(event.target.value))
-					}
+					onValueChange={(value) => onUpdate("maximum_bpm", value)}
 				/>
-				<NumberField
+				<SoundNumberField
 					label="Signal-loss hold"
 					aria-label="Signal hold seconds"
 					value={draft.signal_hold_millis / 1_000}
 					min={0}
 					max={60}
 					step={0.5}
-					allowDecimal
+					precision={3}
 					unit="s"
-					onChange={(event) =>
-						onUpdate(
-							"signal_hold_millis",
-							Math.round(Number(event.target.value) * 1_000),
-						)
-					}
+					onValueChange={(seconds) => onUpdate("signal_hold_millis", Math.round(seconds * 1_000))}
 				/>
-				<NumberField
+				<SoundNumberField
 					label="Sound speed ratio"
 					aria-label="Sound multiplier"
 					value={draft.multiplier}
 					min={0.125}
 					max={8}
 					step={0.125}
-					allowDecimal
+					precision={3}
 					unit="×"
-					onChange={(event) =>
-						onUpdate("multiplier", Number(event.target.value))
-					}
+					onValueChange={(value) => onUpdate("multiplier", value)}
 				/>
 			</FormLayout>
 		</>
@@ -537,7 +569,7 @@ interface SoundToLightModalProps {
 	state: SpeedGroupSoundState;
 	capture: SoundCaptureStatus;
 	permission?: unknown;
-	devices?: unknown[];
+	devices?: readonly AudioInputDevice[];
 	deviceId?: string;
 	onDeviceChange?: (deviceId: string) => void;
 	onRefreshInputs?: () => Promise<void>;
@@ -644,6 +676,10 @@ export function SoundToLightModal({
 	group,
 	state,
 	capture,
+	devices,
+	deviceId,
+	onDeviceChange,
+	permission,
 	controllerError,
 	onPreview,
 	onSave,
@@ -727,6 +763,12 @@ export function SoundToLightModal({
 	const requestClose = () => (dirty ? setConfirmClose(true) : onClose());
 	return createPortal(
 		<SoundToLightDialog
+			audioInput={<DeskAudioInput
+				devices={devices}
+				deviceId={deviceId}
+				onDeviceChange={onDeviceChange}
+				unavailable={capture.phase === "source_missing" || permission === "granted"}
+			/>}
 			{...{
 				group,
 				state,
@@ -747,6 +789,7 @@ function SoundToLightDialog({
 	group,
 	state,
 	capture,
+	audioInput,
 	controllerError,
 	onClose,
 	controller,
@@ -758,6 +801,7 @@ function SoundToLightDialog({
 	"group" | "state" | "capture" | "controllerError" | "onClose"
 > & {
 	controller: ReturnType<typeof useSoundToLightDraft>;
+	audioInput: ReactNode;
 	action(input: SpeedGroupActionInput): Promise<void>;
 	apply(closeAfterSave?: boolean): Promise<void>;
 	requestClose(): void;
@@ -845,6 +889,7 @@ function SoundToLightDialog({
 						group={group}
 						state={state}
 						capture={capture}
+						audioInput={audioInput}
 						draft={draft}
 						source={source}
 						frequency={frequency}

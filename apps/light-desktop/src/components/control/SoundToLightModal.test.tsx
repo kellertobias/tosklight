@@ -88,7 +88,7 @@ describe("SoundToLightModal", () => {
     fireEvent.click(within(numberPad).getByRole("button", { name: "4" }));
     fireEvent.click(within(numberPad).getByRole("button", { name: "0" }));
     fireEvent.click(within(numberPad).getByRole("button", { name: "ENTER" }));
-    fireEvent.change(screen.getByLabelText("Input gain"), { target: { value: "6" } });
+    fireEvent.input(screen.getByLabelText("Input gain"), { target: { value: "6" } });
     fireEvent.change(screen.getByLabelText("Sound multiplier"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
@@ -104,6 +104,134 @@ describe("SoundToLightModal", () => {
     expect(saved).not.toHaveProperty("deviceId");
     expect(onSave.mock.calls[0][1]).toEqual({ type: "sound_to_light" });
     expect(onPreview).toHaveBeenCalledWith("A", expect.objectContaining({ enabled: true }));
+  });
+
+  function renderSoundSettings(overrides: Partial<SoundToLightConfig> = {}) {
+    const onPreview = vi.fn();
+    const onSave = vi.fn(async () => state);
+    render(<SoundToLightModal
+      group="A"
+      state={{ ...state, configuration: {
+        ...configuration, enabled: true, frequency: { type: "custom", low_hz: 60, high_hz: 180 }, ...overrides,
+      } }}
+      capture={inactiveCaptureStatus}
+      onPreview={onPreview}
+      onSave={onSave}
+      onAction={vi.fn(async () => state)}
+      onClose={vi.fn()}
+    />);
+    return { onPreview, onSave };
+  }
+
+  it("uses the desk faders with bounded values and compact readouts", () => {
+    const { onPreview } = renderSoundSettings({
+      confidence_threshold: 0.6499999761581421,
+      smoothing: 0.3499999940395355,
+    });
+    for (const [label, min, max, step, display] of [
+      ["Input gain", "-60", "60", "1", "0 dB"],
+      ["Confidence threshold", "0", "1", "0.01", "0.65"],
+      ["Tempo smoothing", "0", "0.99", "0.01", "0.35"],
+    ]) {
+      const slider = screen.getByRole("slider", { name: label });
+      expect(slider.closest(".horizontal-touch-fader")).toHaveTextContent(display);
+      expect(slider).toHaveAttribute("min", min);
+      expect(slider).toHaveAttribute("max", max);
+      expect(slider).toHaveAttribute("step", step);
+      fireEvent.pointerDown(slider);
+      fireEvent.input(slider, { target: { value: max } });
+      fireEvent.pointerUp(slider);
+    }
+    expect(onPreview).toHaveBeenLastCalledWith("A", expect.objectContaining({
+      input_gain_db: 60, confidence_threshold: 1, smoothing: 0.99,
+    }));
+    fireEvent.keyDown(screen.getByLabelText("Input gain"), { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Set Input gain" })).toBeVisible();
+  });
+
+  it("keeps frequency and tempo bounds ordered in the preview and on Apply", async () => {
+    const { onPreview, onSave } = renderSoundSettings();
+    const fill = (name: string, value: string, expected: string) => {
+      const input = screen.getByLabelText(name);
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+      expect(input).toHaveValue(expected);
+    };
+    fill("Custom low frequency", "99999", "179");
+    fill("Custom high frequency", "21", "180");
+    fill("Custom low frequency", "4", "20");
+    fill("Custom high frequency", "99999", "20000");
+    fill("Custom low frequency", "12345.7", "12345");
+    fill("Minimum accepted BPM", "950", "239.9");
+    fill("Maximum accepted BPM", "180", "240");
+    fill("Minimum accepted BPM", "40.789123", "40.8");
+    fill("Maximum accepted BPM", "123456", "999");
+    fill("Signal hold seconds", "100", "60");
+    fill("Signal hold seconds", "3,56789", "3.568");
+    fill("Sound multiplier", "0.01", "0.125");
+    fill("Sound multiplier", "88888", "8");
+    fill("Sound multiplier", "1.234567890", "1.235");
+    for (const [, next] of onPreview.mock.calls) {
+      if (!next) continue;
+      expect(next.minimum_bpm).toBeLessThan(next.maximum_bpm);
+      expect(next.frequency.low_hz).toBeLessThan(next.frequency.high_hz);
+      expect(next.signal_hold_millis).toBeLessThanOrEqual(60_000);
+      expect(next.multiplier).toBeGreaterThanOrEqual(0.125);
+      expect(next.multiplier).toBeLessThanOrEqual(8);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      frequency: { type: "custom", low_hz: 12345, high_hz: 20000 },
+      minimum_bpm: 40.8, maximum_bpm: 999, signal_hold_millis: 3568, multiplier: 1.235,
+    }), { type: "sound_to_light" }));
+  });
+
+  it("keeps partial typing editable and constrains text lengths and steppers", () => {
+    renderSoundSettings();
+    const low = screen.getByLabelText("Custom low frequency");
+    fireEvent.change(low, { target: { value: "" } });
+    fireEvent.change(low, { target: { value: "1" } });
+    expect(low).toHaveValue("1");
+    fireEvent.change(low, { target: { value: "12" } });
+    fireEvent.change(low, { target: { value: "179" } });
+    fireEvent.blur(low);
+    fireEvent.click(within(low.closest<HTMLElement>(".ui-number-control")!).getByRole("button", { name: "Increase value" }));
+    expect(low).toHaveValue("179");
+    expect(screen.getByLabelText("Custom high frequency")).toHaveAttribute("maxlength", "5");
+    expect(screen.getByLabelText("Maximum accepted BPM")).toHaveAttribute("maxlength", "5");
+    expect(screen.getByLabelText("Signal hold seconds")).toHaveAttribute("maxlength", "6");
+    expect(screen.getByLabelText("Sound multiplier")).toHaveAttribute("maxlength", "5");
+  });
+
+  it("offers a shared desk input only for Sound to Light and preserves a missing selection", () => {
+    const onDeviceChange = vi.fn();
+    const onSave = vi.fn(async () => state);
+    render(<SoundToLightModal
+      group="A"
+      state={state}
+      capture={{ ...inactiveCaptureStatus, phase: "source_missing" }}
+      deviceId="gone"
+      devices={[
+        { deviceId: "default", label: "Duplicate default" },
+        { deviceId: "usb", label: "USB microphone" },
+      ]}
+      onDeviceChange={onDeviceChange}
+      onPreview={vi.fn()}
+      onSave={onSave}
+      onAction={vi.fn(async () => state)}
+      onClose={vi.fn()}
+    />);
+    expect(screen.queryByText("Audio input on this desk")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Manual" }));
+    fireEvent.click(screen.getByRole("option", { name: "Sound to Light" }));
+    fireEvent.click(screen.getByRole("button", { name: "Saved input (unavailable)" }));
+    expect(screen.getByRole("option", { name: "Not assigned" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "System default input" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Duplicate default" })).toBeNull();
+    expect(onDeviceChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("option", { name: "USB microphone" }));
+    expect(onDeviceChange).toHaveBeenCalledExactlyOnceWith("usb");
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("keeps Learn out of settings and exposes title actions without a Cancel footer", async () => {

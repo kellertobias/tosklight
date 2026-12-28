@@ -137,38 +137,17 @@
 	white-space: nowrap;
 }
 
-.sound-configuration-grid {
+.sound-to-light-modal .sound-configuration-grid {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--form-column-min)), 1fr));
 	padding: 12px;
 	border: 1px solid var(--line2);
 	border-radius: 8px;
 	background: var(--panel);
 }
 
-.sound-custom-frequency {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
-}
-
-.sound-range-field {
-	min-height: 42px;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 68px;
-	align-items: center;
-	gap: 8px;
-}
-
-.sound-range-field input[type="range"] {
-	width: 100%;
-	accent-color: var(--cyan);
-}
-
-.sound-range-field output {
-	padding: 6px;
-	border: 1px solid var(--line2);
-	border-radius: 5px;
-	background: #090d11;
-	color: var(--cyan);
+.sound-configuration-grid .ui-number-control > .ui-input {
+	min-width: 0;
+	padding-inline: 4px;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 }

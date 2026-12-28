@@ -80,6 +80,10 @@ export function useSpeedGroupInteraction(): SpeedGroupInteraction {
 				state={selectedState}
 				capture={sound.captures[settingsGroup] ?? inactiveCaptureStatus}
 				controllerError={sound.error}
+				deviceId={sound.deviceId}
+				permission={sound.permission}
+				devices={sound.devices}
+				onDeviceChange={sound.setDeskDevice}
 				onPreview={sound.setPreview}
 				onSave={(configuration, source) =>
 					sound.save(settingsGroup, configuration, source)

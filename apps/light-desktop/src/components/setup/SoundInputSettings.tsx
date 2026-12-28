@@ -9,12 +9,12 @@ export function SoundInputSettings() {
 	const session = useSessionSnapshot();
 	const mounted = useRef(true);
 	const [requestError, setRequestError] = useState<string | null>(null);
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
 			mounted.current = false;
-		},
-		[],
-	);
+		};
+	}, []);
 	const sound = useSoundDeviceSelection(
 		session?.desk.id ?? null,
 		mounted,
