@@ -13,10 +13,8 @@ import { observeNativeStageVisibility } from "./nativeStageVisibility";
  * interface. Where the element is, is the only thing the web layer decides — the layout owns the
  * geometry because the pane is an element in a layout, and the renderer is told.
  *
- * It is not always possible, and that is ordinary. A browser has no second process; a platform may
- * have no way to move a picture between two of them; an installation may be missing its renderer.
- * In every one of those the hook stays inactive and the caller keeps the web renderer, which is
- * why `active` is the answer rather than an error.
+ * A browser has no second process and an installation may be missing its renderer. Distinguish
+ * those cases from a desktop that is still starting or waiting for the pane to become visible.
  */
 export interface NativeStagePane {
 	/** Stable identity for routing this pane within its native window. */
@@ -25,6 +23,8 @@ export interface NativeStagePane {
 	ref: (element: HTMLElement | null) => void;
 	/** True while the native attachment exists, including when its picture is suspended. */
 	active: boolean;
+	/** What the inactive pane is waiting for before native attachment completes. */
+	pending: string | null;
 	/** What went wrong, once the desk has something to say about it. */
 	trouble: string | null;
 	/** What is drawing, for the diagnostics an operator reads. */
@@ -39,6 +39,40 @@ export interface NativeStagePane {
 const STATUS_INTERVAL = 2_000;
 const MAX_RESTARTS = 5;
 const HEALTHY_RESET_MILLIS = 30_000;
+
+/** Probe once per desktop connection, independently of pane geometry and render passes. */
+function useStageAvailability(
+	desktopBridge: ReturnType<typeof useDesktopBridge>,
+	setTrouble: (detail: string | null) => void,
+) {
+	const [available, setAvailable] = useState<boolean | null>(null);
+	useEffect(() => {
+		setTrouble(null);
+		setAvailable(null);
+		if (!desktopBridge.available) {
+			setAvailable(false);
+			setTrouble("Open this view in the ToskLight desktop app to use Stage.");
+			return;
+		}
+		let cancelled = false;
+		void desktopBridge
+			.stagePaneAvailable()
+			.then((answer) => {
+				if (cancelled) return;
+				setAvailable(answer);
+				if (!answer) setTrouble("Stage renderer unavailable. Check that the renderer is installed beside ToskLight.");
+			})
+			.catch((error) => {
+				if (cancelled) return;
+				setAvailable(false);
+				setTrouble(`Could not check the Stage renderer: ${String(error)}`);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [desktopBridge, setTrouble]);
+	return available;
+}
 
 export function useNativeStagePane(
 	enabled = true,
@@ -78,32 +112,8 @@ export function useNativeStagePane(
 	 * none of those tell this hook anything. Measuring the element covers all of them without
 	 * either side knowing the other's sizing rules.
 	 */
-	/*
-	 * Whether the desk can embed at all, asked once.
-	 *
-	 * Deliberately separate from opening. Asking is asynchronous, and when the two were one effect
-	 * every re-render tore down the pending question before it was answered — so the answer arrived
-	 * to a run that had already been cancelled, and the pane was never opened at all.
-	 */
-	const [available, setAvailable] = useState<boolean | null>(null);
-	useEffect(() => {
-		if (!desktopBridge.available) {
-			setAvailable(false);
-			return;
-		}
-		let cancelled = false;
-		void desktopBridge
-			.stagePaneAvailable()
-			.then((answer) => {
-				if (!cancelled) setAvailable(answer);
-			})
-			.catch(() => {
-				if (!cancelled) setAvailable(false);
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [desktopBridge]);
+	const available = useStageAvailability(desktopBridge, setTrouble);
+	const [opening, setOpening] = useState(false);
 
 	useEffect(() => {
 		if (!attachRequested || !element || !available) return;
@@ -118,7 +128,10 @@ export function useNativeStagePane(
 			() => { if (!disposed) setActive(true); },
 			(error) => { if (!disposed) setTrouble(String(error)); });
 		const visibility = observeNativeStageVisibility(element, () => enabledRef.current,
-			(geometry, visible) => attachment.update(geometry, visible));
+			(geometry, visible) => {
+				if (visible) setOpening(true);
+				attachment.update(geometry, visible);
+			});
 		refreshVisibility.current = visibility.report;
 		void desktopBridge.onCurrentWindowMoved(visibility.report).then((unsubscribe) => {
 			if (disposed) unsubscribe(); else unsubscribeMove = unsubscribe;
@@ -129,6 +142,7 @@ export function useNativeStagePane(
 			if (refreshVisibility.current === visibility.report) refreshVisibility.current = null;
 			unsubscribeMove?.();
 			setActive(false);
+			setOpening(false);
 			attachment.dispose();
 		};
 	}, [element, attachRequested, available, desktopBridge, paneId, live3d, restart]);
@@ -175,6 +189,13 @@ export function useNativeStagePane(
 		id: paneId,
 		ref: setElement,
 		active,
+		pending: !enabled || active || trouble || available === false
+			? null
+			: available === null
+				? "Waiting for the desktop to check the Stage renderer."
+				: opening
+					? "Waiting for the desktop to open the Stage renderer."
+					: "Waiting for the Stage pane to become visible.",
 		trouble,
 		renderer,
 		reportError,

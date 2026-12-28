@@ -74,9 +74,9 @@ export function StageRendererView({
 			/>
 			{active && !pane.active && (
 				<div className="stage-unavailable" role="status">
-					<strong>No Stage on this screen</strong>
+					<strong>{pane.pending ? "Starting Stage" : "No Stage on this screen"}</strong>
 					<span>
-						{pane.trouble ??
+						{pane.pending ?? pane.trouble ??
 							"This screen cannot draw a Stage. The rig, the Programmer and DMX output are unaffected."}
 					</span>
 				</div>

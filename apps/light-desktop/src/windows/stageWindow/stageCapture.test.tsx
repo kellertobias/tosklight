@@ -20,7 +20,7 @@ const bridge: DesktopBridge = { ...browserDesktopBridge, available: true,
 };
 function Harness({ id = "live", preload = false, enabled = true }: { id?: string; preload?: boolean; enabled?: boolean }) {
 	const capture = useStageCapture(id, enabled, capturePicture({ followPreload: preload }));
-	return <section data-testid={id}><NativeStageSurface pane={{ id, active: enabled, ref: () => {}, trouble: null, renderer: "test", send: paneInput }} />
+	return <section data-testid={id}><NativeStageSurface pane={{ id, active: enabled, ref: () => {}, pending: null, trouble: null, renderer: "test", send: paneInput }} />
 		<StageCaptureControls capture={capture} paneId={id} followPreload={preload} /></section>;
 }
 function mount(children = <Harness />, desktop = bridge) {

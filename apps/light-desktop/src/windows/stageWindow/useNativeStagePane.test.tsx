@@ -60,6 +60,7 @@ function Probe({ enabled = true }: { enabled?: boolean }) {
 			data-testid="pane"
 			data-active={pane.active ? "yes" : "no"}
 			data-trouble={pane.trouble ?? ""}
+			data-pending={pane.pending ?? ""}
 		/>
 	);
 }
@@ -73,7 +74,6 @@ afterEach(() => {
 
 describe("useNativeStagePane", () => {
 
-	/** The whole point of the switch: no native pane means the web renderer keeps drawing. */
 	it("stays inactive where the desk cannot draw the Stage itself", async () => {
 		const openStagePane = vi.fn(async () => undefined);
 		bridge.current = stubBridge({
@@ -81,13 +81,45 @@ describe("useNativeStagePane", () => {
 			openStagePane,
 		});
 		const { getByTestId } = render(<Probe />);
-		await waitFor(() =>
-			expect(getByTestId("pane")).toHaveAttribute("data-active", "no"),
-		);
+		await waitFor(() => expect(getByTestId("pane").dataset.trouble).toContain("installed beside ToskLight"));
+		expect(getByTestId("pane")).toHaveAttribute("data-active", "no");
+		expect(getByTestId("pane")).toHaveAttribute("data-pending", "");
 		expect(openStagePane).not.toHaveBeenCalled();
 	});
 
-	it("keeps the web renderer active and reports a refused native surface without retrying", async () => {
+	it("reports a rejected desktop check instead of discarding the diagnostic", async () => {
+		bridge.current = stubBridge({ stagePaneAvailable: async () => { throw new Error("IPC unavailable"); } });
+		const view = render(<Probe />);
+		await waitFor(() => expect(view.getByTestId("pane").dataset.trouble).toContain("IPC unavailable"));
+		expect(view.getByTestId("pane").dataset.pending).toBe("");
+		expect(bridge.current.openStagePane).not.toHaveBeenCalled();
+	});
+
+	it("distinguishes a pending desktop check, hidden pane and renderer startup from failure", async () => {
+		let resolveCheck!: (available: boolean) => void;
+		let finishOpen!: () => void;
+		visibility.mockReturnValue("hidden");
+		bridge.current = stubBridge({
+			stagePaneAvailable: () => new Promise<boolean>((resolve) => { resolveCheck = resolve; }),
+			openStagePane: () => new Promise<void>((resolve) => { finishOpen = resolve; }),
+		});
+		const view = render(<Probe />);
+		const pane = view.getByTestId("pane");
+		expect(pane.dataset.pending).toContain("check");
+		await act(async () => resolveCheck(true));
+		expect(pane.dataset.pending).toContain("become visible");
+		await act(async () => {
+			visibility.mockReturnValue("visible");
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		expect(pane.dataset.pending).toContain("open");
+		expect(pane.dataset.trouble).toBe("");
+		await act(async () => finishOpen());
+		expect(pane.dataset.active).toBe("yes");
+		expect(pane.dataset.pending).toBe("");
+	});
+
+	it("reports a refused native surface without retrying", async () => {
 		const detail = "the desk's window could not configure its Stage surface: Invalid surface";
 		const openStagePane = vi.fn(async () => { throw new Error(detail); });
 		bridge.current = stubBridge({ openStagePane });
@@ -104,8 +136,9 @@ describe("useNativeStagePane", () => {
 	it("never asks a bridge that is not a desktop", async () => {
 		const stagePaneAvailable = vi.fn(async () => true);
 		bridge.current = stubBridge({ available: false, stagePaneAvailable });
-		render(<Probe />);
-		await waitFor(() => expect(stagePaneAvailable).not.toHaveBeenCalled());
+		const view = render(<Probe />);
+		expect(view.getByTestId("pane").dataset.trouble).toContain("desktop app");
+		expect(stagePaneAvailable).not.toHaveBeenCalled();
 	});
 
 	it("reports where the pane is and takes it back down again", async () => {

@@ -147,8 +147,10 @@ pub(crate) fn hide_console_screen(app: tauri::AppHandle, screen_id: String) -> R
     Ok(())
 }
 
+// WebView2 needs the Windows UI thread to process callbacks while add_child waits.
+// A synchronous Tauri command runs on that same thread and can deadlock here.
 #[tauri::command]
-pub(crate) fn open_console_screen(
+pub(crate) async fn open_console_screen(
     app: tauri::AppHandle,
     screen_id: String,
     title: String,
@@ -231,6 +233,7 @@ pub(crate) fn open_console_screen(
     }
     let mut builder = tauri::window::WindowBuilder::new(&app, &label)
         .title(title)
+        .visible(!cfg!(target_os = "windows"))
         .inner_size(1200.0, 800.0)
         .resizable(true)
         .background_color(tauri::window::Color(0x07, 0x09, 0x0c, 0xff))
@@ -245,24 +248,45 @@ pub(crate) fn open_console_screen(
         let position = monitor.position();
         builder = builder.position(f64::from(position.x) + 20.0, f64::from(position.y) + 20.0);
     }
-    // Attach the child before native fullscreen begins its asynchronous content resize.
     let window = builder.build().map_err(|error| error.to_string())?;
+    let result =
+        attach_screen_webview(&window, &label, &screen_id, attachment.as_ref(), fullscreen);
+    finish_new_screen(result, || window.destroy())
+}
+
+// A failed child must not leave a blank native window that subsequent opens
+// mistake for a screen. Destroy bypasses the normal operator close handler.
+fn finish_new_screen(
+    result: Result<(), String>,
+    destroy: impl FnOnce() -> tauri::Result<()>,
+) -> Result<(), String> {
+    result.map_err(|error| match destroy() {
+        Ok(()) => error,
+        Err(cleanup) => format!("{error} (could not remove incomplete screen: {cleanup})"),
+    })
+}
+
+fn attach_screen_webview(
+    window: &tauri::Window,
+    label: &str,
+    screen_id: &str,
+    attachment: Option<&serde_json::Value>,
+    fullscreen: bool,
+) -> Result<(), String> {
+    // Attach the child before native fullscreen begins its asynchronous content resize.
     let size = window.inner_size().map_err(|error| error.to_string())?;
     let scale = window.scale_factor().map_err(|error| error.to_string())?;
     let logical = size.to_logical::<f64>(scale);
     let mut webview_builder = crate::portable::place_webview(
         tauri::webview::WebviewBuilder::new(
-            &label,
+            label,
             tauri::WebviewUrl::App(format!("index.html?screen={screen_id}").into()),
         )
         .transparent(true)
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .auto_resize(),
     );
-    if let Some(script) = attachment
-        .as_ref()
-        .and_then(|value| attachment_script(value, true))
-    {
+    if let Some(script) = attachment.and_then(|value| attachment_script(value, true)) {
         webview_builder = webview_builder.initialization_script(script);
     }
     let webview = window
@@ -273,7 +297,7 @@ pub(crate) fn open_console_screen(
         )
         .map_err(|error| error.to_string())?;
     #[cfg(target_os = "macos")]
-    child_viewport::install(&window, &webview).map_err(|error| error.to_string())?;
+    child_viewport::install(window, &webview).map_err(|error| error.to_string())?;
     window
         .set_fullscreen(fullscreen)
         .map_err(|error| error.to_string())?;
@@ -283,6 +307,8 @@ pub(crate) fn open_console_screen(
     });
     #[cfg(not(target_os = "macos"))]
     let _ = webview;
+    #[cfg(target_os = "windows")]
+    window.show().map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -290,6 +316,37 @@ pub(crate) fn open_console_screen(
 mod tests {
     use super::{WindowBounds, WindowUpdate, attachment_script, window_bounds, window_update};
     use serde_json::json;
+
+    #[test]
+    fn opening_an_optional_screen_requires_an_async_command() {
+        fn require_async<F: Future<Output = Result<(), String>> + Send>(
+            _: impl FnOnce(tauri::AppHandle) -> F,
+        ) {
+        }
+        require_async(|app| {
+            super::open_console_screen(
+                app,
+                "aux".into(),
+                "Playbacks".into(),
+                None,
+                None,
+                false,
+                None,
+            )
+        });
+    }
+
+    #[test]
+    fn only_failed_screen_initialization_destroys_the_window() {
+        let mut destroyed = false;
+        let result = super::finish_new_screen(Err("child failed".into()), || {
+            destroyed = true;
+            Ok(())
+        });
+        assert_eq!(result, Err("child failed".into()));
+        assert!(destroyed);
+        super::finish_new_screen(Ok(()), || panic!("destroyed a working screen")).unwrap();
+    }
 
     fn attachment() -> serde_json::Value {
         json!({
