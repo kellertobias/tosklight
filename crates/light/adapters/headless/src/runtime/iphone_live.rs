@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 mod action;
 mod limits;
+mod patch;
 mod snapshot;
 #[cfg(test)]
 mod tests;

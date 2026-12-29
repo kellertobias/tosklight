@@ -76,6 +76,22 @@ pub struct PhoneNumberedItem {
     pub name: String,
 }
 
+/// One independently addressed DMX block. The number, physical instance and
+/// split identify the row even when the block has no current DMX assignment.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct PhonePatchRow {
+    pub id: u32,
+    pub name: String,
+    pub fixture_type: String,
+    pub mode: String,
+    /// Zero for the parent, then one-based in the desk's multi-patch order.
+    pub instance: u32,
+    pub split: u16,
+    pub universe: Option<u16>,
+    pub address: Option<u16>,
+    pub footprint: u16,
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PhonePreset {
     pub id: u32,
@@ -99,6 +115,7 @@ pub enum PhoneServerMessage {
         show_id: Uuid,
         show_name: String,
         fixtures: Vec<PhoneNumberedItem>,
+        patch: Vec<PhonePatchRow>,
         groups: Vec<PhoneNumberedItem>,
         presets: Vec<PhonePreset>,
         playbacks: Vec<PhonePlayback>,
@@ -109,7 +126,7 @@ pub enum PhoneServerMessage {
         locked: bool,
         preload: bool,
     },
-    /// Complete controls when the four pool lists are unchanged on this socket.
+    /// Complete controls when the patch and pool lists are unchanged on this socket.
     State {
         show_id: Uuid,
         selected: Vec<u32>,

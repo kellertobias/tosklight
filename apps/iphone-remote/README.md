@@ -4,7 +4,9 @@ ToskLight Remote is a portrait SwiftUI control surface for iOS 17 and later. It 
 
 ## Build and run
 
-Use a Mac with Xcode, the iOS SDK, and XcodeGen. From the repository root run `apps/iphone-remote/project.sh --open`. The script places the generated project under the repository build artifacts. Source lives in this directory. Regenerate the project after adding source files. For an iPhone, select your Apple development team in Signing & Capabilities, choose the device, and run the ToskLightRemote scheme. No team ID or profile is committed. Use Product → Test for the unit tests.
+Download [ToskLight Control and the iPhone project](https://tosklight.de/downloads/). Unzip the iPhone download on a Mac and open `ToskLightRemote.xcodeproj` in Xcode. Select your Apple development team in Signing & Capabilities, choose the device, and run the ToskLightRemote scheme. The ZIP includes the sources and icon. It requires no XcodeGen installation. Use Product → Test for the unit tests.
+
+From a source checkout, install XcodeGen and run `apps/iphone-remote/project.sh --open` at the repository root. Regenerate after adding source files. Run `bash apps/iphone-remote/release.sh` to build and test the portable download.
 
 ## First connection
 
@@ -16,3 +18,16 @@ Use a Mac with Xcode, the iOS SDK, and XcodeGen. From the repository root run `a
 The desk keeps its normal HTTP port local. Bonjour advertises `_tosklight._tcp` with role `desk`. Allow mDNS and private IPv4 traffic to the remote TLS port, normally TCP 25000. The QR carries the desk ID, certificate fingerprint, addresses, port and a short-lived single-use invitation. The app checks that certificate on both pairing and WebSocket connections. The phone stores the credential in device-only Keychain storage. Wake tries the saved address immediately and discovers matching desk IDs in parallel. The desk sends a fresh snapshot after connecting. No live gesture is queued for reconnect.
 
 Open **Show → iPhone Remote** on the desk to revoke a phone. Forgetting the desk on the phone removes its local credential. If the desk was reinstalled or its identity changed, revoke the old pairing if possible, forget the desk on the phone and pair again.
+
+## Address fixtures offline with an iPhone
+
+Tap **DMX** on the phone. The patch and DIP calculator work without a desk connection. Neither tool changes the show or sends DMX.
+
+- **Save offline** copies the connected desk’s patch onto the phone. Open **Saved on phone** to check the show name and save time. Save again after patch changes.
+- **Open .show** reads an exported ToskLight show from Files. Download it to the phone before leaving Wi-Fi. Only the address list is saved. A successful import replaces the previous offline copy.
+- Search by fixture number, name, model or address (for example `2.013`), or filter by universe. Copies and separately addressed splits have their own entries. Unpatched fixtures have no switch setting.
+- Tap an entry to see the universe, start address, channel range and DIP switches. **Previous** and **Next** follow the filtered list. The trash button removes the copy from the phone. Revoking the phone at the desk cannot erase an offline copy.
+
+For a loose fixture, choose **DIP calculator** and enter its start address. **+** and **−** step one address at a time. Follow the fixture’s ON marking. The top numbers identify switches 1–9 and the lower numbers show their weights. For address 13, turn on switches 1, 3 and 4 (1 + 4 + 8).
+
+**Address** matches Control’s DMX view. Nine binary switches can represent values up to 511. Check the fixture manual for address 512 and any extra mode switches. Use **Address − 1** only if the fixture manual specifies that all switches off selects address 1.

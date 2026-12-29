@@ -114,6 +114,7 @@ struct Snapshot: Decodable {
     let show_id: UUID
     let show_name: String
     let fixtures: [NumberedItem]
+    let patch: [PatchRow]?
     let groups: [NumberedItem]
     let presets: [Preset]
     let playbacks: [Playback]
@@ -166,7 +167,7 @@ struct ControlState: Decodable {
 
     func applying(to base: Snapshot?) throws -> Snapshot {
         guard let base, base.show_id == show_id else { throw ConnectionError.interrupted }
-        return Snapshot(show_id: show_id, show_name: base.show_name, fixtures: base.fixtures, groups: base.groups,
+        return Snapshot(show_id: show_id, show_name: base.show_name, fixtures: base.fixtures, patch: base.patch, groups: base.groups,
                         presets: base.presets, playbacks: base.playbacks, selected: selected, command: command,
                         values: values, ranges: ranges, locked: locked, preload: preload)
     }

@@ -75,6 +75,7 @@ struct DeskView: View {
     @EnvironmentObject private var remote: Remote
     @State private var surface = Surface.command
     @State private var manage = false
+    @State private var addressing: AddressTool?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,15 +88,21 @@ struct DeskView: View {
                     } else { Caption("Remote") }
                 }
                 Spacer()
+                Button { addressing = .patch } label: {
+                    Label("DMX", systemImage: "switch.2")
+                        .font(.footnote.bold()).padding(.horizontal, 10).frame(minHeight: 34)
+                        .background(Color.signal.opacity(0.10), in: Capsule())
+                        .frame(minHeight: 44)
+                }.accessibilityLabel("DMX patch and DIP calculator").fixedSize()
                 if remote.desk != nil {
                     Button { manage = true } label: {
                         HStack(spacing: 7) {
                             Circle().fill(remote.live ? Color.running : Color.amber).frame(width: 7, height: 7)
-                            Text(remote.label).font(.footnote.weight(.medium)).lineLimit(1)
+                            Text(remote.label).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
                             Image(systemName: "chevron.down").font(.caption2)
                         }.foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 9)
                             .background(Color.raised, in: Capsule()).frame(minHeight: 44)
-                    }.frame(maxWidth: 178, alignment: .trailing)
+                    }.frame(maxWidth: 139, alignment: .trailing)
                 }
             }.padding(.horizontal, 16).padding(.vertical, 8)
             Divider()
@@ -147,7 +154,7 @@ struct DeskView: View {
                     }.background(Color.panel.ignoresSafeArea(edges: .bottom))
                 }
             } else if remote.desk == nil {
-                PairView()
+                PairView { addressing = $0 }
             } else {
                 VStack(spacing: 20) {
                     if remote.connecting { ProgressView().controlSize(.large) }
@@ -159,12 +166,14 @@ struct DeskView: View {
                         Text("Connecting to \(remote.label)").font(.title3.bold())
                         Button("Retry now") { remote.retry() }.buttonStyle(DeskButton())
                     }
+                    Button("Offline patch and DIP calculator") { addressing = .patch }.frame(minHeight: 44)
                     Button("Manage connection") { manage = true }.frame(minHeight: 44)
                 }.padding(30).frame(maxHeight: .infinity)
             }
         }
         .background(Color.base.ignoresSafeArea())
-        .sheet(isPresented: $manage) { ManageView().presentationDetents([.medium, .large]) }
+        .sheet(item: $addressing) { AddressTools(start: $0).presentationDetents([.large]) }
+        .sheet(isPresented: $manage) { ManageView().presentationDetents([.large]) }
     }
 }
 
@@ -183,6 +192,7 @@ struct ManageView: View {
             Text(remote.desk?.address ?? "").font(.body.monospaced()).foregroundStyle(Color.soft)
             Text("To remove this phone’s access on the desk, open Show → iPhone Remote in Control.")
                 .foregroundStyle(Color.soft)
+            ControlDownload()
             Spacer()
             Button("Forget this desk", role: .destructive) { confirm = true }
                 .buttonStyle(DeskButton(ink: .red))

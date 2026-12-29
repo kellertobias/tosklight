@@ -3,27 +3,46 @@ import SwiftUI
 import PhotosUI
 import CoreImage
 
+struct ControlDownload: View {
+    var body: some View {
+        if let url = URL(string: "https://tosklight.de/downloads/") {
+            Link(destination: url) {
+                HStack {
+                    Image(systemName: "desktopcomputer")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Download ToskLight Control").font(.callout.weight(.semibold))
+                        Text("tosklight.de/downloads/").font(.caption).foregroundStyle(Color.soft)
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                }.frame(minHeight: 44)
+            }
+        }
+    }
+}
+
 struct PairView: View {
+    let openTools: (AddressTool) -> Void
     @EnvironmentObject private var remote: Remote
     @State private var scan = false
     @State private var photo: PhotosPickerItem?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Spacer()
                     ZStack {
-                        ForEach([96, 142, 188], id: \.self) { size in
+                        ForEach([58, 89, 120], id: \.self) { size in
                             Circle().stroke(Color.signal.opacity(Double(240 - size) / 480))
                                 .frame(width: CGFloat(size), height: CGFloat(size))
                         }
                         Image(systemName: "dot.radiowaves.left.and.right")
-                            .font(.system(size: 44, weight: .medium)).foregroundStyle(Color.signal)
-                        Circle().fill(Color.signal).frame(width: 8, height: 8).offset(x: 57, y: -42)
-                        Circle().fill(Color.running).frame(width: 6, height: 6).offset(x: -78, y: 52)
+                            .font(.system(size: 33, weight: .medium)).foregroundStyle(Color.signal)
+                        Circle().fill(Color.signal).frame(width: 8, height: 8).offset(x: 35, y: -27)
+                        Circle().fill(Color.running).frame(width: 6, height: 6).offset(x: -49, y: 35)
                     }.background(RadialGradient(colors: [Color.signal.opacity(0.13), .clear],
-                                                center: .center, startRadius: 0, endRadius: 105))
+                                                center: .center, startRadius: 0, endRadius: 65))
                     Spacer()
                 }.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 9) {
@@ -49,6 +68,17 @@ struct PairView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }.disabled(remote.pairing)
+                ControlDownload()
+                Divider()
+                VStack(alignment: .leading, spacing: 9) {
+                    Caption("Offline tools")
+                    HStack {
+                        Button { openTools(.patch) } label: { Label("Patch", systemImage: "list.bullet") }
+                            .buttonStyle(DeskButton())
+                        Button { openTools(.calculator) } label: { Label("DIP calculator", systemImage: "switch.2") }
+                            .buttonStyle(DeskButton())
+                    }.lineLimit(1).minimumScaleFactor(0.7)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     Caption("Nearby desks")
                     if remote.nearby.isEmpty {

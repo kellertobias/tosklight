@@ -150,7 +150,7 @@ final class Remote: ObservableObject {
         let session = PinnedDesk(desk.fingerprint).session()
         defer { session.invalidateAndCancel() }
         let ws = session.webSocketTask(with: request)
-        ws.maximumMessageSize = 4 * 1024 * 1024
+        ws.maximumMessageSize = 16 * 1024 * 1024
         socket = ws
         ws.resume()
         let watchdog = Task {

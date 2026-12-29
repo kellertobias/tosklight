@@ -329,7 +329,7 @@ async fn gestures_update_only_the_controls_and_changed_lists_refresh_the_snapsho
     let json = serde_json::to_value(update).unwrap();
     assert_eq!(json["type"], "state");
     assert_eq!(json["selected"], json!([7]));
-    for key in ["fixtures", "groups", "playbacks", "presets"] {
+    for key in ["fixtures", "groups", "playbacks", "presets", "patch"] {
         assert!(json.get(key).is_none());
     }
     desk.state
@@ -338,6 +338,28 @@ async fn gestures_update_only_the_controls_and_changed_lists_refresh_the_snapsho
         .unwrap();
     let full = projection.read(&desk.state, &desk.session).await.unwrap();
     assert!(matches!(full, PhoneServerMessage::Snapshot{fixtures,..} if fixtures.is_empty()));
+}
+
+#[tokio::test]
+async fn address_only_edits_refresh_the_phone_patch() {
+    let desk = Desk::new();
+    let mut projection = snapshot::Projection::default();
+    for address in [Some(70), Some(200), None] {
+        let mut next = (*desk.state.output.snapshot()).clone();
+        let spot = &mut Arc::make_mut(&mut next.fixtures)[0];
+        spot.universe = address.map(|_| 1);
+        spot.address = address;
+        desk.state.output.replace_snapshot(next).unwrap();
+        let full = projection.read(&desk.state, &desk.session).await.unwrap();
+        let data = serde_json::to_value(full).unwrap();
+        assert_eq!(data["type"], "snapshot");
+        assert_eq!(data["patch"][0]["id"], 3);
+        let row = &data["patch"][1];
+        assert_eq!(row["id"], 7);
+        assert_eq!(row["footprint"], 4);
+        assert_eq!(row["address"], json!(address));
+        assert_eq!(row["universe"], json!(address.map(|_| 1)));
+    }
 }
 
 #[tokio::test]

@@ -10,11 +10,13 @@ pub(super) struct Projection {
 }
 
 struct Catalog {
-    source: std::sync::Weak<EngineSnapshot>,
+    source: std::sync::Weak<Vec<light_fixture::PatchedFixture>>,
+    group_source: std::sync::Weak<Vec<light_programmer::GroupDefinition>>,
     limits: limits::Limits,
     show_id: Uuid,
     show_name: String,
     fixtures: Vec<PhoneNumberedItem>,
+    patch: Vec<PhonePatchRow>,
     numbers: HashMap<FixtureId, u32>,
     groups: Vec<PhoneNumberedItem>,
 }
@@ -88,15 +90,19 @@ impl Projection {
         if full {
             self.presets = Some((show.id.0, presets(state)?));
         }
-        let source = Arc::downgrade(&snapshot);
+        // A new playback or programmer revision can reuse the same patch and groups.
         if self.catalog.as_ref().is_none_or(|old| {
-            !old.source.ptr_eq(&source) || old.show_id != show.id.0 || old.show_name != show.name
+            old.source.as_ptr() != Arc::as_ptr(&snapshot.fixtures)
+                || old.group_source.as_ptr() != Arc::as_ptr(&snapshot.groups)
+                || old.show_id != show.id.0
+                || old.show_name != show.name
         }) {
             let catalog = Catalog::new(&snapshot, &show);
             full |= self.catalog.as_ref().is_none_or(|old| {
                 old.show_id != catalog.show_id
                     || old.show_name != catalog.show_name
                     || old.fixtures != catalog.fixtures
+                    || old.patch != catalog.patch
                     || old.groups != catalog.groups
             });
             self.catalog = Some(catalog);
@@ -130,6 +136,7 @@ impl Projection {
             show_id: show.id.0,
             show_name: show.name,
             fixtures: catalog.fixtures.clone(),
+            patch: catalog.patch.clone(),
             groups: catalog.groups.clone(),
             presets: self
                 .presets
@@ -148,8 +155,9 @@ impl Projection {
 }
 
 impl Catalog {
-    fn new(snapshot: &Arc<EngineSnapshot>, show: &ShowEntry) -> Self {
+    fn new(snapshot: &EngineSnapshot, show: &ShowEntry) -> Self {
         let mut fixtures = Vec::new();
+        let mut patch = Vec::new();
         let mut numbers = HashMap::new();
         let legacy = snapshot
             .fixtures
@@ -170,8 +178,10 @@ impl Catalog {
                 id,
                 name: fixture.name.clone(),
             });
+            patch::append_rows(&mut patch, id, fixture);
         }
         fixtures.sort_by_key(|item| item.id);
+        patch.sort_by_key(|row| (row.id, row.instance, row.split));
         let mut groups = snapshot
             .groups
             .iter()
@@ -184,11 +194,13 @@ impl Catalog {
             .collect::<Vec<_>>();
         groups.sort_by_key(|item| item.id);
         Self {
-            source: Arc::downgrade(snapshot),
+            source: Arc::downgrade(&snapshot.fixtures),
+            group_source: Arc::downgrade(&snapshot.groups),
             limits: limits::Limits::with_fixtures(snapshot),
             show_id: show.id.0,
             show_name: show.name.clone(),
             fixtures,
+            patch,
             numbers,
             groups,
         }
