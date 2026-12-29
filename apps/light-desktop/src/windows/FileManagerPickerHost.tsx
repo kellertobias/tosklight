@@ -32,16 +32,10 @@ export function openFileManagerPicker(options: FileManagerPickerRequest) {
 	return operation.result;
 }
 
-export function FileManagerPickerHost() {
-	const files = useFiles();
+function useHostedPickerRequest() {
 	const [request, setRequest] = useState<HostedPickerRequest | null>(null);
 	const [systemError, setSystemError] = useState("");
-	const [chromeInfo, setChromeInfo] = useState<HTMLSpanElement | null>(null);
-	const [chromeToolbar, setChromeToolbar] = useState<HTMLSpanElement | null>(
-		null,
-	);
 	const requestRef = useRef<HostedPickerRequest | null>(null);
-	const systemInput = useRef<HTMLInputElement | null>(null);
 
 	useEffect(() => {
 		const accept = (next: HostedPickerRequest) => {
@@ -80,13 +74,25 @@ export function FileManagerPickerHost() {
 		};
 	}, []);
 
-	if (!request) return null;
 	const complete = (callback: () => void) => {
-		if (requestRef.current !== request) return;
+		if (!request || requestRef.current !== request) return;
 		requestRef.current = null;
 		setRequest(null);
 		callback();
 	};
+	return { request, complete, systemError, setSystemError };
+}
+
+export function FileManagerPickerHost() {
+	const files = useFiles();
+	const { request, complete, systemError, setSystemError } = useHostedPickerRequest();
+	const [chromeInfo, setChromeInfo] = useState<HTMLSpanElement | null>(null);
+	const [chromeToolbar, setChromeToolbar] = useState<HTMLSpanElement | null>(
+		null,
+	);
+	const systemInput = useRef<HTMLInputElement | null>(null);
+
+	if (!request) return null;
 	const target = request.target ?? "files";
 	const purpose =
 		request.purpose ??
