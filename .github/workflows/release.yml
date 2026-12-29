@@ -925,6 +925,28 @@ jobs:
           path: .artifacts/test/results/storybook
           if-no-files-found: ignore
 
+  iphone:
+    name: Build / iPhone Remote
+    needs: metadata
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build the portable Xcode project and run remote tests
+        env:
+          LIGHT_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          command -v xcodegen || brew install xcodegen
+          bash apps/iphone-remote/release.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-iphone
+          path: .artifacts/release/tosklight-remote-iphone-xcode.zip
+          if-no-files-found: error
+
   build:
     name: Build / Platform bundle / ${{ matrix.label }}
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.rebuild_version == '1.0.0'))
@@ -1689,6 +1711,7 @@ jobs:
       - e2e
       - demo-show
       - documentation
+      - iphone
       - build
     runs-on: ubuntu-22.04
     permissions:
@@ -1741,11 +1764,14 @@ jobs:
             "tosklight-bundle-linux_amd64.zip" \
             "tosklight-bundle-linux_arm64.zip" \
             "tosklight-bundle-windows_amd64.zip" \
+            "tosklight-remote-iphone-xcode.zip" \
             "assets-demo-show.show" \
             "report-release-metadata.json"
           do
             test -f ".artifacts/release/$required"
           done
+          unzip -Z1 .artifacts/release/tosklight-remote-iphone-xcode.zip |
+            grep -Fx "ToskLightRemote/ToskLightRemote.xcodeproj/project.pbxproj" >/dev/null
           for slug in macos_arm64 linux_amd64 linux_arm64 windows_amd64; do
             # "architect" is what the assembler names the Rig Editor now; the release used to
             # ship it as "previz" and this check kept looking for that.

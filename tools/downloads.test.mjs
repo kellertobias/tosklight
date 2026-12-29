@@ -48,6 +48,10 @@ test("the published download picker offers a complete suite for every desktop pl
 		assert.equal(download.href, url(expected));
 		assert.match(window.document.querySelector(".platform-suite").textContent, /Launcher.*Control.*Architect.*Pixel/u);
 		assert.match(window.document.querySelector("#homebrew").textContent, /ToskLight Launcher/u);
+		const remote = window.document.querySelector("#iphone");
+		assert.equal(remote.querySelector("a[download]").href,
+			"https://github.com/kellertobias/tosklight/releases/download/v1.23.4/tosklight-remote-iphone-xcode.zip");
+		assert.match(remote.textContent, /Xcode.*Apple development team.*Pair iPhone/su);
 		for (const [, , slug, id] of platforms) {
 			select.value = id;
 			select.dispatchEvent(new window.Event("change"));
