@@ -22,8 +22,6 @@ export type { PlaybackRuntimeState } from "./storeState";
 
 export class PlaybackRuntimeStore {
 	private readonly listeners = new Set<() => void>();
-	private projectionFrame: number | null = null;
-	private projectionPending = false;
 	private readonly keySequences = new Map<string, number>();
 	private readonly authoritativeProjections = new Map<
 		string,
@@ -37,10 +35,7 @@ export class PlaybackRuntimeStore {
 
 	readonly subscribe = (listener: () => void) => {
 		this.listeners.add(listener);
-		return () => {
-			this.listeners.delete(listener);
-			if (this.listeners.size === 0) this.cancelProjectionFrame();
-		};
+		return () => this.listeners.delete(listener);
 	};
 
 	readonly getSnapshot = () => this.state;
@@ -140,7 +135,7 @@ export class PlaybackRuntimeStore {
 		return true;
 	}
 
-	applyProjection(projection: PlaybackProjection, sequence: number, replaceable = false) {
+	applyProjection(projection: PlaybackProjection, sequence: number) {
 		const projections = new Map(this.state.projections);
 		if (!this.mergeProjection(projection, sequence, undefined, projections))
 			return false;
@@ -153,7 +148,7 @@ export class PlaybackRuntimeStore {
 			eventSequence: Math.max(this.state.eventSequence ?? 0, sequence),
 			status: "ready",
 			error: null,
-		}, replaceable);
+		});
 		return true;
 	}
 
@@ -391,42 +386,12 @@ export class PlaybackRuntimeStore {
 		return this.state.status === "error" ? this.state.error : error;
 	}
 
-	private publish(update: Partial<PlaybackRuntimeState>, replaceable = false) {
+	private publish(update: Partial<PlaybackRuntimeState>) {
 		this.state = { ...this.state, ...update };
-		// Merge every sequence immediately. Show the first change without waiting,
-		// then let React read the latest levels together at the next paint.
-		if (replaceable && this.listeners.size && typeof requestAnimationFrame === "function") {
-			if (this.projectionFrame !== null) {
-				this.projectionPending = true;
-				return;
-			}
-			this.projectionFrame = requestAnimationFrame(this.flushProjection);
-			this.notify();
-			return;
-		}
 		this.emit();
 	}
 
-	private readonly flushProjection = () => {
-		this.projectionFrame = null;
-		if (!this.projectionPending) return;
-		this.projectionPending = false;
-		this.projectionFrame = requestAnimationFrame(this.flushProjection);
-		this.notify();
-	};
-
-	private cancelProjectionFrame() {
-		if (this.projectionFrame !== null) cancelAnimationFrame(this.projectionFrame);
-		this.projectionFrame = null;
-		this.projectionPending = false;
-	}
-
 	private emit() {
-		this.cancelProjectionFrame();
-		this.notify();
-	}
-
-	private notify() {
 		for (const listener of this.listeners) listener();
 	}
 }

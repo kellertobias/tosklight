@@ -256,11 +256,7 @@ export class PlaybackRuntimeSession {
 				projection.scope.show_id === this.showId &&
 				this.scope.includesProjection(projection)
 			)
-				this.store.applyProjection(
-					projection,
-					message.sequence,
-					message.payload.replaceable,
-				);
+				this.store.applyProjection(projection, message.sequence);
 			return;
 		}
 		const projection = message.payload.projection;
