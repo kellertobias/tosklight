@@ -40,6 +40,16 @@ const STATUS_INTERVAL = 2_000;
 const MAX_RESTARTS = 5;
 const HEALTHY_RESET_MILLIS = 30_000;
 
+// Each desktop window has its own webview. A hardware layout change can replace the
+// entire React subtree, so a queue owned by the hook would disappear before the old
+// surface has presented its final clear and released the window.
+let windowOperations = Promise.resolve();
+function serializeWindowOperation(work: () => Promise<void>) {
+	const operation = windowOperations.then(work);
+	windowOperations = operation.catch(() => undefined);
+	return operation;
+}
+
 /** Probe once per desktop connection, independently of pane geometry and render passes. */
 function useStageAvailability(
 	desktopBridge: ReturnType<typeof useDesktopBridge>,
@@ -91,7 +101,6 @@ export function useNativeStagePane(
 	const [attachRequested, setAttachRequested] = useState(enabled);
 	const enabledRef = useRef(enabled);
 	enabledRef.current = enabled;
-	const operations = useRef(Promise.resolve());
 	const refreshVisibility = useRef<(() => void) | null>(null);
 	useEffect(() => {
 		if (enabled) setAttachRequested(true);
@@ -119,12 +128,7 @@ export function useNativeStagePane(
 		if (!attachRequested || !element || !available) return;
 		let disposed = false;
 		let unsubscribeMove: (() => void) | null = null;
-		const serialize = (work: () => Promise<void>) => {
-			const operation = operations.current.then(work);
-			operations.current = operation.catch(() => undefined);
-			return operation;
-		};
-		const attachment = new NativeStageAttachment(desktopBridge, paneId, live3d, serialize,
+		const attachment = new NativeStageAttachment(desktopBridge, paneId, live3d, serializeWindowOperation,
 			() => { if (!disposed) setActive(true); },
 			(error) => { if (!disposed) setTrouble(String(error)); });
 		const visibility = observeNativeStageVisibility(element, () => enabledRef.current,

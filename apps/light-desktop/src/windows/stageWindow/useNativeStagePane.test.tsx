@@ -73,6 +73,25 @@ afterEach(() => {
 });
 
 describe("useNativeStagePane", () => {
+	it("waits for the old surface to retire when the desk layout remounts Stage", async () => {
+		let retired!: () => void;
+		const closing = new Promise<void>((resolve) => { retired = resolve; });
+		const closeStagePane = vi.fn(() => closing);
+		const openStagePane = vi.fn(async (_id: string) => undefined);
+		bridge.current = stubBridge({ openStagePane, closeStagePane });
+		const view = render(<Probe key="software" />);
+		await waitFor(() => expect(view.getByTestId("pane")).toHaveAttribute("data-active", "yes"));
+		await act(async () => { view.rerender(<Probe key="hardware" />); });
+		try {
+			expect(closeStagePane).toHaveBeenCalledWith(openStagePane.mock.calls[0][0]);
+			expect(openStagePane).toHaveBeenCalledTimes(1);
+		} finally {
+			await act(async () => retired());
+		}
+		await waitFor(() => expect(view.getByTestId("pane")).toHaveAttribute("data-active", "yes"));
+		expect(openStagePane).toHaveBeenCalledTimes(2);
+		expect(openStagePane.mock.calls[1][0]).not.toBe(openStagePane.mock.calls[0][0]);
+	});
 
 	it("stays inactive where the desk cannot draw the Stage itself", async () => {
 		const openStagePane = vi.fn(async () => undefined);

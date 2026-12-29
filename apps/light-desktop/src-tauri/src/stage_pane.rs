@@ -98,6 +98,20 @@ impl StagePanes {
         key: &str,
         live_3d: bool,
     ) -> Result<(), String> {
+        // A second swapchain on the same HWND can invalidate the first one while it
+        // is still presenting its final clear. The live-3D flag is already released
+        // at that point. Guard native callers even if a webview reload lost its queue.
+        #[cfg(windows)]
+        if panes.iter().any(|(candidate, registered)| {
+            candidate != key
+                && candidate.split(':').next() == key.split(':').next()
+                && registered.pane.needs_pump()
+        }) {
+            return Err(
+                "Another Stage surface still owns this window. Close it before reopening Stage."
+                    .into(),
+            );
+        }
         if !live_3d {
             return Ok(());
         }
@@ -1025,6 +1039,29 @@ mod tests {
                 .is_none(),
             "retired explicit target cannot fall back to another pane"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_surface_remains_exclusive_until_the_final_clear_completes() {
+        use std::sync::atomic::Ordering;
+        let panes = StagePanes::default();
+        let pane = Arc::new(StagePane::default());
+        panes.panes.lock().unwrap().insert(
+            "main:before".into(),
+            RegisteredPane {
+                pane: Arc::clone(&pane),
+                live_3d: false,
+            },
+        );
+        pane.drawing.store(true, Ordering::Release);
+        assert!(panes.ensure_owner_available("main:after", false).is_err());
+        pane.drawing.store(false, Ordering::Release);
+        pane.retiring.store(true, Ordering::Release);
+        assert!(panes.ensure_owner_available("main:after", true).is_err());
+        assert!(panes.ensure_owner_available("screen-2:after", true).is_ok());
+        pane.retiring.store(false, Ordering::Release);
+        assert!(panes.ensure_owner_available("main:after", true).is_ok());
     }
 
     #[test]
