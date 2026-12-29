@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -200,6 +201,13 @@ export class BrowserFiles {
 				destination: workspace,
 				name: ".operator-note",
 			});
+			// A leading dot alone does not set the Windows hidden attribute.
+			if (process.platform === "win32") {
+				execFileSync("attrib.exe", [
+					"+H",
+					path.join(this.bench.dataDir, "shows", workspace, ".operator-note"),
+				], { windowsHide: true });
+			}
 			const manager = this.manager();
 			await this.refreshManager(manager);
 			await manager
@@ -331,6 +339,26 @@ export class BrowserFiles {
 				selections: [
 					expect.objectContaining({ path: `${workspace}/allowed.txt` }),
 				],
+			});
+			const local = picker.open({ target: "files", allowedExtensions: ["txt"] });
+			const button = dialog.getByRole("button", { name: "OS File Manager" });
+			await expect(dialog).toBeVisible();
+			if (!(await button.isVisible())) {
+				await this.desk.click(dialog.getByRole("button", { name: "Navigation" }));
+			}
+			const chooser = this.page.waitForEvent("filechooser");
+			await this.desk.click(button);
+			const clientPicker = await chooser;
+			expect(clientPicker.isMultiple()).toBe(false);
+			await clientPicker.setFiles({
+				name: "outside-roots.txt",
+				mimeType: "text/plain",
+				buffer: Buffer.from("client only"),
+			});
+			expect(await local).toMatchObject({
+				status: "system_selected",
+				target: "files",
+				files: [{ name: "outside-roots.txt", size: 11 }],
 			});
 		} finally {
 			await picker.dispose();

@@ -12,6 +12,7 @@ import { confirmDiscardEditor, useTextFileEditor } from "./useTextFileEditor";
 export function useFileManagerController({
 	active = true,
 	picker,
+	openClientPicker,
 	instanceId: suppliedInstanceId,
 	paneId,
 	closeable = false,
@@ -67,6 +68,7 @@ export function useFileManagerController({
 		operations,
 		conflicts,
 		picker,
+		openClientPicker,
 		paneId,
 		closeable,
 		purpose,

@@ -3,39 +3,6 @@ fn print_patch_paperwork(webview: tauri::Webview) -> Result<(), String> {
     webview.print().map_err(|error| error.to_string())
 }
 
-#[tauri::command]
-async fn open_os_file_manager(directory: std::path::PathBuf) -> Result<(), String> {
-    if !directory.is_absolute() || !directory.is_dir() {
-        return Err("The selected directory is unavailable.".into());
-    }
-    #[cfg(target_os = "windows")]
-    let mut command = tokio::process::Command::new("explorer.exe");
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut open = tokio::process::Command::new("/usr/bin/open");
-        open.args(["-a", "Finder"]);
-        open
-    };
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = tokio::process::Command::new("xdg-open");
-
-    // Explorer expects ordinary drive and UNC paths instead of canonical Win32 prefixes.
-    let mut child = command
-        .arg(dunce::simplified(&directory))
-        .spawn()
-        .map_err(|error| format!("Cannot start the OS file manager: {error}"))?;
-    // Explorer may return a nonzero status on a successful handoff to an existing window.
-    #[cfg(target_os = "windows")]
-    tauri::async_runtime::spawn(async move {
-        let _ = child.wait().await;
-    });
-    #[cfg(not(target_os = "windows"))]
-    if !child.wait().await.map_err(|e| e.to_string())?.success() {
-        return Err("The OS file manager could not open this folder.".into());
-    }
-    Ok(())
-}
-
 pub(crate) fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -44,7 +11,6 @@ pub(crate) fn run() {
         .on_menu_event(crate::menu::handle_event)
         .invoke_handler(tauri::generate_handler![
             print_patch_paperwork,
-            open_os_file_manager,
             crate::windows::current_window_fullscreen,
             crate::windows::set_current_window_fullscreen,
             crate::windows::list_console_displays,

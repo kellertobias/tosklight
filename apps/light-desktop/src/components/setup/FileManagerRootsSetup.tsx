@@ -94,11 +94,11 @@ export function FileManagerRootsSetup({
     </div>
     {validation && <ErrorAlert as="p" className="modal-error" role="alert">{validation}</ErrorAlert>}
     <SwitchField
-      label="Allow Open system file picker fallback"
-      offLabel="ToskLight only"
-      onLabel="Allow system picker"
+      label="System picker footer and folder selection"
+      offLabel="Files only"
+      onLabel="Files and folders"
       checked={systemPickerFallback}
-      description="Disabled by default. When enabled, forms still open the root-confined ToskLight picker first and offer the operating-system picker only as a secondary action."
+      description="Show an additional system picker shortcut in the footer and allow system folder selection. Files can always be chosen on this client from the sidebar."
       onChange={(event) => onSystemPickerFallbackChange(event.target.checked)}
     />
     <div className="modal-actions">

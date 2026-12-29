@@ -278,7 +278,6 @@ export interface FileEntry {
 export interface FileDirectory {
 	root_id: string;
 	path: string;
-	local_directory?: string;
 	entries: FileEntry[];
 }
 export interface FileMetadata extends FileEntry {

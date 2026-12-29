@@ -50,7 +50,7 @@ describe("FileManagerRootsSetup", () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
     fireEvent.click(screen.getByRole("button", { name: "Open File Manager Workspace" }));
     expect(onOpen).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("switch", { name: "Allow Open system file picker fallback" }));
+    fireEvent.click(screen.getByRole("switch", { name: "System picker footer and folder selection" }));
     expect(onSystemPickerFallbackChange).toHaveBeenCalledWith(true);
   });
 

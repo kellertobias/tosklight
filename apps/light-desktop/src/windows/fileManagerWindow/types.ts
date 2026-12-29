@@ -28,6 +28,7 @@ export interface FileManagerPickerOptions {
 export interface FileManagerProps {
 	active?: boolean;
 	picker?: FileManagerPickerOptions;
+	openClientPicker?: () => void;
 	instanceId?: string;
 	paneId?: string;
 	closeable?: boolean;

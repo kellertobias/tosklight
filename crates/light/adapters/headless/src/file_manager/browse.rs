@@ -1,8 +1,8 @@
-use std::{fs, net::SocketAddr, path::Path as FsPath};
+use std::{fs, path::Path as FsPath};
 
 use axum::{
-    Extension, Json,
-    extract::{ConnectInfo, Path, Query, State},
+    Json,
+    extract::{Path, Query, State},
     http::HeaderMap,
 };
 use serde::Serialize;
@@ -51,8 +51,6 @@ pub(super) struct EntryInfo {
 pub(super) struct DirectoryListing {
     root_id: String,
     path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    local_directory: Option<String>,
     entries: Vec<EntryInfo>,
 }
 
@@ -92,7 +90,6 @@ pub(super) async fn entries(
     State(state): State<AppState>,
     Path(root_id): Path<String>,
     Query(query): Query<DirectoryQuery>,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
 ) -> Result<Json<DirectoryListing>, ApiError> {
     let _session = authenticate(&state, &headers)?;
@@ -111,10 +108,6 @@ pub(super) async fn entries(
     Ok(Json(DirectoryListing {
         root_id,
         path: relative(&canonical_root, &directory),
-        // Only a desktop on this machine can open the confined directory in its OS.
-        local_directory: peer
-            .filter(|Extension(ConnectInfo(addr))| addr.ip().is_loopback())
-            .and_then(|_| directory.to_str().map(str::to_owned)),
         entries: result,
     }))
 }

@@ -141,6 +141,10 @@ export function FileManagerPickerHost() {
 		);
 	};
 	const cancel = () => complete(request.onCancel);
+	const openClientPicker = () => {
+		setSystemError("");
+		systemInput.current?.click();
+	};
 	return (
 		<ModalRegistration onClose={cancel}>
 			<div
@@ -177,6 +181,11 @@ export function FileManagerPickerHost() {
 					>
 						<FileManager
 							instanceId="hosted-file-picker"
+							openClientPicker={
+								target !== "folders" || files.systemPickerFallback
+									? openClientPicker
+									: undefined
+							}
 							picker={{
 								...request,
 								onSelect: (selection) =>
@@ -185,28 +194,26 @@ export function FileManagerPickerHost() {
 							}}
 						/>
 					</PaneChromeProvider>
-					{files.systemPickerFallback && (
+					{(files.systemPickerFallback || systemError) && (
 						<footer className="file-picker-system-fallback">
-							<Button onClick={() => systemInput.current?.click()}>
-								Open system file picker
-							</Button>
-							<small>
-								This secondary picker keeps the calling form's target,
-								selection-count, and extension constraints.
-							</small>
+							{files.systemPickerFallback && (
+								<Button onClick={openClientPicker}>Open system file picker</Button>
+							)}
 							{systemError && <ErrorAlert as="span" role="alert">{systemError}</ErrorAlert>}
-							<Input
-								ref={setSystemInput}
-								hidden
-								type="file"
-								accept={target === "folders" ? undefined : accept || undefined}
-								multiple={Boolean(request.multiple) || target === "folders"}
-								onChange={(event) => {
-									systemSelected(Array.from(event.target.files ?? []));
-									event.target.value = "";
-								}}
-							/>
 						</footer>
+					)}
+					{(target !== "folders" || files.systemPickerFallback) && (
+						<Input
+							ref={setSystemInput}
+							hidden
+							type="file"
+							accept={target === "folders" ? undefined : accept || undefined}
+							multiple={Boolean(request.multiple) || target === "folders"}
+							onChange={(event) => {
+								systemSelected(Array.from(event.target.files ?? []));
+								event.target.value = "";
+							}}
+						/>
 					)}
 				</div>
 			</div>

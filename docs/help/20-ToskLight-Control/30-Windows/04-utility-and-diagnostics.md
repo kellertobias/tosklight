@@ -37,9 +37,9 @@ Unpatched fixtures remain in the show and are information, not errors. Intention
 
 ## File Manager
 
-In the desktop app, select **OS File Manager** above **Locations** to open the current folder in File Explorer, Finder or the system file browser. On a narrow pane, select **Navigation** to show the sidebar first. Opening a folder this way leaves any file picker open and preserves its selection.
+Select **OS File Manager** above **Locations** to choose a file anywhere on the device you are using, even when connected to a remote desk. On a narrow pane, select **Navigation** to show the sidebar first.
 
-The button becomes available when the local desk finishes loading the folder. It stays disabled in a web browser or when connected to a remote desk.
+When a form asks for a file, the selected files go back to that form. Its file type and selection limits still apply. Canceling leaves the File Manager open. In a standalone File Manager, **On this device** shows the local file's details and an image preview when supported. This does not copy the file to the desk. Use **Clear selection** to dismiss it.
 
 ## Help
 

@@ -9,19 +9,16 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileRoot } from "../api/types";
-import { DesktopProvider } from "../platform/desktop";
-import { tauriDesktopBridge } from "../platform/desktop/tauriDesktopBridge";
 import { FileManager } from "./FileManagerWindow";
+import { FileManagerPickerHost, openFileManagerPicker } from "./FileManagerPickerHost";
 
 const mocks = vi.hoisted(() => ({
-	invoke: vi.fn(),
 	fileRoots: vi.fn(),
 	fileEntries: vi.fn(),
 	fileContent: vi.fn(),
 	readFileNote: vi.fn(),
 	fileThumbnail: vi.fn(),
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("../features/files/FilesContext", () => ({ useFiles: () => mocks }));
 vi.mock("../features/shellStatus/ShellStatusState", () => ({
 	useConnectionStatus: () => "connected",
@@ -45,7 +42,6 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
-	mocks.invoke.mockReset().mockResolvedValue(undefined);
 	mocks.fileRoots.mockReset().mockResolvedValue([root]);
 	mocks.fileEntries
 		.mockReset()
@@ -66,45 +62,46 @@ afterEach(() => {
 });
 
 describe("File Manager authoritative locations", () => {
-	it("opens the displayed folder from the sidebar and never opens a stale location", async () => {
-		const directory = "C:/Shows/Live Tour";
-		const next = deferred<unknown>();
-		mocks.fileEntries.mockResolvedValueOnce({
-			root_id: "shows", path: "Live Tour", local_directory: directory, entries: [],
-		}).mockReturnValueOnce(next.promise);
-		render(
-			<DesktopProvider bridge={tauriDesktopBridge}>
-				<FileManager picker={{
-					initialDirectory: "Live Tour", onSelect: vi.fn(), onCancel: vi.fn(),
-				}} />
-			</DesktopProvider>,
-		);
+	it("chooses client files without a server path and returns them to the calling form", async () => {
+		mocks.fileRoots.mockResolvedValue([]);
+		const view = render(<FileManagerPickerHost />);
+		let result!: ReturnType<typeof openFileManagerPicker>;
+		await act(async () => {
+			result = openFileManagerPicker({ allowedExtensions: ["gdtf"], multiple: true });
+		});
 		const sidebar = screen.getByRole("complementary", { name: "Folder navigation" });
-		const open = within(sidebar).getByRole("button", { name: "OS File Manager" });
-		await waitFor(() => expect(open).toBeEnabled());
-		fireEvent.click(open);
-		await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith(
-			"open_os_file_manager", { directory },
-		));
-		const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
-		fireEvent.click(within(breadcrumb).getByRole("button", { name: "Shows" }));
-		expect(open).toBeDisabled();
-		await act(async () => next.resolve({ root_id: "shows", path: "", entries: [] }));
-		expect(open).toBeDisabled();
-		expect(mocks.invoke).toHaveBeenCalledTimes(1);
+		const button = within(sidebar).getByRole("button", { name: "OS File Manager" });
+		const input = view.baseElement.querySelector<HTMLInputElement>('input[type="file"]')!;
+		expect(input).toHaveAttribute("accept", ".gdtf");
+		expect(input).toHaveAttribute("multiple");
+		const click = vi.spyOn(input, "click");
+		fireEvent.click(button);
+		expect(click).toHaveBeenCalledOnce();
+		fireEvent.change(input, { target: { files: [] } });
+		expect(button).toBeEnabled();
+		fireEvent.change(input, { target: { files: [new File([], "wrong.txt")] } });
+		expect(screen.getByRole("alert")).toHaveTextContent("Choose only .gdtf files");
+		fireEvent.click(button);
+		const files = [new File(["a"], "one.GDTF"), new File(["b"], "two.gdtf")];
+		fireEvent.change(input, { target: { files } });
+		await expect(result).resolves.toEqual({ source: "system", target: "files", files });
+		expect(mocks.fileContent).not.toHaveBeenCalled();
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	});
 
-	it("reports OS launch errors without closing the browser", async () => {
-		mocks.fileEntries.mockResolvedValue({
-			root_id: "shows", path: "", local_directory: "/Shows", entries: [],
-		});
-		mocks.invoke.mockRejectedValueOnce("Folder disconnected");
-		render(<DesktopProvider bridge={tauriDesktopBridge}><FileManager /></DesktopProvider>);
-		const open = screen.getByRole("button", { name: "OS File Manager" });
-		await waitFor(() => expect(open).toBeEnabled());
-		fireEvent.click(open);
-		expect(await screen.findByText(/Folder disconnected/)).toBeVisible();
-		expect(open).toBeEnabled();
+	it("keeps a standalone client selection local and preserves it on cancel", async () => {
+		const view = render(<FileManager />);
+		await waitFor(() => expect(mocks.fileEntries).toHaveBeenCalled());
+		const input = view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const click = vi.spyOn(input, "click");
+		fireEvent.click(screen.getByRole("button", { name: "OS File Manager" }));
+		expect(click).toHaveBeenCalledOnce();
+		fireEvent.change(input, { target: { files: [new File(["abc"], "outside.show")] } });
+		fireEvent.change(input, { target: { files: [] } });
+		expect(screen.getByText("outside.show")).toBeVisible();
+		expect(mocks.fileContent).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+		expect(screen.queryByText("outside.show")).not.toBeInTheDocument();
 	});
 
 	it("shows pending initial locations rather than a false empty configuration", async () => {
