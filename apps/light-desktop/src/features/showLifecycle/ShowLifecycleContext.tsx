@@ -29,6 +29,7 @@ export interface ShowLifecycleActions {
     exportMvrFile: (name: string, target: import("../../api/client/shows").ShowSaveTarget) => Promise<import("../../api/client/shows").ExportedMvrFile>;
     networkShows: () => Promise<NetworkShowCatalog>;
     networkShowMenu: import("../../api/client/shows").ShowApiClient["networkShowMenu"];
+	iphoneRemotes: import("../../api/client/iphoneRemotes").IPhoneRemotes;
     importRemoteShow: (instance: string, showId: string | null, revision: number | null, open: boolean) => Promise<ShowEntry | null>;
     prepareShowRevision: (id: string, revision: number) => Promise<ShowEntry | null>;
     prepareShowFile: (root: string, path: string, name: string) => Promise<ShowEntry | null>;

@@ -11,6 +11,8 @@ mod desk_collapse_migration;
 mod discovery_http;
 mod dynamic_snapshot_publication;
 mod dynamic_source_origins;
+mod iphone_live;
+mod iphone_remotes;
 use dynamic_snapshot_publication::DynamicSnapshotPublication;
 mod displayed_source_leases;
 mod dynamics_adapter;

@@ -1,0 +1,376 @@
+use super::*;
+use crate::runtime::output_scheduler::position_test_support as physical;
+use serde_json::{Value, json};
+
+struct Desk {
+    state: AppState,
+    session: Session,
+    show: Uuid,
+    data: PathBuf,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let (state, data) = crate::runtime::tests::test_state();
+        let session = Session {
+            capability: light_core::SurfaceCapability::Programming,
+            id: SessionId::new(),
+            token: "desk".into(),
+            connected: true,
+            desk: state.installation.desk().unwrap(),
+        };
+        state.sessions.insert_session(session.clone());
+        state.programming.start(session.id);
+        attach_session_command_context(&state, &session);
+        let path = data.join("shows/phone.show");
+        let id = initialise_show(&path, "Phone").unwrap();
+        state.active_show.replace_current(Some(ShowEntry {
+            is_base_show: false,
+            id,
+            name: "Phone".into(),
+            path: path.display().to_string(),
+            revision: 0,
+            updated_at: String::new(),
+            created_at: None,
+            last_loaded_at: None,
+            revision_copy: None,
+        }));
+        let fixtures = [7, 3]
+            .into_iter()
+            .map(|number| {
+                let mut fixture = physical::patched(
+                    &physical::moving_head(),
+                    light_core::FixtureId::new(),
+                    number as u16 * 10,
+                );
+                fixture.fixture_number = Some(number);
+                fixture
+            })
+            .collect::<Vec<_>>();
+        let groups = [0, 1]
+            .into_iter()
+            .map(|index| light_programmer::GroupDefinition {
+                id: (index + 1).to_string(),
+                name: format!("Group {}", index + 1),
+                fixtures: vec![fixtures[index].fixture_id],
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        state
+            .output
+            .replace_snapshot(EngineSnapshot {
+                fixtures: fixtures.into(),
+                groups: groups.into(),
+                revision: 1,
+                ..Default::default()
+            })
+            .unwrap();
+        Self {
+            state,
+            session,
+            show: id.0,
+            data,
+        }
+    }
+
+    async fn dispatch(&self, mut action: Value) -> Result<(), String> {
+        action["show_id"] = json!(self.show);
+        action["request_id"] = json!(Uuid::new_v4().to_string());
+        action::dispatch(
+            &self.state,
+            &self.session,
+            serde_json::from_value(action).unwrap(),
+        )
+        .await
+    }
+
+    async fn apply(&self, action: Value) {
+        self.dispatch(action.clone())
+            .await
+            .unwrap_or_else(|error| panic!("{action}: {error}"));
+    }
+
+    async fn live(&self) -> Value {
+        let session = operator(&self.state).unwrap();
+        assert_eq!(session.id, self.session.id);
+        let snapshot = snapshot::Projection::default()
+            .read(&self.state, &session)
+            .await
+            .unwrap();
+        serde_json::to_value(snapshot).unwrap()
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.data);
+    }
+}
+
+#[tokio::test]
+async fn desk_keypad_and_ordered_selection_survive_reconnection() {
+    let desk = Desk::new();
+    let mut stream = subscribe(&desk.state, &desk.session).unwrap();
+    desk.apply(json!({"type":"key","key":"7"})).await;
+    assert!(
+        desk.live().await["command"]
+            .as_str()
+            .unwrap()
+            .ends_with('7')
+    );
+    let event = tokio::time::timeout(Duration::from_secs(2), stream.next())
+        .await
+        .unwrap();
+    assert!(matches!(
+        event,
+        Some(wire::EventServerMessage::Event { .. })
+    ));
+    desk.apply(json!({"type":"key","key":"enter"})).await;
+    assert_eq!(desk.live().await["selected"], json!([7]));
+    desk.apply(json!({"type":"fixture","id":3,"add":true}))
+        .await;
+    let live = desk.live().await;
+    assert_eq!(live["fixtures"][0]["id"], 3);
+    assert_eq!(live["selected"], json!([7, 3]));
+    desk.apply(json!({"type":"fixture","id":7,"remove":true}))
+        .await;
+    assert_eq!(desk.live().await["selected"], json!([3]));
+    desk.apply(json!({"type":"group","id":1})).await;
+    desk.apply(json!({"type":"group","id":2,"add":true})).await;
+    assert_eq!(desk.live().await["selected"], json!([7, 3]));
+}
+
+#[tokio::test]
+async fn position_and_intensity_use_the_active_programmer_in_display_units() {
+    let desk = Desk::new();
+    desk.apply(json!({"type":"command","text":"FIXTURE 3"}))
+        .await;
+    let initial = desk.live().await;
+    assert!(initial["values"]["pan"].is_number(), "{initial}");
+    assert!(initial["ranges"]["pan"][0].as_f64().unwrap() < 0.);
+    for (attribute, value) in [("pan", -40), ("tilt", 25), ("dimmer", 50)] {
+        desk.apply(json!({"type":"value","attribute":attribute,"value":value}))
+            .await;
+    }
+    desk.apply(json!({"type":"value","attribute":"pan","value":-5,"relative":true}))
+        .await;
+    let current = desk.live().await;
+    assert_eq!(current["values"]["pan"], -45.);
+    assert_eq!(current["values"]["tilt"], 25.);
+    assert_eq!(current["values"]["dimmer"], 50.);
+    desk.apply(json!({"type":"key","key":"full"})).await;
+    assert_eq!(desk.live().await["values"]["dimmer"], 100.);
+    desk.apply(json!({"type":"fixture","id":7,"add":true}))
+        .await;
+    assert!(desk.live().await["values"]["pan"].is_null());
+}
+
+#[tokio::test]
+async fn stale_duplicate_and_locked_actions_do_not_edit_the_desk() {
+    let desk = Desk::new();
+    let mut recent = VecDeque::new();
+    let mut frame = json!({"show_id":Uuid::new_v4(),"request_id":"stale","type":"key","key":"3"});
+    for (id, ok) in [
+        ("stale", false),
+        ("first", true),
+        ("first", false),
+        ("locked", false),
+    ] {
+        if id == "locked" {
+            let mut lock = read_desk_lock(&desk.state);
+            lock.locked = true;
+            write_desk_lock(&desk.state, &lock).unwrap();
+        }
+        frame["request_id"] = json!(id);
+        let reply = receive(&desk.state, &desk.session, &mut recent, &frame.to_string()).await;
+        assert!(
+            matches!(reply,PhoneServerMessage::Result{ ok: result,.. } if result==ok),
+            "{reply:?}"
+        );
+        frame["show_id"] = json!(desk.show);
+    }
+    assert_eq!(desk.live().await["command"], "F3");
+}
+
+#[tokio::test]
+async fn preset_pool_recall_uses_number_and_family() {
+    let desk = Desk::new();
+    let fixture = desk.state.output.snapshot().fixtures[0].fixture_id;
+    let preset = light_programmer::Preset {
+        family: light_programmer::PresetFamily::Intensity,
+        number: 12,
+        name: "Mid".into(),
+        values: HashMap::from([(
+            fixture,
+            HashMap::from([(
+                light_core::AttributeKey::intensity(),
+                light_core::AttributeValue::Normalized(0.5),
+            )]),
+        )]),
+        ..Default::default()
+    };
+    let (_, store) = active_show_store(&desk.state).unwrap();
+    store
+        .put_object("preset", "1.12", &json!(preset), 0)
+        .unwrap();
+    assert_eq!(
+        desk.live().await["presets"][0],
+        json!({"family":"intensity","id":12,"name":"Mid"})
+    );
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    desk.apply(json!({"type":"preset","family":"intensity","id":12}))
+        .await;
+    assert_eq!(desk.live().await["values"]["dimmer"], 50.);
+}
+
+#[tokio::test]
+async fn focus_uses_percent_and_zoom_uses_beam_degrees() {
+    let desk = Desk::new();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../assets/fixture-library/cameo--auro-spot-z300.toskfixture");
+    let profile = light_fixture::read_fixture_package(&std::fs::read(path).unwrap()).unwrap();
+    let mut spot = physical::patched(&profile, light_core::FixtureId::new(), 1);
+    spot.definition = profile.resolved_definition(profile.modes[0].id).unwrap();
+    spot.fixture_number = Some(8);
+    desk.state
+        .output
+        .replace_snapshot(EngineSnapshot {
+            fixtures: vec![spot].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    desk.apply(json!({"type":"fixture","id":8})).await;
+    desk.apply(json!({"type":"value","attribute":"focus","value":40}))
+        .await;
+    let current = desk.live().await;
+    assert_eq!(current["values"]["focus"], 40.);
+    assert_eq!(current["ranges"]["focus"], json!([0., 100.]));
+    assert!(current["ranges"]["zoom"][1].as_f64().unwrap() > 5.);
+    desk.apply(json!({"type":"value","attribute":"zoom","value":20}))
+        .await;
+    let updated = desk.live().await;
+    assert_eq!(updated["values"]["zoom"], 20.);
+    assert_eq!(updated["values"]["focus"], 40.);
+    desk.apply(json!({"type":"value","attribute":"zoom","value":-1,"relative":true}))
+        .await;
+    assert_eq!(desk.live().await["values"]["zoom"], 19.);
+    let registry = desk.state.programming.programmers();
+    let live_revision = registry.normal_values_revision();
+    assert!(registry.arm_preload(desk.session.id, true));
+    desk.apply(json!({"type":"value","attribute":"zoom","value":25}))
+        .await;
+    let pending = desk.live().await;
+    assert_eq!(pending["preload"], true);
+    assert_eq!(pending["values"]["zoom"], 25.);
+    assert_eq!(registry.normal_values_revision(), live_revision);
+}
+
+#[tokio::test]
+async fn playback_go_and_off_are_explicitly_addressed() {
+    let desk = Desk::new();
+    let id = light_core::CueListId::new();
+    let list: light_playback::CueList = serde_json::from_value(json!({
+        "id":id,"name":"Walk-in","priority":0,"mode":light_playback::CueListMode::Sequence,
+        "looped":false,"cues":[light_playback::Cue::new(crate::runtime::tests::cue("1"))]
+    }))
+    .unwrap();
+    let definition = serde_json::from_value(json!({
+        "name":"House","target":light_playback::PlaybackTarget::CueList {cue_list_id:id}
+    }))
+    .unwrap();
+    let master = serde_json::from_value(json!({
+        "name":"Group Master","target":light_playback::PlaybackTarget::Group {
+            group_id:"1".to_owned(),initial_master:None
+        }
+    }))
+    .unwrap();
+    desk.state
+        .output
+        .replace_snapshot(EngineSnapshot {
+            groups: desk.state.output.snapshot().groups.clone(),
+            cue_lists: vec![list].into(),
+            playback_pages: vec![light_playback::PlaybackPage {
+                number: 2,
+                name: "House".into(),
+                assignments: HashMap::from([(9, definition), (1, master)]),
+            }]
+            .into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(
+        desk.dispatch(json!({"type":"playback","page":2,"slot":1,"action":"go"}))
+            .await
+            .is_err()
+    );
+    assert!(
+        desk.dispatch(json!({"type":"playback","page":2,"slot":9,"action":"on"}))
+            .await
+            .is_err()
+    );
+    for (action, active) in [("go", true), ("off", false)] {
+        desk.apply(json!({"type":"playback","page":2,"slot":9,"action":action}))
+            .await;
+        assert_eq!(
+            desk.live().await["playbacks"][0],
+            json!({"name":"House","page":2,"slot":9,"active":active,"actions":["go","off"]})
+        );
+    }
+}
+
+#[tokio::test]
+async fn gestures_update_only_the_controls_and_changed_lists_refresh_the_snapshot() {
+    let desk = Desk::new();
+    let mut projection = snapshot::Projection::default();
+    let full = projection.read(&desk.state, &desk.session).await.unwrap();
+    assert!(matches!(full, PhoneServerMessage::Snapshot { .. }));
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    let update = projection.read(&desk.state, &desk.session).await.unwrap();
+    let json = serde_json::to_value(update).unwrap();
+    assert_eq!(json["type"], "state");
+    assert_eq!(json["selected"], json!([7]));
+    for key in ["fixtures", "groups", "playbacks", "presets"] {
+        assert!(json.get(key).is_none());
+    }
+    desk.state
+        .output
+        .replace_snapshot(EngineSnapshot::default())
+        .unwrap();
+    let full = projection.read(&desk.state, &desk.session).await.unwrap();
+    assert!(matches!(full, PhoneServerMessage::Snapshot{fixtures,..} if fixtures.is_empty()));
+}
+
+#[tokio::test]
+async fn demo_offers_numbered_fixtures_and_only_supported_playback_triggers() {
+    let mut desk = Desk::new();
+    let mut show = current_show(&desk.state).unwrap();
+    let path = desk.data.join("shows/demo.show");
+    show.id = default_show::initialise(&path).unwrap();
+    show.path = path.display().to_string();
+    desk.show = show.id.0;
+    desk.state.active_show.replace_current(Some(show.clone()));
+    desk.state
+        .output
+        .replace_snapshot(load_engine_snapshot(&show).unwrap())
+        .unwrap();
+    let live = desk.live().await;
+    assert_eq!(live["fixtures"].as_array().unwrap().len(), 254);
+    let playbacks = live["playbacks"].as_array().unwrap();
+    assert_eq!(playbacks.len(), 38);
+    assert_eq!(playbacks[0]["slot"], 101);
+    assert_eq!(playbacks[0]["actions"], json!(["go", "off"]));
+    let dynamic = playbacks.iter().find(|p| p["slot"] == 401).unwrap();
+    assert_eq!(dynamic["actions"], json!(["on", "off"]));
+    for action in ["on", "off"] {
+        desk.apply(json!({"type":"playback","page":1,"slot":401,"action":action}))
+            .await;
+        let live = desk.live().await;
+        let dynamic = live["playbacks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["slot"] == 401)
+            .unwrap();
+        assert_eq!(dynamic["active"], action == "on");
+    }
+}

@@ -67,6 +67,7 @@ pub(super) fn all(config: &Config) -> Vec<String> {
     declarations.extend(control_desk_configuration(config));
     declarations.extend(desk_management(config));
     declarations.extend(discovery(config));
+    declarations.extend(iphone(config));
     declarations.extend(dynamics(config));
     declarations.extend(event_subscription(config));
     declarations.extend(extensions(config));
@@ -948,6 +949,26 @@ fn patch(config: &Config) -> Vec<String> {
         PatchFixturesOutcome::decl(config),
         PatchSnapshot::decl(config),
         StageSceneSnapshot::decl(config),
+    ]
+}
+
+fn iphone(config: &Config) -> Vec<String> {
+    use crate::v2::{iphone_live::*, iphone_remotes::*};
+    vec![
+        IPhoneRemoteDevice::decl(config),
+        IPhoneRemotesSnapshot::decl(config),
+        IPhoneRemotesUpdate::decl(config),
+        IPhoneRemotesAction::decl(config),
+        IPhonePairRequest::decl(config),
+        IPhonePairResponse::decl(config),
+        PhoneActionFrame::decl(config),
+        PhoneAction::decl(config),
+        PhonePlaybackAction::decl(config),
+        PhoneAttribute::decl(config),
+        PhoneNumberedItem::decl(config),
+        PhonePreset::decl(config),
+        PhonePlayback::decl(config),
+        PhoneServerMessage::decl(config),
     ]
 }
 

@@ -70,6 +70,7 @@ fn test_state_with_highlight_registry(
     let active_show_service_for_patch = active_show_service.clone();
     let state = (
         AppState {
+            iphone_remotes: super::iphone_remotes::RemoteResource::bench(),
             action_timing: ActionTimingResource::default(),
             attributes: AttributeConfigurationResource::new(
                 crate::runtime::attribute_configuration::InstalledAttributeConfiguration::recommended(

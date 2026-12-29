@@ -78,6 +78,7 @@ const mocks = vi.hoisted(() => ({
     networkSaveFolders: vi.fn(),
     openShow: vi.fn().mockResolvedValue(true),
     networkShows: vi.fn().mockResolvedValue({peers:[]}),
+    iphoneRemotes: { snapshot: vi.fn(), update: vi.fn() },
     networkShowMenu: {
       announce: vi.fn().mockResolvedValue([]),
       wait: vi.fn().mockImplementation(() => new Promise(() => {})),
@@ -215,6 +216,33 @@ afterEach(() => {
 });
 
 describe("QuickSetupModal show workflows", () => {
+	it("requires an explicit iPhone pairing action and keeps Show open when Escape cancels the invitation", async () => {
+		const remote = mocks.server.iphoneRemotes;
+		const empty = { devices: [], qr: null, invitationId: null, expiresAt: null };
+		remote.snapshot.mockResolvedValueOnce(empty).mockImplementation(() => new Promise(() => {}));
+		remote.update.mockImplementation(async (action, id) => action.type === "open"
+			? { ...empty, invitationId: id, qr: "private-invitation", expiresAt: Date.now() + 120000 } : empty);
+		const view = render(<QuickSetupModal />);
+		expect(remote.snapshot).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "iPhone Remote" }));
+		const pair = await screen.findByRole("button", { name: "Pair iPhone" });
+		expect(remote.update).not.toHaveBeenCalled();
+		fireEvent.click(pair);
+		expect(await screen.findByRole("img", { name: "iPhone pairing code" })).toBeVisible();
+		const id = remote.update.mock.calls[0][1];
+		expect(remote.update).toHaveBeenCalledWith({ type: "open" }, id);
+		expect(document.body.innerHTML).not.toContain("private-invitation");
+		const [signal, watchedId] = remote.snapshot.mock.calls[1];
+		expect(watchedId).toBe(id);
+		fireEvent.keyDown(document, { key: "Escape" });
+		expect(signal.aborted).toBe(true);
+		await waitFor(() => expect(remote.update).toHaveBeenLastCalledWith({ type: "cancel", id }));
+		expect(screen.queryByRole("dialog", { name: "iPhone Remote" })).toBeNull();
+		expect(screen.getByRole("dialog", { name: "Show" })).toBeVisible();
+		view.unmount();
+		await waitFor(() => expect(mocks.server.networkShowMenu.announce).toHaveBeenLastCalledWith(expect.any(String), false));
+	});
+
 	it("renews one menu lease and closes it after an in-flight renewal", async () => {
 		vi.useFakeTimers();
 		try {

@@ -28,6 +28,7 @@ pub(super) struct AppState {
     pub(super) psn: super::psn::service::PsnResource,
     /// The other ToskLights on the network, and this desk's own announcement to them.
     pub(super) discovery: discovery_http::DiscoveryResource,
+    pub(super) iphone_remotes: iphone_remotes::RemoteResource,
 }
 
 impl AppState {

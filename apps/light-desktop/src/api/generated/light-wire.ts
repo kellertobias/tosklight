@@ -164,6 +164,20 @@ export type DiscoverySnapshot = {
  * does not present "nothing found" as if it had looked.
  */
 browsing: boolean, peers: Array<DiscoveredPeer>, };
+export type IPhoneRemoteDevice = { id: string, name: string, };
+export type IPhoneRemotesSnapshot = { desk_id: string, port: number, addresses: Array<string>, fingerprint: string, devices: Array<IPhoneRemoteDevice>, invitation_id: string | null, invitation: string | null, expires_at: number | null, };
+export type IPhoneRemotesUpdate = { request_id: string, action: IPhoneRemotesAction, };
+export type IPhoneRemotesAction = { "type": "open" } | { "type": "cancel", id: string, } | { "type": "revoke", id: string, };
+export type IPhonePairRequest = { request_id: string, invitation: string, name: string, };
+export type IPhonePairResponse = { token: string, desk_id: string, };
+export type PhoneActionFrame = { request_id: string, show_id: string, } & ({ "type": "command", text: string, } | { "type": "key", key: string, } | { "type": "fixture", id: number, add: boolean, remove: boolean, } | { "type": "group", id: number, add: boolean, } | { "type": "preset", id: number, family: PresetRecordingFamily, } | { "type": "value", attribute: PhoneAttribute, value: number, relative: boolean, } | { "type": "playback", page: number, slot: number, action: PhonePlaybackAction, });
+export type PhoneAction = { "type": "command", text: string, } | { "type": "key", key: string, } | { "type": "fixture", id: number, add: boolean, remove: boolean, } | { "type": "group", id: number, add: boolean, } | { "type": "preset", id: number, family: PresetRecordingFamily, } | { "type": "value", attribute: PhoneAttribute, value: number, relative: boolean, } | { "type": "playback", page: number, slot: number, action: PhonePlaybackAction, };
+export type PhonePlaybackAction = "go" | "on" | "off";
+export type PhoneAttribute = "pan" | "tilt" | "focus" | "zoom" | "dimmer";
+export type PhoneNumberedItem = { id: number, name: string, };
+export type PhonePreset = { id: number, name: string, family: PresetRecordingFamily, };
+export type PhonePlayback = { page: number, slot: number, name: string, active: boolean, actions: Array<PhonePlaybackAction>, };
+export type PhoneServerMessage = { "type": "snapshot", show_id: string, show_name: string, fixtures: Array<PhoneNumberedItem>, groups: Array<PhoneNumberedItem>, presets: Array<PhonePreset>, playbacks: Array<PhonePlayback>, selected: Array<number>, command: string, values: { [key in string]: number | null }, ranges: { [key in string]: [number, number] }, locked: boolean, preload: boolean, } | { "type": "state", show_id: string, selected: Array<number>, command: string, values: { [key in string]: number | null }, ranges: { [key in string]: [number, number] }, locked: boolean, preload: boolean, } | { "type": "result", request_id: string, ok: boolean, error?: string | null, } | { "type": "error", error: string, };
 export type DynamicDefinitionProjection = { id: string, pool_number: number, revision: number, name: string, color?: string | null, icon?: string | null, target_binding: DynamicTargetBindingProjection, lanes: Array<DynamicLaneProjection>, random_groups: Array<DynamicRandomGroupProjection>, phase_mode: DynamicPhaseSpreadModeProjection, spatial_mapping: DynamicSpatialMappingOverrideProjection, phase: DynamicPhaseDistributionProjection, speed: DynamicSpeedProjection, overall_speed_multiplier: DynamicRationalProjection, run_mode: DynamicRunModeProjection, default_activation: DynamicActivationPolicyProjection, activation_boundary: DynamicActivationBoundaryProjection, };
 export type DynamicSpatialProjectionStageProjection = { "type": "inherit", } | { "type": "replace", value: DynamicSpatialProjectionProjection, };
 export type DynamicSpatialPosition3dProjection = { x: number, y: number, z: number, };

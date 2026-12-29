@@ -28,6 +28,7 @@ import { useApp } from "../../state/AppContext";
 import { saveAuthoredScreen, screenForAddAction } from "../setup/screenConfiguration";
 import { useShowIndicator } from "../shell/showIndicator";
 import { QuickSetupDialogs } from "./QuickSetupDialogs";
+import { IPhoneRemoteEntry } from "./IPhoneRemoteEntry";
 import { NetworkShowMenu } from "./NetworkShowMenu";
 import { ShowHealthEntry } from "../../features/showHealth/ShowHealthEntry";
 import { ShowInformationModal } from "./ShowInformationModal";
@@ -45,7 +46,7 @@ function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
 	useEffect(() => {
 		if (!options.enabled) return;
 		const handle = (event: KeyboardEvent) => {
-			if (document.querySelector(".ui-input-modal-layer, .network-show-request")) return;
+			if (document.querySelector(".ui-input-modal-layer, .network-show-request, .iphone-remote-dialog")) return;
 			const current = optionsRef.current;
 			if (event.key === "Escape" && document.querySelector(".mvr-modal, .load-show-modal"))
 				return; // Registered loading dialogs own their phase-aware close and cancellation.
@@ -590,6 +591,12 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 						});
 					}}
 				/>
+				{model.authorities.lifecycle?.iphoneRemotes && (
+					<IPhoneRemoteEntry
+						key={model.authorities.session?.session_id}
+						remote={model.authorities.lifecycle.iphoneRemotes}
+					/>
+				)}
 			</div>
 			<div className="show-facts">
 				<span>DMX universes <strong>{patchSummary.universes}</strong></span>

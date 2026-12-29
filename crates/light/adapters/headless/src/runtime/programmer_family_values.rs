@@ -259,7 +259,7 @@ fn preload_lane(state: &AppState, session: &Session) -> bool {
 }
 
 /// The encoder slots of the current selection, exactly as the family encoder pages publish them.
-fn published_slots(
+pub(super) fn published_slots(
     state: &AppState,
     selected: &[light_core::FixtureId],
 ) -> Vec<wire::FamilyEncoderComponentSlot> {

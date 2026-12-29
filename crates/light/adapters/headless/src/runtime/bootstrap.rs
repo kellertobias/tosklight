@@ -607,6 +607,7 @@ impl RunningServer {
             resources.scheduler,
             &state,
         );
+        super::iphone_remotes::resume(&state);
         let app = router(state);
         Ok(Self {
             bind,
@@ -625,10 +626,13 @@ impl RunningServer {
         let cancellation = supervisors.cancellation();
         let server = async move {
             let listener = tokio::net::TcpListener::bind(bind).await?;
-            axum::serve(listener, app)
-                .with_graceful_shutdown(wait_for_shutdown(cancellation))
-                .await
-                .map_err(anyhow::Error::from)
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(wait_for_shutdown(cancellation))
+            .await
+            .map_err(anyhow::Error::from)
         }
         .await;
         let shutdown = supervisors.shutdown().await;
@@ -673,6 +677,7 @@ fn build_app_state(
     let playback_topology = PlaybackTopologyService::new(active_show_service.clone());
     let selective_import = SelectiveShowImportService::new(active_show_service.clone());
     let state = AppState {
+        iphone_remotes: super::iphone_remotes::RemoteResource::new(&startup.persistent),
         action_timing: resources.action_timing.clone(),
         attributes: AttributeConfigurationResource::new(installed_attributes),
         installation: InstallationResource::new(

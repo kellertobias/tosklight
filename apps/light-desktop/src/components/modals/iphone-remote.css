@@ -1,0 +1,86 @@
+.show-details > .show-health-entry:has(.iphone-remote-entry) {
+	grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+	gap: 8px;
+}
+
+.show-health-entry .ui-button.iphone-remote-entry {
+	justify-content: center;
+	gap: 8px;
+}
+
+.ui-modal-stack-layer > .iphone-remote-dialog[role="dialog"] {
+	width: min(634px, 100%);
+}
+
+.iphone-remote-dialog .ui-modal-title-copy {
+	max-width: calc(100% - 72px);
+}
+
+.iphone-remote-body {
+	display: grid;
+	gap: 12px;
+	line-height: 1.45;
+}
+
+.iphone-remote-body h3,
+.iphone-remote-body p {
+	margin: 0;
+}
+
+.iphone-remote-body h3 {
+	border-top: 1px solid var(--line);
+	padding-top: 16px;
+	font-size: 15px;
+}
+
+.iphone-remote-body small {
+	display: block;
+	color: var(--muted);
+}
+
+.iphone-pair-code {
+	display: grid;
+	grid-template-columns: minmax(0, 292px) 1fr;
+	align-items: center;
+	gap: 16px;
+}
+
+.iphone-pair-code svg {
+	display: block;
+	width: min(292px, 100%);
+	height: auto;
+	justify-self: center;
+}
+
+@media (max-width: 615px) {
+	.iphone-pair-code {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (max-width: 365px) {
+	.iphone-pair-code svg {
+		width: min(219px, 100%);
+	}
+}
+
+.iphone-pair-code p {
+	margin: 8px 0;
+}
+
+.iphone-pair-code small {
+	color: var(--cyan);
+	font-variant-numeric: tabular-nums;
+}
+
+.iphone-remote-device {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.iphone-remote-device > div {
+	flex: 1 1 144px;
+	overflow-wrap: anywhere;
+}

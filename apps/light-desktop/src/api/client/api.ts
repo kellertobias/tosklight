@@ -8,6 +8,7 @@ import { FamilyEncoderApiClient } from "./familyEncoders";
 import { FileApiClient } from "./files";
 import { FixtureApiClient } from "./fixtures";
 import { HelpApiClient } from "./help";
+import { createIPhoneRemotesClient } from "./iphoneRemotes";
 import { MacrosApiClient } from "./macros";
 import { MediaOutputApiClient } from "./mediaOutput";
 import { PlaybackApiClient } from "./playback";
@@ -45,6 +46,7 @@ export function createLightApi(baseUrl?: string) {
 		files: new FileApiClient(transport),
 		fixtures: new FixtureApiClient(transport),
 		help: new HelpApiClient(transport),
+		iphoneRemotes: createIPhoneRemotesClient(transport),
 		macros: new MacrosApiClient(transport),
 		mediaOutput: new MediaOutputApiClient(transport),
 		playback: new PlaybackApiClient(transport),

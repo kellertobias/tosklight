@@ -8,6 +8,7 @@ type ShowLifecycleActions = Pick<
 	ServerCapabilities,
 	| "networkShows"
 	| "networkShowMenu"
+	| "iphoneRemotes"
     | "setShowDescription"
     | "networkSaveFolders"
     | "saveShowCopy"
@@ -194,6 +195,7 @@ function createShowOpeningActions(model: ServerController): ShowOpeningActions {
         },
         networkShows: () => api.shows.networkShows(),
         networkShowMenu: api.shows.networkShowMenu,
+		iphoneRemotes: api.iphoneRemotes,
         importRemoteShow: async (instance, id, revision, open) => {
             // The Load dialog owns the error so the source desk's denial or timeout stays visible.
             const show = await api.shows.importRemoteShow(instance, id, revision, open);

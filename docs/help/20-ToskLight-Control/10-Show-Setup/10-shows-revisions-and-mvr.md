@@ -73,6 +73,27 @@ one step, so **[UND]** takes the whole merge back. If the show changes after you
 preview, preview again. A show that is not an offline copy of the open show cannot be merged; use
 **Partial Load** to copy objects from it instead.
 
+## Pair an iPhone remote
+
+A paired iPhone can change the live show and trigger Playbacks. Pair only trusted phones. Access belongs to this desk and continues when you open a different show.
+
+1. Connect the desk and iPhone to the same trusted lighting network. Open **ToskLight Remote** on the phone and allow local network access. Give the phone a recognizable name.
+2. On the local desk, choose **Show > iPhone Remote > Pair iPhone**. Keep the code private and leave the dialog open.
+3. On the phone, tap **Scan pairing code**, allow camera access and scan the code. **Choose QR image** also accepts an image of the code. Each code works once and expires after two minutes. Closing the dialog cancels an unused code.
+4. Check the phone name under **Paired iPhones**. Close the dialog once the intended phone appears.
+
+The phone stores the connection in Keychain. When you return to the app it tries the saved address immediately and discovers the paired desk via Bonjour if its address changes. Check the show name before sending commands. After an interruption check the desk state before repeating an action. The phone never resends live actions.
+
+- **Command** shows the desk command line. Use its keys or enter a [command](../20-Programmer-and-Cues/01-command-line.md).
+- **Select** lists Fixtures and Groups. Use **Add** to extend the current selection.
+- **Presets** recalls a Preset for the selection. Filter by family to narrow the list.
+- **Focus** lets you drag to aim and adjust available Pan, Tilt, Focus, Zoom and Dimmer values. Use **Fine ×0.1** for smaller steps.
+- **Playback** lists triggerable Playbacks by page. Check the page and slot before tapping. Cue lists and timecode offer **GO** and **OFF**, Dynamics offer **ON** and **OFF**, and macros offer **GO**.
+
+To disconnect a phone and prevent it reconnecting, open **Show > iPhone Remote**, choose **Revoke** beside its name and confirm **Revoke access**. **Forget this desk** on the iPhone only clears its saved connection. Revoke lost phones from Control.
+
+If discovery fails, check **Local Network** access in iPhone Settings, Wi-Fi client isolation and Bonjour (mDNS). The QR code also carries the desk’s private network addresses. On a standard installation allow TCP port 25000 between the phone and the desk on the lighting network.
+
 ## Request the current show from another Control desk
 
 1. Connect both desks to the same trusted lighting network and open the **Show** menu on both. Leave the menu open on the sending desk.

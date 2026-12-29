@@ -333,8 +333,8 @@ fn typed_capability_event(
     };
     let signal = NotificationRevision { revision };
     Some(match kind {
-        // Desk configuration, both of them: the second is what a connected visualizer follows.
-        "server_configuration_changed" | "visualizer_view_changed" => {
+        // A phone refreshes the lock flag on the same notification as other desk changes.
+        "server_configuration_changed" | "visualizer_view_changed" | "desk_lock_changed" => {
             EventDraft::configuration_changed(signal)
         }
         "screen_configuration_changed" => EventDraft::screens_changed(ScreenNotification {
