@@ -1,7 +1,9 @@
 use super::*;
 use anyhow::Context;
+use futures_util::FutureExt;
 use std::{future::Future, pin::Pin};
 
+mod fader;
 mod mappings;
 mod subscriptions;
 use mappings::{apply_control_mappings, mapped_control_origin};
@@ -78,24 +80,60 @@ pub(super) async fn drive_control_input<I: ControlInput>(
     cancel: CancellationToken,
     mut input: I,
 ) {
+    let mut pending = None;
+    let mut previous = None;
     loop {
-        let event = tokio::select! {
-            _ = cancel.cancelled() => break,
-            event = input.next_event() => event,
-        };
-        let Some(event) = event else {
+        if cancel.is_cancelled() {
             break;
+        }
+        let (mut event, admission) = if let Some(buffered) = pending.take() {
+            buffered
+        } else {
+            let event = tokio::select! {
+                _ = cancel.cancelled() => break,
+                event = input.next_event() => event,
+            };
+            let Some(event) = event else { break };
+            (
+                event,
+                osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone())),
+            )
         };
+        // Only inspect packets already queued behind the previous worker. Never
+        // wait for another sample or reorder a button, page change or mapping.
+        let mut sample = fader::Sample::read(&state, &event, &admission);
+        if let (Some(last), Some(current)) = (&previous, &mut sample) {
+            for _ in 0..64 {
+                if !current.can_advance_from(last) {
+                    break;
+                }
+                let Some(Some(next)) = input.next_event().now_or_never() else {
+                    break;
+                };
+                let next_admission =
+                    osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone()));
+                if let Some(candidate) = fader::Sample::read(&state, &next, &next_admission)
+                    && current.between(last, &candidate)
+                {
+                    *current = candidate;
+                    event = next;
+                } else {
+                    pending = Some((next, next_admission));
+                    break;
+                }
+            }
+        }
+        previous = sample;
         if matches!(event, ControlEvent::Osc { .. }) {
             // Capture before offloading. Await each worker: ordered UDP ingress is never
             // parallelized, and synchronous show admission cannot block the async executor.
-            let admission = osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone()));
             let worker = state.clone();
             if let Err(error) = tokio::task::spawn_blocking(move || {
                 handle_control_event_admitted(&worker, event, &admission);
             })
             .await
             {
+                previous = None;
                 tracing::error!(%error, "OSC control input worker failed");
             }
         } else {

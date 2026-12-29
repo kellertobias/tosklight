@@ -25,6 +25,7 @@ export type PlaybackRuntimeEventMessage =
 			payload:
 				| {
 						type: "runtime";
+						replaceable?: boolean;
 						projection: PlaybackProjection;
 						transition?: PlaybackCueTransition | null;
 				  }

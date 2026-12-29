@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PlaybackOutcome } from "./contracts";
 import { playbackIdentity } from "./contracts";
 import { PlaybackRuntimeStore } from "./store";
@@ -83,6 +83,41 @@ function telemetrySample(playbackNumber: number, fadeProgress: number) {
 }
 
 describe("PlaybackRuntimeStore", () => {
+	it("shows the first fader value immediately and the latest per paint without losing other slots", () => {
+		vi.useFakeTimers();
+		try {
+			const store = new PlaybackRuntimeStore();
+			store.reset(SHOW_ID, DESK_ID);
+			const seen: Array<number | null> = [];
+			const release = store.subscribe(() => seen.push(store.getSnapshot().eventSequence));
+			store.applyProjection(masterProjection(1, 1), 1, true);
+			store.applyProjection(masterProjection(1, 0.75), 2, true);
+			store.applyProjection(masterProjection(2, 0.25), 3, true);
+			store.applyProjection(masterProjection(1, 0), 4, true);
+			expect(seen).toEqual([1]);
+			expect(store.getSnapshot().eventSequence).toBe(4);
+			vi.advanceTimersToNextFrame();
+			expect(seen).toEqual([1, 4]);
+			expect(store.getSnapshot().projections.get("playback:1.1")?.[0]).toMatchObject({
+				runtime: { master: 0 },
+			});
+			expect(store.getSnapshot().projections.get("playback:1.2")?.[0]).toMatchObject({
+				runtime: { master: 0.25 },
+			});
+			store.applyProjection(masterProjection(1, 0.5), 5, true);
+			store.applyProjection(cueProjection(1, 2), 6);
+			expect(seen).toEqual([1, 4, 6]);
+			store.applyProjection(masterProjection(1, 1), 7, true);
+			store.applyProjection(masterProjection(1, 0), 8, true);
+			store.reset(null, null);
+			vi.advanceTimersToNextFrame();
+			expect(seen).toEqual([1, 4, 6, 7, null]);
+			release();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("retains sampled telemetry deltas per playback and drops released numbers", () => {
 		const store = new PlaybackRuntimeStore();
 		store.reset(SHOW_ID, DESK_ID);

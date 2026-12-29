@@ -117,7 +117,14 @@ function decodeEvent(
 		return {
 			type: "event",
 			sequence,
-			payload: { type: "runtime", projection, transition },
+			payload: {
+				type: "runtime",
+				projection,
+				transition,
+				...(event.delivery === "replaceable" && !transition
+					? { replaceable: true as const }
+					: {}),
+			},
 		};
 	}
 	if (type === "playback_telemetry_sampled") {

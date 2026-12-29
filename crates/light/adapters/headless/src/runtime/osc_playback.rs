@@ -339,6 +339,10 @@ pub(super) struct OscInputAdmission {
 }
 
 impl OscInputAdmission {
+    pub(super) fn same_epoch(&self, other: &Self) -> bool {
+        self.epoch == other.epoch
+    }
+
     pub(super) fn capture(state: &AppState, cancel: Option<CancellationToken>) -> Self {
         Self {
             epoch: state.integrations.osc_playback_epoch(),

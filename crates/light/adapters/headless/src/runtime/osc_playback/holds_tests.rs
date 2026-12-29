@@ -458,6 +458,93 @@ async fn osc_playback_waits_for_writer_and_preserves_flash_release() {
     std::fs::remove_dir_all(path).unwrap();
 }
 
+#[tokio::test]
+async fn real_udp_fader_backlog_keeps_pickup_reversals_and_final_zero() {
+    let (state, path, _desk) = setup();
+    let reserve = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let target = reserve.local_addr().unwrap();
+    drop(reserve);
+    let input = UdpControlInput::bind(target, UdpInputProtocol::Osc)
+        .await
+        .unwrap();
+    let sender = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    assert!(crate::runtime::handle_subscription_osc(
+        &state,
+        "/light/subscribe",
+        &[
+            OscArgument::String("fader-burst".into()),
+            OscArgument::String("main".into()),
+            OscArgument::Int(19150)
+        ],
+        Some(&sender.local_addr().unwrap().to_string())
+    ));
+    // Queue the entire motion before starting the listener, emulating a busy
+    // worker. The second sweep uses the page-qualified form of the same slot.
+    let compact = "/light/main/playback/1/fader";
+    let explicit = "/light/main/playback/1/1/fader";
+    for (route, levels) in [
+        (
+            compact,
+            vec![
+                255, 243, 237, 229, 218, 203, 187, 172, 156, 140, 124, 109, 93, 77, 61, 47, 35, 24,
+                14, 0,
+            ],
+        ),
+        (
+            explicit,
+            vec![32, 64, 96, 128, 100, 75, 0, 50, 100, 255, 200, 0],
+        ),
+    ] {
+        for value in levels {
+            let packet = light_control::encode_osc_message(
+                route,
+                &[OscArgument::Float(value as f32 / 255.0)],
+            )
+            .unwrap();
+            sender.send_to(&packet, target).await.unwrap();
+        }
+    }
+    let cancel = CancellationToken::new();
+    let driver = tokio::spawn(super::super::control_inputs::drive_control_input(
+        state.clone(),
+        cancel.clone(),
+        input,
+    ));
+    let levels = || {
+        state
+            .events
+            .audit_events()
+            .iter()
+            .filter(|e| {
+                e.kind == "control_event"
+                    && e.payload["address"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with("/fader"))
+            })
+            .map(|e| (e.payload["arguments"][0].as_f64().unwrap() * 255.0).round() as u8)
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while levels().iter().filter(|v| **v == 0).count() < 3 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    cancel.cancel();
+    driver.await.unwrap();
+    assert_eq!(levels(), [255, 0, 32, 128, 0, 255, 0]);
+    assert!(
+        state
+            .events
+            .audit_events()
+            .iter()
+            .any(|e| e.kind == "playback_changed")
+    );
+    drop(state);
+    std::fs::remove_dir_all(path).unwrap();
+}
+
 struct ObservedOscUdp {
     input: UdpControlInput,
     next: tokio::sync::mpsc::UnboundedSender<()>,
