@@ -107,9 +107,14 @@ export async function choosePlaybackColor(
 	const after = await container.boundingBox();
 	expect(after?.width).toBeCloseTo(before?.width ?? 0, 0);
 	expect(after?.height).toBeCloseTo(before?.height ?? 0, 0);
-	await page
-		.getByRole("option", { name: `Use color ${color}`, exact: true })
-		.click();
+	const swatch = page.getByRole("option", { name: `Use color ${color}`, exact: true });
+	if (await swatch.count()) {
+		await swatch.click();
+	} else {
+		// Previously saved shows can contain colors outside the preset palette.
+		await page.getByRole("textbox", { name: "Custom hex" }).fill(color);
+		await page.getByRole("button", { name: "Use custom color" }).click();
+	}
 }
 
 export async function addVirtualPlaybackPane(page: Page): Promise<Locator> {

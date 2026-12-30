@@ -444,7 +444,14 @@ describe("PlaybackConfigurationModal function and behavior", () => {
 				?.closest(".playback-configuration-modal"),
 		).toBeNull();
 		expect(modal.querySelector(".ui-color-dropdown-panel")).toBeNull();
-		fireEvent.click(screen.getByRole("option", { name: "Use color #8b5cf6" }));
+		for (const swatch of screen.getAllByRole("option", { name: /^Use color #/ })) {
+			const hex = swatch.getAttribute("aria-label")!.slice(-6);
+			const channels = hex.match(/../g)!.map((pair) => Number.parseInt(pair, 16));
+			expect(Math.max(...channels)).toBe(255);
+			if (hex !== "ffffff") expect(Math.min(...channels)).toBe(0);
+			expect(channels.every((channel) => channel % 17 === 0)).toBe(true);
+		}
+		fireEvent.click(screen.getByRole("option", { name: "Use color #ff0000" }));
 		fireEvent.click(screen.getByRole("button", { name: "Layout" }));
 		expect(screen.queryByLabelText("Playback name")).not.toBeInTheDocument();
 		expect(
@@ -455,7 +462,7 @@ describe("PlaybackConfigurationModal function and behavior", () => {
 			expect(mocks.savePlaybackSlot).toHaveBeenCalledWith(
 				2,
 				4,
-				expect.objectContaining({ color: "#8b5cf6" }),
+				expect.objectContaining({ color: "#ff0000" }),
 			),
 		);
 	});

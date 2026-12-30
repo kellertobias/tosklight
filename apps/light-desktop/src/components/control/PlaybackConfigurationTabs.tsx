@@ -34,6 +34,26 @@ export type PlaybackFamily =
 	| "none";
 type LayoutChoice = PlaybackButtonAction | PlaybackDefinition["fader"];
 
+// Use exact RGB444 steps so the same hues survive four-bit LED quantization.
+export const PLAYBACK_COLORS = [
+	"#ff0000",
+	"#ff5500",
+	"#ffaa00",
+	"#ffff00",
+	"#88ff00",
+	"#00ff00",
+	"#00ff88",
+	"#00ffff",
+	"#0088ff",
+	"#0000ff",
+	"#5500ff",
+	"#aa00ff",
+	"#ff00ff",
+	"#ff0088",
+	"#ff0044",
+	"#ffffff",
+] as const;
+
 const cueActions: PlaybackButtonAction[] = [
 	"go_minus",
 	"go",
@@ -418,6 +438,7 @@ export function PlaybackFunctionTab(props: FunctionTabProps) {
 					/>
 					<ColorPickerField
 						label="Playback color"
+						colors={PLAYBACK_COLORS}
 						value={draft.color ?? "#20c997"}
 						disabled={family === "none"}
 						onChange={(color) => onDraftChange({ ...draft, color })}

@@ -330,11 +330,7 @@
 }
 .playback-colored:not(.virtual-playback-box) {
 	--playback-color: #20c997;
-	border-color: color-mix(
-		in srgb,
-		var(--playback-color) 70%,
-		var(--line)
-	) !important;
+	border-color: var(--playback-color) !important;
 	background: linear-gradient(
 		180deg,
 		color-mix(in srgb, var(--playback-color) 15%, var(--panel2)),

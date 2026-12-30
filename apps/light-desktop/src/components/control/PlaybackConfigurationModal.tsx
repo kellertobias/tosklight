@@ -2,7 +2,7 @@ import { ErrorAlert } from "@tosklight/ui";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import type { PlaybackDefinition } from "../../api/types";
-import { Button, DEFAULT_COLORS, ModalRegistration } from "@tosklight/ui";
+import { Button, ModalRegistration } from "@tosklight/ui";
 import { ModalTitleBar } from "@tosklight/ui";
 import { WindowScrollArea } from "@tosklight/ui/window-kit";
 import { useShowObjectView } from "../../features/showObjects/ShowObjectsView";
@@ -30,9 +30,7 @@ import {
 } from "./PlaybackConfigurationTabs";
 import type { PaneFootprintDefault } from "./playbackFaderBank/types";
 
-export { playbackImageDataUrl } from "./PlaybackConfigurationTabs";
-
-export const PLAYBACK_COLORS = DEFAULT_COLORS;
+export { PLAYBACK_COLORS, playbackImageDataUrl } from "./PlaybackConfigurationTabs";
 
 type PlaybackTab = "function" | "behavior" | "layout";
 

@@ -1,10 +1,6 @@
 .playback-colored:not(.virtual-playback-box) {
 	--playback-color: #20c997;
-	border-color: color-mix(
-		in srgb,
-		var(--playback-color) 58%,
-		var(--line)
-	) !important;
+	border-color: var(--playback-color) !important;
 	background-color: color-mix(
 		in srgb,
 		var(--playback-color) 9%,
@@ -20,18 +16,17 @@
 }
 .playback-colored.selected,
 .playback-fader-bank article.playback-colored.selected {
-	outline: 2px solid
-		color-mix(in srgb, var(--playback-color) 88%, #fff) !important;
+	outline: 2px solid var(--playback-color) !important;
 	outline-offset: -3px;
 	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--playback-color) 68%, #fff),
+		inset 0 0 0 1px var(--playback-color),
 		0 0 10px color-mix(in srgb, var(--playback-color) 35%, transparent);
 }
 .playback-colored.running.selected {
 	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--playback-color) 72%, #fff),
+		inset 0 0 0 1px var(--playback-color),
 		0 0 14px color-mix(in srgb, var(--playback-color) 28%, transparent),
-		0 0 0 1px color-mix(in srgb, var(--playback-color) 75%, #fff);
+		0 0 0 1px var(--playback-color);
 }
 .playback-colored .vertical-touch-fader:before {
 	background: linear-gradient(
