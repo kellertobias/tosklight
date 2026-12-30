@@ -356,6 +356,14 @@ vi.mock("../../features/playbackRuntime/PlaybackRuntimeView", () => {
 		};
 	};
 	const runtimeActions = { playbackAction: mocks.poolPlaybackAction };
+	const slotProjection = (address?: {page: number; position: number}) => {
+		if (!address) return undefined;
+		const number = mocks.playbacks.pages.find(
+			(p) => p.number === address.page,
+		)?.slots[String(address.position)];
+		const value = projection(number ?? address.position);
+		return { ...value, identity: { kind: "playback", ...address } };
+	};
 	return {
 		usePlaybackRuntimeActions: () => runtimeActions,
 		usePlaybackRuntimeAuthority: () => null,
@@ -379,21 +387,14 @@ vi.mock("../../features/playbackRuntime/PlaybackRuntimeView", () => {
 					? null
 					: { page: 1, position: 1 },
 		}),
-		usePlaybackProjectionMap: (
-			addresses: Array<{ page: number; position: number }>,
+		usePlaybackSlotProjection: slotProjection,
+		usePlaybackBankReadiness: (
+			assignments: Array<{ address: { page: number; position: number }; target: unknown }>,
+			matches: (target: unknown, projection: unknown) => boolean,
 		) =>
-			new Map(
-				addresses.map((address) => {
-					const number = mocks.playbacks.pages.find(
-						(p) => p.number === address.page,
-					)?.slots[String(address.position)];
-					const value = projection(number ?? address.position);
-					return [
-						`playback:${address.page}.${address.position}`,
-						{ ...value, identity: { kind: "playback", ...address } },
-					];
-				}),
-			),
+			assignments.every(({address, target}) => matches(target, slotProjection(address)))
+				? "ready"
+				: "mismatch",
 	};
 });
 vi.mock("../../features/showObjects/ShowObjectsState", () => ({

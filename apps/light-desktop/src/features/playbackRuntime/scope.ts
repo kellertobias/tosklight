@@ -13,6 +13,7 @@ export class PlaybackViewScope {
 	>();
 	private deskReferences = 0;
 	private deskTelemetryReferences = 0;
+	private cachedKey: string | null = null;
 
 	activate(identity: PlaybackIdentity, telemetry = true) {
 		const previousKey = this.key();
@@ -24,6 +25,7 @@ export class PlaybackViewScope {
 			telemetryReferences:
 				(current?.telemetryReferences ?? 0) + (telemetry ? 1 : 0),
 		});
+		this.cachedKey = null;
 		return previousKey !== this.key();
 	}
 
@@ -42,6 +44,7 @@ export class PlaybackViewScope {
 				),
 			});
 		else this.identities.delete(key);
+		this.cachedKey = null;
 		return previousKey !== this.key();
 	}
 
@@ -49,6 +52,7 @@ export class PlaybackViewScope {
 		const previousKey = this.key();
 		this.deskReferences++;
 		if (telemetry) this.deskTelemetryReferences++;
+		this.cachedKey = null;
 		return previousKey !== this.key();
 	}
 
@@ -60,6 +64,7 @@ export class PlaybackViewScope {
 				0,
 				this.deskTelemetryReferences - 1,
 			);
+		this.cachedKey = null;
 		return previousKey !== this.key();
 	}
 
@@ -96,10 +101,12 @@ export class PlaybackViewScope {
 		this.identities.clear();
 		this.deskReferences = 0;
 		this.deskTelemetryReferences = 0;
+		this.cachedKey = null;
 	}
 
 	key() {
-		return JSON.stringify({
+		// Event admission checks this for every sample. Rebuild only on lease changes.
+		return this.cachedKey ??= JSON.stringify({
 			identities: this.values().map(identityKey),
 			desk: this.deskReferences > 0,
 			telemetry: this.includesTelemetry(),

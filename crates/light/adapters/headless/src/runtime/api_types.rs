@@ -32,6 +32,8 @@ impl Default for DeskLockConfiguration {
 
 #[derive(Serialize)]
 pub(super) struct DeskLockResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) revision: Option<uuid::Uuid>,
     pub(super) locked: bool,
     pub(super) message: String,
     pub(super) wallpaper: Option<String>,

@@ -24,16 +24,26 @@ function useDeskLockPolling(state: ServerState) {
 	const { api, session, deskLockStore } = state;
 	useEffect(() => {
 		if (!session) return;
-		let cancelled = false;
-		const refresh = () =>
-			void api.desk
-				.deskLock()
-				.then((value) => !cancelled && deskLockStore.install(value))
-				.catch(() => undefined);
-		refresh();
+		const controller = new AbortController();
+		let pending = false;
+		const refresh = async () => {
+			if (pending) return;
+			pending = true;
+			try {
+				await deskLockStore.poll(
+					revision => api.desk.deskLockIfChanged(revision, controller.signal),
+					controller.signal,
+				);
+			} catch {
+				// Keep the last authoritative state until a later refresh succeeds.
+			} finally {
+				pending = false;
+			}
+		};
+		void refresh();
 		const timer = window.setInterval(refresh, 500);
 		return () => {
-			cancelled = true;
+			controller.abort();
 			window.clearInterval(timer);
 		};
 	}, [api, session, deskLockStore]);

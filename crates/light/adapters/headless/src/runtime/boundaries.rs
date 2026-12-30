@@ -88,6 +88,7 @@ pub(super) fn write_desk_lock(
 
 pub(super) fn desk_lock_response(configuration: DeskLockConfiguration) -> DeskLockResponse {
     DeskLockResponse {
+        revision: None,
         locked: configuration.locked,
         message: configuration.message,
         wallpaper: configuration.wallpaper,
@@ -177,13 +178,28 @@ fn is_programming_update_route(method: &Method, path: &str) -> bool {
     )
 }
 
+#[derive(serde::Deserialize)]
+pub(super) struct LockQuery {
+    pub(super) known_revision: Option<uuid::Uuid>,
+}
+
 pub(super) async fn desk_lock(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<DeskLockResponse>, ApiError> {
-    // Authentication still gates the read; the lock itself belongs to the desk, not the session.
+    axum::extract::Query(query): axum::extract::Query<LockQuery>,
+) -> Result<Json<Option<DeskLockResponse>>, ApiError> {
     authenticate(&state, &headers)?;
-    Ok(Json(desk_lock_response(read_desk_lock(&state))))
+    // Snapshot the generation before reading the potentially large wallpaper.
+    // A concurrent write always invalidates this generation, so even a racing
+    // response cannot mask a later lock change.
+    state.installation.desk_locked();
+    let revision = state.installation.desk_lock_revision();
+    if revision.is_some() && query.known_revision == revision {
+        return Ok(Json(None));
+    }
+    let mut response = desk_lock_response(read_desk_lock(&state));
+    response.revision = revision;
+    Ok(Json(Some(response)))
 }
 
 pub(super) async fn update_desk_lock(

@@ -10,7 +10,7 @@ import {
 	useRef,
 	useSyncExternalStore,
 } from "react";
-import type { PlaybackAction } from "../../api/types";
+import type { PlaybackAction, PlaybackDefinition } from "../../api/types";
 import { frontendPerformanceDiagnostics } from "../frontendWarmup/diagnostics";
 import { useStrictModeSafeStop } from "../shared/useStrictModeSafeStop";
 import {
@@ -37,6 +37,7 @@ import {
 	type PlaybackRuntimeSessionOptions,
 } from "./session";
 import { type PlaybackRuntimeState, PlaybackRuntimeStore } from "./store";
+import { subscribeSlotDisplay } from "./slotDisplay";
 import type { PlaybackEventTransport } from "./transport";
 
 export interface PlaybackRuntimeViewProviderProps {
@@ -241,6 +242,47 @@ export function usePlaybackProjection(address: PlaybackAddressValue | null | und
 
 export function usePlaybackRuntime(address: PlaybackAddressValue | null | undefined) {
 	return playbackControlRuntime(usePlaybackProjection(address));
+}
+
+/** The bank owns one subscription scope. Fader motion cannot invalidate its geometry. */
+export function usePlaybackBankReadiness(
+	assignments: readonly {address: PlaybackAddressValue; target: PlaybackDefinition["target"]}[],
+	matches: (target: PlaybackDefinition["target"], projection: PlaybackProjection) => boolean,
+) {
+	const identities = useMemo(
+		() => assignments.map(({address}) => playbackIdentity(address.page, address.position)),
+		[assignments],
+	);
+	usePlaybackRuntimeView(identities);
+	const keys = useMemo(() => identities.map(identityKey), [identities]);
+	return usePlaybackSelector(
+		useCallback((state: PlaybackRuntimeState) => {
+			let mismatch = false;
+			for (const [i, key] of keys.entries()) {
+				const projection = state.projections.get(key)?.[0];
+				if (!projection) return "loading";
+				if (!matches(assignments[i].target, projection)) mismatch = true;
+			}
+			return mismatch ? "mismatch" : "ready";
+		}, [assignments, keys, matches]),
+		Object.is,
+		keys.length > 0,
+	);
+}
+
+/** Read the exact slot already activated by the bank, without a second lease. */
+export function usePlaybackSlotProjection(address: PlaybackAddressValue | undefined) {
+	const store = useContext(StoreContext) ?? fallbackStore;
+	const key = address ? identityKey(playbackIdentity(address.page, address.position)) : null;
+	const snapshot = useCallback(
+		() => key ? store.getSnapshot().projections.get(key)?.[0] : undefined,
+		[key, store],
+	);
+	const subscribe = useCallback(
+		(notify: () => void) => subscribeSlotDisplay(store, snapshot, notify),
+		[snapshot, store],
+	);
+	return useSyncExternalStore(key ? subscribe : NO_SUBSCRIPTION, snapshot, snapshot);
 }
 
 /**

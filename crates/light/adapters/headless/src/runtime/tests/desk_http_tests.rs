@@ -10,10 +10,13 @@ fn shared_lock_flag_tracks_setting_changes_without_loading_wallpaper_per_input()
     };
     write_desk_lock(&state, &config).unwrap();
     assert!(surface.desk_locked());
+    let revision = surface.desk_lock_revision().unwrap();
     assert!(state.installation.desk_locked());
+    assert_eq!(state.installation.desk_lock_revision(), Some(revision));
     config.locked = false;
     write_desk_lock(&state, &config).unwrap();
     assert!(!surface.desk_locked());
+    assert_ne!(surface.desk_lock_revision(), Some(revision));
     surface.set_setting(DESK_LOCK_KEY, r#"{"locked":true}"#).unwrap();
     assert!(state.installation.desk_locked());
     surface.remove_setting(DESK_LOCK_KEY).unwrap();

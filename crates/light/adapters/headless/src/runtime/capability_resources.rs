@@ -49,7 +49,7 @@ impl OutputPersistenceResource {
 #[derive(Clone)]
 pub(in crate::runtime) struct InstallationResource {
     // Shared by every surface. Only the boolean belongs on the input path.
-    desk_locked: Arc<Mutex<Option<bool>>>,
+    desk_locked: Arc<Mutex<Option<(bool, uuid::Uuid)>>>,
     desk: Arc<Mutex<DeskStore>>,
     #[cfg(not(test))]
     session_persistence: Arc<SessionPersistenceQueue>,

@@ -3,19 +3,23 @@ import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
 	PlaybackRuntimeViewProvider,
+	usePlaybackBankReadiness,
 	usePlaybackDeskView,
 	usePlaybackProjectionMap,
 	usePlaybackRuntime,
 	usePlaybackRuntimeActions,
 	usePlaybackRuntimeStatus,
+	usePlaybackSlotProjection,
 } from "./PlaybackRuntimeView";
 import { PlaybackRuntimeStore } from "./store";
 import {
 	cueProjection,
+	CUE_LIST_ID,
 	DESK_ID,
 	playbackSnapshot,
 	SHOW_ID,
 } from "./testFixtures";
+import { playbackTargetMatches } from "./topologyReconciliation";
 import type {
 	PlaybackEventObserver,
 	PlaybackEventScope,
@@ -71,6 +75,82 @@ function DormantProbe({ onRender }: { onRender: () => void }) {
 }
 
 describe("PlaybackRuntimeViewProvider", () => {
+	it("keeps the bank and adjacent slots still during sweeps and paints the latest position", async () => {
+		const store = new PlaybackRuntimeStore();
+		const assignments = [1, 2].map(position => ({
+			address: {page: 1, position},
+			target: {type: "cue_list" as const, cue_list_id: CUE_LIST_ID},
+		}));
+		const bankRender = vi.fn();
+		const slotRender = [vi.fn(), vi.fn()];
+		function Slot({ index }: { index: number }) {
+			const projection = usePlaybackSlotProjection(assignments[index].address);
+			const value = projection?.target === "cue_list" ? projection.runtime?.fader_position : null;
+			slotRender[index](value);
+			return <span data-testid={`position-${index}`}>{value}</span>;
+		}
+		function Bank() {
+			const readiness = usePlaybackBankReadiness(assignments, playbackTargetMatches);
+			bankRender(readiness);
+			return readiness === "ready" ? <><Slot index={0} /><Slot index={1} /></> : <span>{readiness}</span>;
+		}
+		const loadSnapshot = vi.fn(async identities => playbackSnapshot(identities));
+		const view = render(
+			<PlaybackRuntimeViewProvider
+				showId={SHOW_ID}
+				deskId={DESK_ID}
+				authorityKey="desk"
+				store={store}
+				transport={null}
+				loadSnapshot={loadSnapshot}
+			>
+				<Bank />
+			</PlaybackRuntimeViewProvider>,
+		);
+		await waitFor(() => expect(screen.getByTestId("position-0")).toHaveTextContent("1"));
+		expect(loadSnapshot).toHaveBeenCalledOnce();
+		bankRender.mockClear();
+		for (const fn of slotRender) fn.mockClear();
+		let sequence = 10;
+		function move(value: number, flash = false) {
+			const projection = cueProjection();
+			if (projection.target !== "cue_list" || !projection.runtime) throw Error("missing fixture");
+			projection.runtime = {...projection.runtime, fader_position: value, master: value, flash};
+			act(() => { store.applyProjection(projection, ++sequence); });
+		}
+		vi.useFakeTimers();
+		try {
+			for (let i = 45; i > 0; --i) move(i / 46);
+			expect(store.getSnapshot().eventSequence).toBe(55);
+			expect(slotRender[0]).not.toHaveBeenCalled();
+			move(0);
+			expect(slotRender[0].mock.calls).toEqual([[0]]);
+			move(0.25);
+			move(0.7);
+			move(0.5);
+			act(() => vi.advanceTimersToNextFrame());
+			expect(slotRender[0].mock.calls).toEqual([[0], [0.5]]);
+			move(0.5, true);
+			expect(slotRender[0]).toHaveBeenCalledTimes(3);
+			move(0.95);
+			move(1);
+			act(() => vi.advanceTimersToNextFrame());
+			expect(slotRender[0].mock.calls).toEqual([[0], [0.5], [0.5], [1]]);
+			expect(slotRender[1]).not.toHaveBeenCalled();
+			expect(bankRender).not.toHaveBeenCalled();
+			move(0.5);
+			const changed = cueProjection();
+			if (changed.target !== "cue_list") throw Error("missing fixture");
+			act(() => {store.applyProjection({...changed, cue_list_id: "another"}, ++sequence);});
+			expect(screen.getByText("mismatch")).toBeInTheDocument();
+			view.unmount();
+			act(() => vi.advanceTimersToNextFrame());
+			expect(slotRender[0]).toHaveBeenCalledTimes(4);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("does not rerender dormant runtime selectors for store changes", () => {
 		const store = new PlaybackRuntimeStore();
 		store.reset(SHOW_ID, DESK_ID, "authority-a");

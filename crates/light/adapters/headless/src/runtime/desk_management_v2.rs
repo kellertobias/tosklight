@@ -276,11 +276,11 @@ async fn output_master_action(
 }
 
 async fn desk_lock(
-    State(state): State<AppState>,
+    state: State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<DeskLockResponse>, ApiError> {
-    authenticate(&state, &headers)?;
-    boundaries::desk_lock(State(state), headers).await
+    query: axum::extract::Query<boundaries::LockQuery>,
+) -> Result<Json<Option<DeskLockResponse>>, ApiError> {
+    boundaries::desk_lock(state, headers, query).await
 }
 
 async fn update_desk_lock(

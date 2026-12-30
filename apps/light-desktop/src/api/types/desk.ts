@@ -166,6 +166,8 @@ export interface ClientSummary {
 }
 
 export interface DeskLockState {
+	/** Opaque installation revision for conditional lock reads. Older desks omit it. */
+	revision?: string;
 	locked: boolean;
 	message: string;
 	wallpaper: string | null;

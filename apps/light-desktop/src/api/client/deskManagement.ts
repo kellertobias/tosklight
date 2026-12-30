@@ -261,6 +261,11 @@ export class DeskManagementApiClient {
 		return this.transport.request(this.deskLockPath());
 	}
 
+	deskLockIfChanged(revision: string | undefined, signal: AbortSignal): Promise<DeskLockState | null> {
+		const query = revision ? `?known_revision=${encodeURIComponent(revision)}` : "";
+		return this.transport.request(this.deskLockPath() + query, { signal, cache: "no-store" });
+	}
+
 	configureDeskLock(input: DeskLockInput): Promise<DeskLockState> {
 		const request: DeskLockConfigurationUpdateRequest = {
 			request_id: crypto.randomUUID(),

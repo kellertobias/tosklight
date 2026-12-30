@@ -175,7 +175,7 @@ impl InstallationResource {
     /// the store mutex. A failed read must never cache an unlocked desk.
     pub(in crate::runtime) fn desk_locked(&self) -> bool {
         let mut locked = self.desk_locked.lock();
-        if let Some(value) = *locked {
+        if let Some((value, _)) = *locked {
             return value;
         }
         let value = match self.setting(DESK_LOCK_KEY) {
@@ -186,8 +186,13 @@ impl InstallationResource {
             Ok(None) => false,
             Err(_) => return false,
         };
-        *locked = Some(value);
+        *locked = Some((value, Uuid::new_v4()));
         value
+    }
+
+    // A generation is valid only until the next successful settings write.
+    pub(in crate::runtime) fn desk_lock_revision(&self) -> Option<Uuid> {
+        self.desk_locked.lock().map(|(_, revision)| revision)
     }
 
     pub(in crate::runtime) fn remove_setting(

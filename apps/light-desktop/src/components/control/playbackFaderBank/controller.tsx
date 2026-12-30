@@ -1,20 +1,15 @@
 import { useActiveShowId } from "../../../features/deskSnapshot/DeskSnapshotState";
 import { visibleTimecodeIds, useVisibleTimecodeRuntime } from "./useVisibleTimecodeRuntime";
-import { playbackAddressKey } from "../../../api/playbackAddress";
 import { useScreensOptional } from "../../../features/screens/ScreensContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-	PlaybackDefinition,
-	PlaybackRuntimeProjection,
-	PlaybackSurfaceLayout,
-} from "../../../api/types";
+import type { PlaybackSurfaceLayout } from "../../../api/types";
 import { useSetInteraction } from "../../../features/controlSurfaceInteraction/SetInteractionProvider";
 import { useCueRecording } from "../../../features/cueRecording/CueRecordingProvider";
 import { playbackRecordCommand } from "./record";
 import { useProgrammingUpdate } from "../../../features/programmingUpdate/ProgrammingUpdateProvider";
 import {
 	usePlaybackDeskView,
-	usePlaybackProjectionMap,
+	usePlaybackBankReadiness,
 	usePlaybackRuntimeActions,
 	usePlaybackRuntimeStatus,
 } from "../../../features/playbackRuntime/PlaybackRuntimeView";
@@ -158,7 +153,6 @@ export function usePlaybackBankController({
 		topologyActions,
 		runtimeActions,
 		runtimeStatus,
-		runtimeProjections: projectionAuthority.projections,
 		timecodeRuntime,
 		playbackDesk,
 		commandLineActions,
@@ -306,32 +300,16 @@ function useVisiblePlaybackProjections(
 	page: number | null,
 	enabled: boolean,
 ) {
-	const addresses = useMemo(
+	const assignments = useMemo(
 		() =>
-			page == null
+			page == null || !enabled
 				? []
-				: slots.flatMap((slot) =>
-						slot.playback ? [slot.playback.address] : [],
-					),
-		[slots, page],
+				: slots.flatMap(({ playback }) => playback ? [playback] : []),
+		[enabled, slots, page],
 	);
-	const exactProjections = usePlaybackProjectionMap(enabled ? addresses : []);
-	const projections = new Map(
-		slots.flatMap((slot) => {
-			if (!slot.playback) return [];
-			const projection = exactProjections.get(
-				playbackAddressKey(slot.playback.address),
-			);
-			return projection ? [[slot.slot, projection] as const] : [];
-		}),
-	);
-	const loaded = addresses.every((address) =>
-		exactProjections.has(playbackAddressKey(address)),
-	);
-	const matches = slots.every(
-		({ playback, slot }) =>
-			!playback || projectionMatches(playback, projections.get(slot)),
-	);
+	const readiness = usePlaybackBankReadiness(assignments, playbackTargetMatches);
+	const loaded = readiness !== "loading";
+	const matches = readiness === "ready";
 	const targetKey = JSON.stringify(
 		slots.flatMap(({ playback }) =>
 			playback ? [[playback.address, playback.target]] : [],
@@ -348,15 +326,7 @@ function useVisiblePlaybackProjections(
 					"Playback runtime authority does not match the visible topology",
 				)
 			: null;
-	return { projections, loaded: loaded && !reconciling, matches, error };
-}
-
-function projectionMatches(
-	playback: PlaybackDefinition,
-	projection: PlaybackRuntimeProjection | undefined,
-) {
-	if (!projection) return false;
-	return playbackTargetMatches(playback.target, projection);
+	return { loaded: loaded && !reconciling, matches, error };
 }
 
 function playbackRowTracks(

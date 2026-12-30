@@ -33,6 +33,7 @@ interface PlaybackActionOptions {
 	currentCue: Cue | null | undefined;
 	buttonCount: number;
 	color?: string;
+	blackout?: boolean;
 }
 
 export function buildPlaybackActions(options: PlaybackActionOptions) {
@@ -44,7 +45,7 @@ export function buildPlaybackActions(options: PlaybackActionOptions) {
 }
 
 function createPlaybackAction(
-	{ controller, playback, active, selected, slot, currentCue, color }: PlaybackActionOptions,
+	{ controller, playback, active, selected, slot, currentCue, color, blackout = false }: PlaybackActionOptions,
 	action: PlaybackDefinition["buttons"][number],
 	button: number,
 	directAction?: "go" | "toggle",
@@ -75,7 +76,7 @@ function createPlaybackAction(
 			action,
 			active,
 			selected,
-			runtimeBlackout(controller, playback),
+			blackout,
 		),
 		style: playback
 			? ({
@@ -172,18 +173,6 @@ function createPlaybackAction(
 		onKeyUp: (event) =>
 			controller.heldActions.releaseGesture({ key: event.key }),
 	};
-}
-
-function runtimeBlackout(
-	controller: PlaybackBankController,
-	playback: AssignedPlayback | null,
-) {
-	const projection = playback
-		? controller.runtimeProjections.get(playback.address.position)
-		: undefined;
-	return Boolean(
-		projection?.target === "grand_master" && projection.runtime.blackout,
-	);
 }
 
 export function createSlotInterceptors(

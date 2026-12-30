@@ -101,7 +101,6 @@ function physical(
 	const controller = {
 		hardware,
 		state: {},
-		runtimeProjections: new Map([[position, value]]),
 		heldActions: { releaseSlot: vi.fn() },
 		runtimeActions: null,
 		activePageNumber: 4,
@@ -110,6 +109,7 @@ function physical(
 	return render(
 		<PlaybackSlot
 			controller={controller}
+			runtimeProjection={value}
 			slotData={{
 				playback: assigned
 					? {

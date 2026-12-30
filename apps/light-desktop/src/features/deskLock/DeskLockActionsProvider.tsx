@@ -37,7 +37,7 @@ export function DeskLockActionsProvider({
 }: PropsWithChildren<DeskLockActionsProviderProps>) {
 	const actions = useMemo<DeskLockActions>(() => {
 		const apply = async (next: Promise<DeskLockState>) => {
-			store.install(await next);
+			await store.applyAction(next);
 			onError(null);
 		};
 		return {

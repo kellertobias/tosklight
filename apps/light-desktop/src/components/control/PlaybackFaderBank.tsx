@@ -5,7 +5,7 @@ import { AssignedPlaybackConfigurationModal } from "./AssignedPlaybackConfigurat
 import { CueRecordChoiceModal } from "./playbackFaderBank/CueRecordChoiceModal";
 import type { PlaybackFaderBankProps } from "./playbackFaderBank/controller";
 import { PlaybackArtworkProvider } from "./playbackFaderBank/PlaybackArtworkProvider";
-import { PlaybackSlot } from "./playbackFaderBank/PlaybackSlot";
+import { LivePlaybackSlot } from "./playbackFaderBank/PlaybackSlot";
 import { playbackCellKey } from "./playbackFaderBank/projection";
 import { SoloFenceOverlay } from "./playbackFaderBank/SoloFenceOverlay";
 import { scrollablePlaybackGeometry } from "./playbackFaderBank/scrollableGeometry";
@@ -136,7 +136,7 @@ export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 					>
 						<PlaybackArtworkProvider candidates={controller.slots}>
 							{controller.slots.map((slotData) => (
-								<PlaybackSlot
+								<LivePlaybackSlot
 									controller={controller}
 									slotData={slotData}
 									soloClasses={solo.classes(slotData)}

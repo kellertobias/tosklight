@@ -12,6 +12,7 @@ import type {
 } from "../../../api/types";
 import { useActiveShowId } from "../../../features/deskSnapshot/DeskSnapshotState";
 import { playbackControlRuntime } from "../../../features/playbackRuntime/controlRuntime";
+import { usePlaybackSlotProjection } from "../../../features/playbackRuntime/PlaybackRuntimeView";
 import {
 	poolSurfaceKey,
 	resolveConfiguredPoolPresentation,
@@ -77,12 +78,18 @@ interface PlaybackSlotProps {
 	soloMember?: boolean;
 }
 
+export function LivePlaybackSlot(props: PlaybackSlotProps) {
+	const projection = usePlaybackSlotProjection(props.slotData.playback?.address);
+	return <PlaybackSlot {...props} runtimeProjection={projection} />;
+}
+
 export function PlaybackSlot({
 	controller: bankController,
 	slotData,
+	runtimeProjection,
 	soloClasses = "",
 	soloMember = false,
-}: PlaybackSlotProps) {
+}: PlaybackSlotProps & {runtimeProjection: PlaybackRuntimeProjection | undefined}) {
 	const [controlSourceId] = useState(() => `software:${crypto.randomUUID()}`);
 	const { playback, cue, group, slot, row, paneFootprint } = slotData;
 	const hardware = !paneFootprint && bankController.hardware;
@@ -90,9 +97,6 @@ export function PlaybackSlot({
 	const paneExpanded = paneFootprint && paneFootprint.type !== "single_button";
 	const poolPresentation = usePoolPresentationConfiguration();
 	const showId = useActiveShowId() ?? "unresolved";
-	const runtimeProjection = playback
-		? controller.runtimeProjections.get(playback.address.position)
-		: undefined;
 	const active = playbackControlRuntime(runtimeProjection);
 	const selected = isSelectedPlayback(controller, playback);
 	const rowButtons = row?.button_count ?? (hardware ? 3 : (controller.buttons ?? 3));
@@ -133,6 +137,7 @@ export function PlaybackSlot({
 		currentCue,
 		buttonCount,
 		color: playbackColor,
+		blackout: runtimeProjection?.target === "grand_master" && runtimeProjection.runtime.blackout,
 	});
 	const touchActions = faderActions.filter(
 		(_, button) => actions[button] !== "none",
