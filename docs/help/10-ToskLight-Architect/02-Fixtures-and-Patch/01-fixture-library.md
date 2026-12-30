@@ -10,6 +10,8 @@ The downloadable library includes Cameo, EUROLITE, JB-Lighting, Martin, ROBE and
 
 Modes marked **Partial** provide the known controls and raw DMX slots. Check the footprint, fine channels and raw slots against the fixture manual and firmware before using them. A matching footprint alone does not establish a matching personality. Some modes lack enough colour data for Stage to predict an appearance.
 
+In JB-Lighting modes with a **Blade B** head, each framing blade has two independently controlled ends. Select **Master** for the A end or **Blade B** for the B end, then adjust the blade's position under **Shapers**. Both ends belong to the same patched fixture. The colour mixer stays on **Master**.
+
 ![Fixture-library manufacturers, modes, footprint, heads, and revision](../../assets/screenshots/workflows/fixture-library.png)
 
 ## Transfer fixture packages
