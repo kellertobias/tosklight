@@ -78,6 +78,7 @@ describe("playback row height units", () => {
 const mocks = vi.hoisted(() => ({
 	dispatch: vi.fn(),
 	executeCommandLine: vi.fn(),
+	replaceCommandLine: vi.fn(),
 	refresh: vi.fn(),
 	poolPlaybackAction: vi.fn(),
 	resetCommandLine: vi.fn(),
@@ -215,6 +216,7 @@ vi.mock(
 			pendingChoice: null,
 		}),
 		useProgrammingCommandLineActions: () => ({
+			replace: mocks.replaceCommandLine,
 			reset: mocks.resetCommandLine,
 			execute: mocks.executeCommandLine,
 		}),
@@ -452,6 +454,7 @@ function resetPlaybackFaderMocks() {
 		});
 	mocks.dispatch.mockReset();
 	mocks.executeCommandLine.mockReset().mockResolvedValue(true);
+	mocks.replaceCommandLine.mockReset().mockResolvedValue(true);
 	mocks.refresh.mockReset().mockResolvedValue(undefined);
 	mocks.poolPlaybackAction
 		.mockReset()
@@ -535,6 +538,157 @@ function assignPlayback(overrides: Record<string, unknown> = {}) {
 		cueListSetArmed: false,
 	});
 }
+
+describe("PlaybackFaderBank playback edit commands", () => {
+	beforeEach(() => {
+		resetPlaybackFaderMocks();
+		assignPlayback();
+	});
+
+	it.each([
+		[" mov  ", "MOVE"],
+		["CpY", "COPY"],
+	])("uses the shared %s source across pages without firing Flash", (input, operation) => {
+		mocks.commandLine = input;
+		const { rerender } = render(<PlaybackFaderBank count={1} />);
+		const flash = screen.getByRole("button", { name: "FLASH" });
+		fireEvent.pointerDown(flash, { pointerType: "touch", pointerId: 7 });
+		fireEvent.focus(flash);
+		fireEvent.pointerUp(flash, { pointerType: "touch", pointerId: 7 });
+		fireEvent.click(flash);
+		expect(mocks.replaceCommandLine).toHaveBeenCalledExactlyOnceWith(`${operation} PBK 1 . 1 AT`);
+		expect(mocks.executeCommandLine).not.toHaveBeenCalled();
+
+		mocks.commandLine = mocks.replaceCommandLine.mock.calls[0][0];
+		rerender(<PlaybackFaderBank tilePresentation count={1} pageNumber={2} firstSlot={3} />);
+		const empty = screen.getByRole("button", { name: "Playback 2.3: Empty" });
+		expect(empty).toBeEnabled();
+		fireEvent.click(within(empty).getByText("Empty"));
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith(
+			`${operation} PBK 1 . 1 AT PBK 2 . 3`,
+		);
+		expect(mocks.selectSurface).not.toHaveBeenCalled();
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it.each(["del", "DELETE"])("routes %s from a hardware Flash button once on keyboard activation", (input) => {
+		mocks.hardwareConnected = true;
+		mocks.commandLine = input;
+		render(<PlaybackFaderBank count={1} />);
+		const flash = screen.getByRole("button", { name: "FLASH" });
+		fireEvent.keyDown(flash, { key: " " });
+		fireEvent.keyDown(flash, { key: " ", repeat: true });
+		fireEvent.keyUp(flash, { key: " " });
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith("DELETE PBK 1 . 1");
+		expect(mocks.replaceCommandLine).not.toHaveBeenCalled();
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it("targets an empty hardware button and takes the page from the displayed surface", () => {
+		mocks.hardwareConnected = true;
+		mocks.surfacePages = { side: 5 };
+		mocks.commandLine = "cpy pbk 3.2 at";
+		const { container } = render(<PlaybackFaderBank surfaceId="side" firstSlot={8} count={1} />);
+		const button = container.querySelector("button")!;
+		expect(button).toBeEnabled();
+		fireEvent.keyDown(button, { key: "Enter" });
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith("COPY PBK 3 . 2 AT PBK 5 . 8");
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it("leaves an undotted keyboard source on the selected surface when tapping a second screen", () => {
+		mocks.commandLine = "COPY PBK 1 AT";
+		mocks.surfacePages = { side: 5 };
+		render(<PlaybackFaderBank surfaceId="side" tilePresentation firstSlot={31} count={1} />);
+		fireEvent.click(screen.getByRole("button", { name: "Playback 5.31: Empty" }));
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith("COPY PBK 1 AT PBK 5 . 31");
+		expect(mocks.selectSurface).not.toHaveBeenCalled();
+	});
+
+	it("targets every expanded button, including unused ones, without deleting on a fader gesture", () => {
+		assignPlayback({
+			footprint: {
+				type: "wider",
+				right_buttons: ["go", "none", "flash"],
+				right_fader: "x_fade",
+			},
+		});
+		mocks.hardwareConnected = true;
+		mocks.commandLine = "DELETE";
+		render(<PlaybackFaderBank playbackLayout={{ rows: [{
+			first_position: 1, count: 2, presentation: "fader", button_count: 3,
+		}] }} />);
+		const buttons = screen.getAllByRole("button");
+		expect(buttons).toHaveLength(6);
+		for (const button of buttons) {
+			expect(button).toBeEnabled();
+			fireEvent.pointerDown(button, { pointerId: 7 });
+			fireEvent.pointerUp(button, { pointerId: 7 });
+			fireEvent.click(button);
+		}
+		expect(mocks.executeCommandLine.mock.calls).toEqual(buttons.map(() => ["DELETE PBK 1 . 1"]));
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+		mocks.executeCommandLine.mockClear();
+		for (const fader of screen.getAllByRole("slider")) {
+			fireEvent.input(fader, { target: { value: "42" } });
+			fireEvent.click(fader);
+		}
+		expect(mocks.poolPlaybackAction).toHaveBeenCalledTimes(2);
+		expect(mocks.executeCommandLine).not.toHaveBeenCalled();
+	});
+
+	it.each(["go", "none"])("uses an encoder's %s center push for Move and leaves its value ring alone", (action) => {
+		assignPlayback({ buttons: [action, "none", "none"] });
+		mocks.commandLine = "MOVE";
+		const { container } = render(<PlaybackFaderBank playbackLayout={{ rows: [{
+			first_position: 1, count: 1, presentation: "push_encoder", button_count: 1,
+		}] }} />);
+		fireEvent.click(container.querySelector(".touch-encoder-ridges")!);
+		expect(mocks.replaceCommandLine).not.toHaveBeenCalled();
+		expect(container.querySelector(".touch-encoder-push")).toBeEnabled();
+		fireEvent.click(container.querySelector(".touch-encoder-push")!);
+		expect(mocks.replaceCommandLine).toHaveBeenCalledExactlyOnceWith("MOVE PBK 1 . 1 AT");
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it("shows the Move destination on an empty second-screen button row", () => {
+		mocks.commandLine = "MOVE PBK 1 . 2 AT";
+		const { container } = render(<PlaybackFaderBank surfaceId="side" pageNumber={2} playbackLayout={{ rows: [{
+			first_position: 31, count: 1, presentation: "buttons", button_count: 1,
+		}] }} />);
+		const target = container.querySelector("[data-playback-slot='31']")!;
+		expect(target).toHaveClass("command-target-move");
+		fireEvent.click(target.querySelector("button")!);
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith("MOVE PBK 1 . 2 AT PBK 2 . 31");
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it.each(["MOVE", "COPY", "DELETE"])("does not start %s on an empty slot", (input) => {
+		mocks.commandLine = input;
+		render(<PlaybackFaderBank tilePresentation firstSlot={4} count={1} />);
+		fireEvent.click(screen.getByRole("button", { name: "Playback 1.4: Empty" }));
+		expect(mocks.executeCommandLine).not.toHaveBeenCalled();
+		expect(mocks.replaceCommandLine).not.toHaveBeenCalled();
+	});
+
+	it("leaves occupied destination rejection to the server without falling through to transport", () => {
+		mocks.commandLine = "MOVE PBK 1 . 2 AT";
+		mocks.executeCommandLine.mockResolvedValueOnce({ executed: false, report: "none" });
+		render(<PlaybackFaderBank tilePresentation count={1} />);
+		fireEvent.click(screen.getByRole("button", { name: "Playback 1.1: Front Wash" }));
+		expect(mocks.executeCommandLine).toHaveBeenCalledExactlyOnceWith("MOVE PBK 1 . 2 AT PBK 1 . 1");
+		expect(mocks.poolPlaybackAction).not.toHaveBeenCalled();
+	});
+
+	it.each(["MOVE CUE 1 AT", "COPY PRESET 1 . 2 AT"])("leaves %s alone", (command) => {
+		mocks.commandLine = command;
+		render(<PlaybackFaderBank count={1} />);
+		fireEvent.click(screen.getByRole("button", { name: "GO +" }));
+		expect(mocks.executeCommandLine).not.toHaveBeenCalled();
+		expect(mocks.replaceCommandLine).not.toHaveBeenCalled();
+		expect(mocks.poolPlaybackAction).toHaveBeenCalledOnce();
+	});
+});
 
 describe("PlaybackFaderBank layout and configuration surfaces", () => {
 	beforeEach(resetPlaybackFaderMocks);

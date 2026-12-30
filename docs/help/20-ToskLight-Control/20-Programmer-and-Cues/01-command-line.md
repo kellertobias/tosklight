@@ -410,6 +410,18 @@ Groups, Presets, Cuelists, and other movable or copyable pool objects use the sa
 
 In a complete command, `[AT]` separates source and destination: `<operation> <source-object> [AT] <destination-object> [ENT]`. The source and destination must be compatible object types. A Preset remains in its Preset family, while Cue-specific tracked-status choices use the Cue workflow above.
 
+### Moving, copying, and deleting Playbacks
+
+Press `[MOV]` or `[CPY]`, press any button on the source Playback, then press any button at an empty destination. You can also tap the Playback tiles. You can start on an attached desk and finish on another screen of the same desk, or the other way around. The buttons select positions without running their normal actions. Faders and encoder rotation still adjust levels.
+
+- **Move** transfers the assignment and its control settings, then clears the source.
+- **Copy** keeps the source and creates another assignment to the same object. Both Playbacks refer to the same Cuelist, Group, or other target.
+- **Delete** clears only the chosen assignment. Press `[DEL]` and then the Playback button or tile. The underlying object and its other assignments remain in the show.
+
+An occupied destination leaves both assignments unchanged. Press `[ESC]` to cancel before choosing the destination.
+
+For example, `MOVE PBK 1 AT PBK 2` moves Playback 1 to position 2 on the selected surface's current page. `COPY PBK 1.1 AT PBK 2.31` copies page 1 position 1 to page 2 position 31. `DELETE PBK 2.31` clears that copy. Press `[ENT]` to run a typed command.
+
 ### Deleting Show Patch items
 
 From Show Patch, press `[DEL]` on the desk or `[KBD:DELETE]` on the computer keyboard. The command line reads `#> DELETE`. Touch a highlighted fixture, multi-patch copy, patched Media Server, Point, tracker binding, or zone name. The confirmation names the target and asks you to confirm or cancel. For a fixture, **Unpatch fixture** clears its DMX addresses and keeps it in the show. Press `[ESC]` to cancel before choosing a target.

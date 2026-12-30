@@ -124,7 +124,7 @@ export function TouchPlaybackCard({
 		summary,
 		disabled:
 			controller.assignmentPending ||
-			(!playback && commandTarget !== "record" && commandTarget !== "set") ||
+			(!playback && !controller.playbackMutation && commandTarget !== "record" && commandTarget !== "set") ||
 			!controller.runtimeActions,
 		actions: touchActions,
 	};

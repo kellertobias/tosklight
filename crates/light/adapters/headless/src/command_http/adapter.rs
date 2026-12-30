@@ -66,6 +66,7 @@ pub(crate) fn prevalidate_typed_command(
         || preset_record_address(command)?.is_some()
         || super::cue_recording_command::parse(command)?.is_some()
         || super::cue_link_command::parse(command)?.is_some()
+        || super::playback_mutation_command::parse(command)?.is_some()
         || super::cue_deletion_command::parse(command)?.is_some()
         || if super::cue_transfer_command::is_cue_transfer(command) {
             super::cue_transfer_command::parse(
@@ -695,6 +696,7 @@ pub(super) fn compatibility_only_family(command: &str) -> Result<Option<&'static
         || group_record_command(command)?.is_some()
         || super::cue_recording_command::parse(command)?.is_some()
         || super::cue_link_command::parse(command)?.is_some()
+        || super::playback_mutation_command::parse(command)?.is_some()
         || super::cue_deletion_command::is_cue_deletion(command)
         || super::cue_navigation_command::parse(command)?.is_some()
         || super::playback_off_command::parse(command)?.is_some()

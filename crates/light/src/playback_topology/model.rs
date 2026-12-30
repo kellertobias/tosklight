@@ -61,6 +61,12 @@ pub enum PlaybackTopologyAction {
         expected_page_revision: Revision,
         expected_page_object_id: Option<String>,
     },
+    /// Command-line operation on a complete assignment, not its referenced object.
+    TransferPlayback {
+        source: PlaybackTopologyAddress,
+        destination: PlaybackTopologyAddress,
+        copy: bool,
+    },
     AssignGroupMaster {
         group_object_id: String,
         expected_group_revision: Revision,
@@ -85,11 +91,12 @@ pub enum PlaybackTopologyAction {
     },
 }
 #[derive(Clone, Debug, Serialize)]
-pub struct GroupMasterPlaybackAddress {
+pub struct PlaybackTopologyAddress {
     pub address: PlaybackAddress,
     pub expected_page_revision: Revision,
     pub expected_page_object_id: Option<String>,
 }
+pub type GroupMasterPlaybackAddress = PlaybackTopologyAddress;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PlaybackTopologyResolution {
     CueList { cue_list_id: CueListId },

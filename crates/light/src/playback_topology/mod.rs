@@ -6,12 +6,13 @@ mod ports;
 mod replay;
 mod service;
 mod stored;
+mod transfer;
 mod validation;
 
 pub use model::{
-    GroupMasterPlaybackAddress, PlaybackTopologyAction, PlaybackTopologyCommand,
-    PlaybackTopologyObjectProjection, PlaybackTopologyOutcome, PlaybackTopologyResolution,
-    PlaybackTopologyResult,
+    GroupMasterPlaybackAddress, PlaybackTopologyAction, PlaybackTopologyAddress,
+    PlaybackTopologyCommand, PlaybackTopologyObjectProjection, PlaybackTopologyOutcome,
+    PlaybackTopologyResolution, PlaybackTopologyResult,
 };
 pub use ports::PlaybackTopologyPorts;
 pub use service::PlaybackTopologyService;

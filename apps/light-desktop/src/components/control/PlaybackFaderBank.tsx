@@ -5,6 +5,7 @@ import { AssignedPlaybackConfigurationModal } from "./AssignedPlaybackConfigurat
 import { CueRecordChoiceModal } from "./playbackFaderBank/CueRecordChoiceModal";
 import type { PlaybackFaderBankProps } from "./playbackFaderBank/controller";
 import { PlaybackArtworkProvider } from "./playbackFaderBank/PlaybackArtworkProvider";
+import { playbackMutationHandlers } from "./playbackFaderBank/playbackMutation";
 import { LivePlaybackSlot } from "./playbackFaderBank/PlaybackSlot";
 import { playbackCellKey } from "./playbackFaderBank/projection";
 import { SoloFenceOverlay } from "./playbackFaderBank/SoloFenceOverlay";
@@ -14,6 +15,17 @@ import { usePlaybackGridSolo } from "./playbackFaderBank/usePlaybackGridSolo";
 import { usePlaybackPaneController } from "./playbackFaderBank/usePlaybackPaneController";
 import { usePlaybackTileGeometry } from "./playbackFaderBank/usePlaybackTileGeometry";
 
+// Keep mounted slots during a transient projection refetch (hardware connect
+// or layout changes). A topology reset returns the bank to its placeholder.
+function usePlaybackGridVisible(authorityReady: boolean, topologyReady: boolean) {
+	const [rendered, setRendered] = useState(false);
+	useEffect(() => {
+		if (authorityReady) setRendered(true);
+		else if (!topologyReady) setRendered(false);
+	}, [authorityReady, topologyReady]);
+	return authorityReady || (rendered && topologyReady);
+}
+
 export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 	function PlaybackFaderBank(props: PlaybackFaderBankProps = {}) {
 		const { controller, paneGeometry, viewport, bankElement, setBankElement } =
@@ -21,6 +33,10 @@ export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 		const interactionSurfaceId = useId();
 		usePlaybackBankConfiguration(controller, interactionSurfaceId);
 		const solo = usePlaybackGridSolo(controller);
+		const targeting =
+			!solo.selecting && controller.playbackMutation
+				? playbackMutationHandlers(controller, controller.playbackMutation)
+				: solo;
 		const tileGeometry = usePlaybackTileGeometry(
 			Boolean(props.tilePresentation) && !props.tileLayout,
 			viewport.current,
@@ -36,16 +52,7 @@ export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 						controller.surfaceId === "main",
 					)
 				: null;
-		// Once the grid has rendered for a ready topology, transient projection refetches
-		// (hardware connect, layout changes) must not tear the slot elements down — only a
-		// topology-scope reset returns the bank to its loading placeholder.
-		const [rendered, setRendered] = useState(false);
-		useEffect(() => {
-			if (controller.authorityReady) setRendered(true);
-			else if (!controller.topology.ready) setRendered(false);
-		}, [controller.authorityReady, controller.topology.ready]);
-		const showGrid =
-			controller.authorityReady || (rendered && controller.topology.ready);
+		const showGrid = usePlaybackGridVisible(controller.authorityReady, controller.topology.ready);
 		if (!showGrid)
 			return (
 				<ErrorAlert
@@ -83,20 +90,20 @@ export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 					<div
 						ref={setBankElement}
 						onPointerDownCapture={(event) => {
-							if (solo.selecting) solo.pointerDown(event);
+							if (targeting.selecting) targeting.pointerDown(event);
 							else void controller.selectSurface();
 						}}
 						onFocusCapture={() => {
-							if (!solo.selecting) void controller.selectSurface();
+							if (!targeting.selecting) void controller.selectSurface();
 						}}
-						onPointerUpCapture={solo.block}
-						onPointerMoveCapture={solo.block}
-						onPointerCancelCapture={solo.block}
+						onPointerUpCapture={targeting.block}
+						onPointerMoveCapture={targeting.block}
+						onPointerCancelCapture={targeting.block}
 						onWheelCapture={solo.block}
-						onDoubleClickCapture={solo.block}
-						onClickCapture={solo.click}
-						onKeyDownCapture={solo.keyDown}
-						onKeyUpCapture={solo.block}
+						onDoubleClickCapture={targeting.block}
+						onClickCapture={targeting.click}
+						onKeyDownCapture={targeting.keyDown}
+						onKeyUpCapture={targeting.block}
 						data-playback-surface={controller.surfaceId}
 						data-playback-presentation={
 							props.tilePresentation ? "tiles" : "controls"
@@ -107,7 +114,7 @@ export const PlaybackFaderBank = memo<PlaybackFaderBankProps>(
 						}
 						className={`playback-fader-bank ${controller.hardware ? "hardware-layout" : "touch-layout"}`}
 						onContextMenu={(event) => {
-							if (solo.block(event)) return;
+							if (targeting.block(event)) return;
 							event.preventDefault();
 							const card = (event.target as Element).closest<HTMLElement>(
 								"[data-playback-slot]",

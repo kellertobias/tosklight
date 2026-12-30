@@ -25,6 +25,8 @@ mod canonical_assignments;
 mod group_master_assignment;
 #[path = "tests/page_actions.rs"]
 mod page_actions;
+#[path = "tests/transfer.rs"]
+mod transfer;
 
 #[test]
 fn legacy_playback_can_link_one_tab_without_changing_values_or_unknown_fields() {

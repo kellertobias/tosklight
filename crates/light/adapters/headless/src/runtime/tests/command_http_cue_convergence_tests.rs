@@ -637,16 +637,15 @@ async fn real_osc_off_touch_uses_internal_off_for_current_and_explicit_page_targ
     let _ = std::fs::remove_dir_all(scenario.data_dir);
 }
 
-#[tokio::test]
-async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
+async fn playback_mutation_scenario() -> CommandHttpScenario {
     let scenario = CommandHttpScenario::new().await;
     let _show_id = scenario
-        .create_and_open_show("OSC unsupported Playback targets")
+        .create_and_open_show("OSC Playback button edits")
         .await;
     set_cue_record_value(&scenario);
     assert_eq!(
         scenario
-            .execute("unsupported-target-record", Some("RECORD CUELIST 42 CUE 1"))
+            .execute("playback-target-record", Some("RECORD CUELIST 42 CUE 1"))
             .await
             .status(),
         StatusCode::OK
@@ -656,7 +655,7 @@ async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
         &scenario.session,
         live_action_frame(
             &scenario.session,
-            "unsupported-target-map",
+            "playback-target-map",
             light_wire::v2::live_action::LiveAction::CommandLineExecute(
                 light_wire::v2::live_action::CommandLineExecuteLiveActionRequest { pool_tap: None,
                     value: "ASSIGN CUELIST 42 AT PBK 4 . 8".into(),
@@ -667,7 +666,7 @@ async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
     assert!(mapped.ok, "{:?}", mapped.error);
     let source: SocketAddr = "127.0.0.1:9029".parse().unwrap();
     scenario.state.integrations.register_osc_subscriber(
-        "unsupported-playback-touch".into(),
+        "playback-touch".into(),
         OscSubscriber {
             capability: light_core::SurfaceCapability::Programming,
             path: "desk".to_owned(),
@@ -681,6 +680,12 @@ async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
             last_highlight_action: None,
         },
     );
+    scenario
+}
+
+#[tokio::test]
+async fn playback_mutation_keeps_faders_live() {
+    let scenario = playback_mutation_scenario().await;
     for (index, operation) in ["COPY", "MOVE", "DELETE"].into_iter().enumerate() {
         scenario
             .state
@@ -710,6 +715,125 @@ async fn osc_copy_move_and_delete_do_not_guess_a_whole_playback_mutation() {
         .audit_events()
         .iter()
         .any(|event| event.kind == "playback_target_selected"));
+    let _ = std::fs::remove_dir_all(scenario.data_dir);
+}
+
+#[tokio::test]
+async fn playback_mutation_uses_every_osc_button_and_shares_sources_with_desktop() {
+    use light_wire::v2::live_action::{
+        CommandLineExecuteLiveActionRequest, CommandLineReplaceLiveActionRequest, LiveAction,
+    };
+    let scenario = playback_mutation_scenario().await;
+    let line = || {
+        scenario.state.programming.get(scenario.session.id).unwrap().command_line
+    };
+    let assigned = |page, slot| {
+        scenario.state.output.snapshot().playback_pages.iter()
+            .find(|item| item.number == page)
+            .and_then(|item| item.assignments.get(&slot).cloned())
+    };
+    let original = assigned(4, 8).unwrap();
+    let press = |page: u8, slot: u16, button: u8| {
+        let address = format!("/light/desk/playback/{page}/{slot}/button/{button}");
+        for pressed in [true, false] {
+            assert!(handle_playback_osc(
+                &scenario.state, &address,
+                &[
+                    OscArgument::Bool(pressed),
+                    OscArgument::Int(i32::from(button)),
+                    OscArgument::Int(1),
+                ],
+                Some("127.0.0.1:9029"),
+            ), "{address} pressed={pressed}");
+        }
+    };
+    let arm = |key: &str| {
+        for pressed in [true, false] {
+            handle_programmer_osc(
+                &scenario.state, &format!("/light/desk/programmer/{key}"),
+                &[OscArgument::Bool(pressed)], Some("127.0.0.1:9029"),
+            );
+        }
+        assert_eq!(line(), key.to_ascii_uppercase());
+    };
+    arm("copy");
+    press(4, 8, 2);
+    assert_eq!(line(), "COPY PBK 4 . 8 AT");
+    press(4, 9, 3);
+    assert_eq!(line(), "");
+    assert_eq!(assigned(4, 8), Some(original.clone()));
+    assert_eq!(assigned(4, 9), Some(original.clone()));
+    arm("move");
+    press(4, 10, 4);
+    assert_eq!(line(), "MOVE", "empty sources cannot start a transfer");
+    press(4, 9, 4);
+    assert_eq!(line(), "MOVE PBK 4 . 9 AT");
+    press(5, 70, 5);
+    assert_eq!(line(), "");
+    assert_eq!(assigned(4, 9), None);
+    assert_eq!(assigned(5, 70), Some(original.clone()));
+    arm("delete");
+    press(4, 9, 6);
+    assert_eq!(line(), "DELETE", "empty sources cannot disarm Delete");
+    press(5, 70, 6);
+    assert_eq!(line(), "");
+    assert_eq!(assigned(5, 70), None);
+    assert_eq!(assigned(4, 8), Some(original));
+    assert_eq!(stored_cue_list(&scenario, 42).2.cues.len(), 1);
+    // Both directions use the same command line across software and hardware.
+    let expected_revision = scenario.state.programming
+        .command_line_state(scenario.session.id).unwrap().revision;
+    let replaced = dispatch_live_action(
+        &scenario.state,
+        &scenario.session,
+        live_action_frame(
+            &scenario.session,
+            "desktop-source",
+            LiveAction::CommandLineReplace(CommandLineReplaceLiveActionRequest {
+                text: "COPY PBK 4 . 8 AT".into(),
+                expected_revision,
+            }),
+        ),
+    );
+    assert!(replaced.ok, "{:?}", replaced.error);
+    press(4, 19, 1);
+    assert_eq!(assigned(4, 19), assigned(4, 8));
+    arm("move");
+    press(4, 19, 1);
+    let executed = dispatch_live_action(
+        &scenario.state,
+        &scenario.session,
+        live_action_frame(
+            &scenario.session,
+            "desktop-destination",
+            LiveAction::CommandLineExecute(CommandLineExecuteLiveActionRequest {
+                value: format!("{} PBK 1 . 2", line()),
+                pool_tap: None,
+            }),
+        ),
+    );
+    assert!(executed.ok, "{:?}", executed.error);
+    assert_eq!(line(), "");
+    assert_eq!(assigned(4, 19), None);
+    assert_eq!(assigned(1, 2), assigned(4, 8));
+    let rejected = json(
+        scenario.execute("occupied", Some("MOVE PBK 2 AT PBK 4.8")).await,
+    ).await;
+    assert_eq!(rejected["outcome"], "rejected", "{rejected}");
+    assert_eq!(assigned(1, 2), assigned(4, 8));
+    scenario.state.installation
+        .set_playback_surface_page(scenario.session.desk.id, "main", 4)
+        .unwrap();
+    let copied = json(
+        scenario.execute("changed-page", Some("COPY PBK 8 AT PBK 2")).await,
+    ).await;
+    assert_eq!(copied["outcome"], "accepted", "{copied}");
+    assert_eq!(assigned(4, 2), assigned(4, 8));
+    let deleted = json(scenario.execute("undotted", Some("DELETE PBK 2")).await).await;
+    assert_eq!(deleted["outcome"], "accepted", "{deleted}");
+    assert_eq!(assigned(4, 2), None);
+    assert!(assigned(1, 2).is_some());
+    assert!(assigned(4, 8).is_some());
     let _ = std::fs::remove_dir_all(scenario.data_dir);
 }
 

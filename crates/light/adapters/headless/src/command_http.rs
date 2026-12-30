@@ -90,6 +90,8 @@ mod lifecycle_routes;
 mod lifecycle_wire;
 #[path = "command_http/playback_address_command.rs"]
 pub(crate) mod playback_address_command;
+#[path = "command_http/playback_mutation_command.rs"]
+mod playback_mutation_command;
 #[path = "command_http/playback_off_command.rs"]
 mod playback_off_command;
 #[path = "command_http/playback_selection_command.rs"]

@@ -139,8 +139,13 @@ export function PlaybackSlot({
 		color: playbackColor,
 		blackout: runtimeProjection?.target === "grand_master" && runtimeProjection.runtime.blackout,
 	});
+	// Keep a normally inactive encoder push targetable and expose one button
+	// for an empty destination without rearranging an assigned card's controls.
+	const mutation = controller.playbackMutation;
+	const mutationTarget = mutation && (mutation.phase === "source" ? !!playback : !playback);
 	const touchActions = faderActions.filter(
-		(_, button) => actions[button] !== "none",
+		(_, button) => actions[button] !== "none" ||
+			(mutationTarget && button === 0 && (!playback || row?.presentation === "push_encoder")),
 	);
 	const { interceptPointer, interceptClick } = createSlotInterceptors(
 		controller,
@@ -181,52 +186,39 @@ export function PlaybackSlot({
 			})
 		: null;
 	const className = `${soloClasses} ${transportError || playbackHasRuntimeError(playback, runtimeProjection, cue !== null) ? "playback-runtime-error" : ""} ${playback ? "playback-colored" : ""} ${presentation?.className ?? ""} ${(active?.enabled !== false && active) || transportRunning ? "running" : ""} ${active?.loaded_cue_number != null ? "loaded" : ""} ${active?.swap_active ? "swap-active" : ""} ${selected ? "selected" : ""} ${!playback ? "empty" : ""} ${controller.assignmentPending ? "assignment-pending" : ""} ${controller.state.storeArmed ? "store-target" : ""} ${controller.state.updateArmed ? "update-target" : ""} ${commandTarget ? `playback-command-target command-target-${commandTarget}` : ""}`;
+	const targetClass = mutationTarget
+		? `${className} playback-command-target command-target-${mutation.operation}`
+		: className;
 	const cardStyle = playbackCardStyle(
 		slotData,
 		playbackColor,
 		presentation?.style,
 	);
+	const cardProps = {
+		controller,
+		slotData,
+		active,
+		runtimeProjection,
+		selected,
+		kind,
+		summary,
+		color: playbackColor,
+		hasFader,
+		value,
+		className: targetClass,
+		cardStyle,
+		commandTarget,
+		interceptPointer,
+		interceptClick,
+	};
 	if (controller.hardware && row?.presentation !== "push_encoder")
-		return (
-			<HardwarePlaybackCard
-				controller={controller}
-				slotData={slotData}
-				active={active}
-				runtimeProjection={runtimeProjection}
-				selected={selected}
-				kind={kind}
-				summary={summary}
-				color={playbackColor}
-				hasFader={hasFader}
-				value={value}
-				actions={faderActions}
-				className={className}
-				cardStyle={cardStyle}
-				commandTarget={commandTarget}
-				interceptPointer={interceptPointer}
-				interceptClick={interceptClick}
-			/>
-		);
+		return <HardwarePlaybackCard {...cardProps} actions={faderActions} />;
 	return (
 		<TouchPlaybackCard
-			controller={controller}
-			slotData={slotData}
-			active={active}
-			runtimeProjection={runtimeProjection}
-			selected={selected}
-			kind={kind}
-			summary={summary}
-			color={playbackColor}
-			hasFader={hasFader}
-			value={value}
+			{...cardProps}
 			touchActions={touchActions}
 			primaryAction={primaryAction}
 			primaryActionLabel={playbackTileActionLabel(primaryAction, soloMember)}
-			className={className}
-			cardStyle={cardStyle}
-			commandTarget={commandTarget}
-			interceptPointer={interceptPointer}
-			interceptClick={interceptClick}
 		/>
 	);
 }

@@ -31,6 +31,7 @@ import {
 import { useShowObjectView } from "../../../features/showObjects/ShowObjectsView";
 import { useApp } from "../../../state/AppContext";
 import { HeldPlaybackActions } from "./heldActions";
+import { playbackMutationTarget } from "./playbackMutation";
 import { playbackRowUnits, projectPlaybackSlots } from "./projection";
 import type { PlaybackConfigurationState } from "./types";
 
@@ -348,6 +349,7 @@ function playbackCommandModes(
 ) {
 	return {
 		assignmentPending: state.cueListSetTarget != null,
+		playbackMutation: playbackMutationTarget(commandText),
 		selectionPending: /^SELECT\s*$/i.test(commandText),
 		offPending: /^OFF\s*$/i.test(commandText),
 		// A second screen can receive a complete source without the preceding

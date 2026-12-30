@@ -87,6 +87,11 @@ pub(super) fn prepare(
             None,
             false,
         ),
+        PlaybackTopologyAction::TransferPlayback {
+            source,
+            destination,
+            copy,
+        } => super::transfer::prepare_transfer(document, command, source, destination, *copy),
         PlaybackTopologyAction::AssignGroupMaster {
             group_object_id,
             expected_group_revision,
@@ -165,19 +170,7 @@ fn configure(
         ));
     }
     if let Some(playback) = playback {
-        playback.validate().map_err(invalid)?;
-        validate_macro_target(document, playback)?;
-        validate_timecode_target(document, playback)?;
-        if let PlaybackTarget::CueList { cue_list_id } = playback.target {
-            if find_cue_list(document, cue_list_id)?.is_none() {
-                return Err(not_found("Cuelist does not exist"));
-            }
-        }
-        if let PlaybackTarget::Group { ref group_id, .. } = playback.target {
-            if find_group(document, group_id)?.is_none() {
-                return Err(not_found("Group does not exist"));
-            }
-        }
+        validate_assignment(document, playback)?;
     }
     let mut desired = stored
         .as_ref()
@@ -495,6 +488,26 @@ fn preserve_optional_millis(
         raw_cue.insert(field.to_owned(), Value::from(value));
     }
 }
+pub(super) fn validate_assignment(
+    document: &PortableShowDocument,
+    playback: &PlaybackDefinition,
+) -> Result<(), ActionError> {
+    playback.validate().map_err(invalid)?;
+    validate_macro_target(document, playback)?;
+    validate_timecode_target(document, playback)?;
+    if let PlaybackTarget::CueList { cue_list_id } = playback.target
+        && find_cue_list(document, cue_list_id)?.is_none()
+    {
+        return Err(not_found("Cuelist does not exist"));
+    }
+    if let PlaybackTarget::Group { ref group_id, .. } = playback.target
+        && find_group(document, group_id)?.is_none()
+    {
+        return Err(not_found("Group does not exist"));
+    }
+    Ok(())
+}
+
 fn validate_macro_target(
     document: &PortableShowDocument,
     playback: &PlaybackDefinition,

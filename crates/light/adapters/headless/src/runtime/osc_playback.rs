@@ -1142,6 +1142,7 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
                 session,
                 playback_address.clone(),
                 record_target,
+                action,
                 pressed,
             )
         };

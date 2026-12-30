@@ -54,6 +54,7 @@ function createPlaybackAction(
 	// Native disabled buttons swallow taps before the card's capture handler
 	// can use them as a destination. Only enable valid command targets.
 	const recordTarget = controller.state.storeArmed;
+	const mutation = controller.playbackMutation;
 	const assignTarget =
 		controller.groupAssignmentPending ||
 		controller.commandAssignmentPending ||
@@ -63,7 +64,9 @@ function createPlaybackAction(
 	return {
 		id: `${button}-${action}`,
 		label:
-			action === "none" && (recordTarget || assignTarget)
+			action === "none" && mutation
+				? mutation.operation.toUpperCase()
+				: action === "none" && (recordTarget || assignTarget)
 				? recordTarget ? "RECORD" : "ASSIGN"
 				: action === "pause" && active?.paused
 				? "RESUME"
@@ -71,7 +74,7 @@ function createPlaybackAction(
 		disabled:
 			controller.assignmentPending ||
 			!controller.runtimeActions ||
-			((!playback || action === "none") && !recordTarget && !assignTarget),
+			((!playback || action === "none") && !recordTarget && !assignTarget && !mutation),
 		className: buttonFeedbackClass(
 			action,
 			active,

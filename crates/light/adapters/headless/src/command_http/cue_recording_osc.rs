@@ -5,6 +5,7 @@ use light_application::{
 
 use super::super::{AppState, Session, emit};
 use super::adapter::run_service_with_source;
+use super::playback_mutation_command::Mutation;
 use super::programming_ports::ServerProgrammingPorts;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -13,6 +14,7 @@ enum PlaybackTargetOperation {
     Set,
     Select,
     Off,
+    Mutate(Mutation),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,12 +29,19 @@ pub(crate) fn intercept_armed_playback(
     session: &Session,
     address: PlaybackAddress,
     record_mode: PlaybackRecordTarget,
+    control: &str,
     activated: bool,
 ) -> bool {
     let Some(operation) = active_playback_target_operation(state, session) else {
         return false;
     };
     if operation == PlaybackTargetOperation::Record && record_mode == PlaybackRecordTarget::None {
+        return false;
+    }
+    // Keep fader travel live throughout a two-button edit.
+    if matches!(operation, PlaybackTargetOperation::Mutate(_))
+        && !matches!(control, "button" | "label")
+    {
         return false;
     }
     if !activated {
@@ -90,10 +99,7 @@ fn playback_target_operation(command: &str) -> Option<PlaybackTargetOperation> {
         "OFF" => Some(PlaybackTargetOperation::Off),
         "SELECT" => Some(PlaybackTargetOperation::Select),
         _ if supported_pending_set(&normalized) => Some(PlaybackTargetOperation::Set),
-        // COPY, MOVE, and DELETE have no whole-Playback mutation in the authoritative command
-        // grammar. Their Cue and Preset forms require a complete source/destination address, so a
-        // Playback surface must not guess one from a button or fader touch.
-        _ => None,
+        _ => Mutation::pending(&normalized).map(PlaybackTargetOperation::Mutate),
     }
 }
 
@@ -128,17 +134,17 @@ fn command_target(
     address: PlaybackAddress,
     operation: PlaybackTargetOperation,
 ) -> Result<(), ActionError> {
-    let pending = state
+    let line = state
         .programming
-        .get(session.id)
-        .map(|programmer| programmer.command_line.trim().to_ascii_uppercase())
-        .filter(|command| playback_target_operation(command) == Some(operation))
+        .command_line_state(session.id)
+        .filter(|line| playback_target_operation(&line.text) == Some(operation))
         .ok_or_else(|| {
             ActionError::new(
                 ActionErrorKind::Invalid,
                 "Playback target is no longer pending",
             )
         })?;
+    let pending = line.text.trim().to_ascii_uppercase();
     let (page, position) = match address {
         PlaybackAddress::Playback(address) => (address.page(), address.position()),
         PlaybackAddress::CurrentPage { position } => (current_page(state, session)?, position),
@@ -154,22 +160,32 @@ fn command_target(
     let prefix = match pending.as_str() {
         "SELECT" => String::new(),
         "SET" | "OFF" | "ASSIGN" => format!("{pending} "),
+        _ if matches!(operation, PlaybackTargetOperation::Mutate(_)) => format!("{pending} "),
         _ if pending.split_whitespace().last() == Some("AT") => format!("{pending} "),
         _ => format!("{pending} AT "),
     };
     let command = format!("{prefix}PBK {page} . {position}");
     let context = ActionContext::operator(session.desk.id, session.id.0, ActionSource::Osc);
-    let result = run_service_with_source(
-        state,
-        session,
-        context,
-        ProgrammingCommand::Execute {
-            command: Some(command),
-            policy: ExecutionPolicy::Compatibility,
-            origin: CommandOrigin::CommandLine,
-        },
-        "osc_target",
-    )?;
+    let choosing_source = matches!(operation, PlaybackTargetOperation::Mutate(_))
+        && pending.split_whitespace().count() == 1;
+    if choosing_source {
+        super::super::page_playback(&state.output.snapshot(), page, position)
+            .map_err(|error| ActionError::new(ActionErrorKind::Invalid, error))?;
+    }
+    let request =
+        if choosing_source && operation != PlaybackTargetOperation::Mutate(Mutation::Delete) {
+            ProgrammingCommand::ReplaceCommandLine {
+                text: format!("{command} AT"),
+                expected_revision: line.revision,
+            }
+        } else {
+            ProgrammingCommand::Execute {
+                command: Some(command),
+                policy: ExecutionPolicy::Compatibility,
+                origin: CommandOrigin::CommandLine,
+            }
+        };
+    let result = run_service_with_source(state, session, context, request, "osc_target")?;
     super::events::publish_osc_result(state, session, "desk", &result);
     match result.outcome {
         ProgrammingOutcome::Accepted { .. } => Ok(()),
@@ -222,12 +238,18 @@ fn emit_result(
     let kind = match (operation, error.is_some()) {
         (PlaybackTargetOperation::Record, false) => "cue_recorded",
         (PlaybackTargetOperation::Record, true) => "cue_record_rejected",
-        (PlaybackTargetOperation::Set | PlaybackTargetOperation::Select, false) => {
-            "playback_target_selected"
-        }
-        (PlaybackTargetOperation::Set | PlaybackTargetOperation::Select, true) => {
-            "playback_target_rejected"
-        }
+        (
+            PlaybackTargetOperation::Set
+            | PlaybackTargetOperation::Select
+            | PlaybackTargetOperation::Mutate(_),
+            false,
+        ) => "playback_target_selected",
+        (
+            PlaybackTargetOperation::Set
+            | PlaybackTargetOperation::Select
+            | PlaybackTargetOperation::Mutate(_),
+            true,
+        ) => "playback_target_rejected",
         (PlaybackTargetOperation::Off, false) => "playback_off_targeted",
         (PlaybackTargetOperation::Off, true) => "playback_off_target_rejected",
     };
@@ -301,9 +323,9 @@ mod tests {
             "SET GROUP front",
             "ASSIGN DYNAMIC",
             "ASSIGN DYNAMIC 1 AT PBK 2",
-            "COPY",
-            "MOVE",
-            "DELETE",
+            "COPY GROUP 1 AT",
+            "MOVE PBK 1",
+            "DELETE PBK 1 CUE",
         ] {
             assert_eq!(playback_target_operation(unsupported), None);
         }

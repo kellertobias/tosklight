@@ -140,9 +140,10 @@ pub use playback::{
 };
 pub use playback_timecode_graph::validate_cue_timecode_graph;
 pub use playback_topology::{
-    GroupMasterPlaybackAddress, PlaybackTopologyAction, PlaybackTopologyCommand,
-    PlaybackTopologyObjectProjection, PlaybackTopologyOutcome, PlaybackTopologyPorts,
-    PlaybackTopologyResolution, PlaybackTopologyResult, PlaybackTopologyService,
+    GroupMasterPlaybackAddress, PlaybackTopologyAction, PlaybackTopologyAddress,
+    PlaybackTopologyCommand, PlaybackTopologyObjectProjection, PlaybackTopologyOutcome,
+    PlaybackTopologyPorts, PlaybackTopologyResolution, PlaybackTopologyResult,
+    PlaybackTopologyService,
 };
 pub use programming::update as programming_update;
 pub use programming::{
