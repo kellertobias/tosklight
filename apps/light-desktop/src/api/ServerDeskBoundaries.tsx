@@ -57,6 +57,11 @@ export function ServerDeskBoundaries({
 			state.api.desk.updateConfiguration(...args),
 		[state.api],
 	);
+	const updatePlaybackDefault = useCallback(
+		(...args: Parameters<typeof state.api.desk.updatePlaybackDefault>) =>
+			state.api.desk.updatePlaybackDefault(...args),
+		[state.api],
+	);
 	const updatePoolPresentation = useCallback(
 		(...args: Parameters<typeof state.api.desk.updatePoolPresentation>) =>
 			state.api.desk.updatePoolPresentation(...args),
@@ -105,6 +110,7 @@ export function ServerDeskBoundaries({
 								<ConfigurationActionsProvider
 									store={state.configurationStore}
 									updateConfiguration={updateConfiguration}
+									updatePlaybackDefault={updatePlaybackDefault}
 									updatePoolPresentation={updatePoolPresentation}
 									onApplied={applyConfigurationUpdate}
 									onError={state.setError}

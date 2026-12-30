@@ -199,6 +199,19 @@ export class DeskManagementApiClient {
 		);
 	}
 
+	updatePlaybackDefault(
+		playback_default: import("../generated/light-wire").PlaybackTabDefault,
+	): Promise<ConfigurationUpdateResult> {
+		const request: ConfigurationUpdateRequest = {
+			request_id: crypto.randomUUID(),
+			patch: { playback_default },
+		};
+		return this.transport.request(
+			"/api/v2/configuration/update",
+			jsonRequest("POST", request),
+		);
+	}
+
 	updatePoolPresentation(
 		poolPresentation: PoolPresentationConfiguration,
 	): Promise<ConfigurationUpdateResult> {

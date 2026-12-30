@@ -12,6 +12,9 @@ pub struct ConfigurationUpdateRequest {
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct ConfigurationPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub playback_default: Option<super::playback_topology::PlaybackTabDefault>,
     #[serde(default)]
     #[ts(optional = nullable)]
     pub frame_rate_hz: Option<u16>,

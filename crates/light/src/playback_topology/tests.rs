@@ -27,6 +27,43 @@ mod group_master_assignment;
 mod page_actions;
 
 #[test]
+fn legacy_playback_can_link_one_tab_without_changing_values_or_unknown_fields() {
+    let rig = TestRig::new();
+    let original = playback(1, "Grand master");
+    let mut raw = json!({"number":1,"name":"Main","assignments":{"1":original,"2":original}});
+    raw["assignments"]["1"]["future"] = json!(17);
+    rig.seed("playback_page", "1", &raw);
+    let update = |revision, follow_defaults| PlaybackTopologyAction::UpdatePlayback {
+        address: address(1, 1),
+        expected_page_revision: revision,
+        expected_page_object_id: Some("1".into()),
+        playback: original.clone(),
+        follow_defaults,
+    };
+    let result = rig
+        .handle("link", rig.show_revision(), update(1, Some((true, false))))
+        .unwrap();
+    let page = result.outcome.objects()[0].raw_body().unwrap();
+    assert_eq!(page["assignments"]["1"]["future"], 17);
+    assert_eq!(
+        page["assignments"]["1"]["follow_defaults"],
+        json!({"behavior":true,"layout":false})
+    );
+    assert!(page["assignments"]["2"].get("follow_defaults").is_none());
+    let repeat = rig
+        .handle(
+            "repeat",
+            rig.show_revision(),
+            update(2, Some((true, false))),
+        )
+        .unwrap();
+    assert!(matches!(
+        repeat.outcome,
+        PlaybackTopologyOutcome::NoChange { .. }
+    ));
+}
+
+#[test]
 fn save_cue_list_is_lossless_and_semantic_repetition_is_no_change() {
     let rig = TestRig::new();
     let cue_list_id = CueListId::new();
@@ -196,6 +233,7 @@ fn exact_replay_returns_original_authority_without_a_second_transaction_or_event
         &json!({"number":1,"name":"Main","assignments":{}}),
     );
     let action = PlaybackTopologyAction::AssignPlayback {
+        follow_defaults: None,
         address: address(1, 1),
         expected_page_revision: 1,
         expected_page_object_id: Some("1".into()),
@@ -224,6 +262,7 @@ fn show_object_and_request_conflicts_stop_before_side_effects() {
         &json!({"number":1,"name":"Main","assignments":{}}),
     );
     let action = PlaybackTopologyAction::AssignPlayback {
+        follow_defaults: None,
         address: address(1, 1),
         expected_page_revision: 0,
         expected_page_object_id: Some("1".into()),
@@ -636,6 +675,7 @@ fn assignment(
     id: Option<&str>,
 ) -> PlaybackTopologyAction {
     PlaybackTopologyAction::AssignPlayback {
+        follow_defaults: None,
         address: address(page, position),
         playback,
         expected_page_revision: revision,

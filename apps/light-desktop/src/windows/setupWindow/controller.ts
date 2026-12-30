@@ -357,6 +357,7 @@ const CONFIGURATION_FIELDS = Object.keys({
 	highlight_look: true,
 	highlight_look_feedback: true,
 	matter_enabled: true,
+	playback_defaults: true,
 	pool_presentation: true,
 	color_presentation: true,
 	update_settings_by_desk: true,

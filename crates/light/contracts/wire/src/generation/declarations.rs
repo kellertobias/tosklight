@@ -853,6 +853,10 @@ fn playback_transport(config: &Config) -> Vec<String> {
 
 fn playback_topology(config: &Config) -> Vec<String> {
     vec![
+        PlaybackInheritance::decl(config),
+        PlaybackFunction::decl(config),
+        PlaybackTabDefault::decl(config),
+        DynamicPlaybackBehavior::decl(config),
         PlaybackTopologyTarget::decl(config),
         PlaybackTopologyButtonAction::decl(config),
         PlaybackTopologyFaderMode::decl(config),

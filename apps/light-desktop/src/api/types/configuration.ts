@@ -23,6 +23,7 @@ export interface HighlightLookConfiguration {
 }
 
 export interface DeskConfiguration {
+	playback_defaults?: import("../generated/light-wire").PlaybackTabDefault[];
 	frame_rate_hz: number;
 	output_bind_ip: string;
 	osc_bind: string | null;

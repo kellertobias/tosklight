@@ -45,12 +45,16 @@ pub enum PlaybackTopologyAction {
         expected_page_revision: Revision,
         expected_page_object_id: Option<String>,
         playback: PlaybackDefinition,
+        /// Behavior, Layout. Absent updates preserve older shows' explicit settings.
+        follow_defaults: Option<(bool, bool)>,
     },
     UpdatePlayback {
         address: PlaybackAddress,
         expected_page_revision: Revision,
         expected_page_object_id: Option<String>,
         playback: PlaybackDefinition,
+        /// Behavior, Layout. Absent updates preserve older shows' explicit settings.
+        follow_defaults: Option<(bool, bool)>,
     },
     ClearPlayback {
         address: PlaybackAddress,

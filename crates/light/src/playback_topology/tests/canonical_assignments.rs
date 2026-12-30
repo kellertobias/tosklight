@@ -87,6 +87,7 @@ fn update_is_lossless_and_identical_update_has_no_transaction_or_event() {
     let mut value = assigned(&rig, 1, 2);
     value.name = "After".into();
     let action = PlaybackTopologyAction::UpdatePlayback {
+        follow_defaults: None,
         address: address(1, 2),
         expected_page_revision: 1,
         expected_page_object_id: Some("one".into()),
@@ -111,6 +112,7 @@ fn update_is_lossless_and_identical_update_has_no_transaction_or_event() {
             "noop",
             rig.show_revision(),
             PlaybackTopologyAction::UpdatePlayback {
+                follow_defaults: None,
                 address: address(1, 2),
                 expected_page_revision: 2,
                 expected_page_object_id: Some("one".into()),
@@ -149,6 +151,7 @@ fn assign_occupied_and_update_missing_reject_without_changes() {
             "missing",
             revision,
             PlaybackTopologyAction::UpdatePlayback {
+                follow_defaults: None,
                 address: address(1, 3),
                 expected_page_revision: 1,
                 expected_page_object_id: Some("1".into()),
@@ -187,6 +190,7 @@ fn single_button_binding_persists_and_unavailable_positions_cannot_replace_it() 
                 &format!("invalid-single-{button}"),
                 revision,
                 PlaybackTopologyAction::UpdatePlayback {
+                    follow_defaults: None,
                     address: address(1, 2),
                     expected_page_revision: 1,
                     expected_page_object_id: Some("1".into()),

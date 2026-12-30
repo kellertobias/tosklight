@@ -139,6 +139,9 @@ pub enum PlaybackTopologyAction {
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PlaybackTopologyPlaybackDefinition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub follow_defaults: Option<PlaybackInheritance>,
     #[schemars(length(min = 1, max = 80))]
     pub name: String,
     pub target: PlaybackTopologyTarget,
@@ -420,3 +423,57 @@ pub enum PlaybackTopologyErrorKind {
 #[cfg(test)]
 #[path = "playback_topology/tests.rs"]
 mod tests;
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize, TS)]
+pub struct PlaybackInheritance {
+    pub behavior: bool,
+    pub layout: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackFunction {
+    CueList,
+    Dynamic,
+    Group,
+    SpeedGroup,
+    Macro,
+    Timecode,
+    ProgrammerFade,
+    CueFade,
+    GrandMaster,
+}
+
+/// Only settings controlled by the tab belong here. Never copy target identity or artwork.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+#[serde(tag = "tab", rename_all = "snake_case")]
+pub enum PlaybackTabDefault {
+    Layout {
+        function: PlaybackFunction,
+        buttons: [PlaybackTopologyButtonAction; 3],
+        button_count: u8,
+        has_fader: bool,
+        fader: PlaybackTopologyFaderMode,
+        footprint: PlaybackTopologyFootprint,
+    },
+    Behavior {
+        function: PlaybackFunction,
+        protect_from_swap: bool,
+        auto_off: bool,
+        auto_off_at_zero: bool,
+        auto_off_flash_release: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional = nullable)]
+        dynamic: Option<DynamicPlaybackBehavior>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct DynamicPlaybackBehavior {
+    pub fader_mode: PlaybackTopologyDynamicFaderMode,
+    pub priority: i16,
+    pub activation_override: Option<DynamicActivationPolicyProjection>,
+    pub resume_policy: PlaybackTopologyDynamicResumePolicy,
+    pub local_speed_multiplier: DynamicRationalProjection,
+    pub crossfade_non_intensity: bool,
+    pub auto_off_full_control: bool,
+}

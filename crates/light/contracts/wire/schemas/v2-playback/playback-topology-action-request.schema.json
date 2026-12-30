@@ -1739,6 +1739,21 @@
         "position"
       ]
     },
+    "PlaybackInheritance": {
+      "type": "object",
+      "properties": {
+        "behavior": {
+          "type": "boolean"
+        },
+        "layout": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "behavior",
+        "layout"
+      ]
+    },
     "PlaybackTopologyAction": {
       "oneOf": [
         {
@@ -2435,6 +2450,16 @@
         },
         "flash_release": {
           "$ref": "#/$defs/PlaybackTopologyFlashReleaseMode"
+        },
+        "follow_defaults": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaybackInheritance"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "footprint": {
           "anyOf": [

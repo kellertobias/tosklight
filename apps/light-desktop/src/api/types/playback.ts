@@ -215,6 +215,7 @@ export type PlaybackButtonAction =
 	| "none";
 
 export interface PlaybackDefinition {
+	follow_defaults?: import("../generated/light-wire").PlaybackInheritance;
 	name: string;
 	target:
 		| { type: "cue_list"; cue_list_id: string }

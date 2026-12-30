@@ -1155,7 +1155,7 @@ function layoutActions(playback: PlaybackDefinition): PlaybackButtonAction[] {
 		return ["blackout", "pause_dynamics", "flash"];
 	return [];
 }
-function faderModes(
+export function faderModes(
 	playback: PlaybackDefinition,
 ): PlaybackDefinition["fader"][] {
 	if (playback.target.type === "cue_list") return ["master", "x_fade", "temp"];

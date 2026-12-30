@@ -8,6 +8,14 @@ Choose **Cue List**, **Macro**, **Timecode**, **Group Master**, **Speed Master**
 
 Choose the red **None** function to clear the assignment without deleting its target. This is a draft until **Apply**; Close leaves the Playback unchanged. Apply stays disabled while the draft matches its saved configuration.
 
+## Set desk defaults
+
+In **Behavior** or **Layout**, choose **Set default** beside **Apply**. Pick a compatible playback function and choose **Save default**. This saves the settings shown on that tab for all shows on this desk. It leaves the playback name, target, artwork and color alone. Closing the playback editor discards any unapplied changes to the individual playback. It keeps the confirmed desk default.
+
+New playbacks follow both tabs by default. Older playbacks keep their saved settings. Choose **Revert to default** and then **Apply** to link just the current tab. If you have not saved a default for that function, the tab starts with its standard settings. Editing any setting and applying makes that entire tab custom again. The other tab keeps its own link.
+
+The desktop updates linked playbacks when you close the editor or open a show. The two Cuelist auto-off switches are shared. Automatic updates leave them alone while any playback using that list has custom Behavior.
+
 ## Configure behavior
 
 Cuelist behavior settings are shared by every Playback assigned to that Cuelist:

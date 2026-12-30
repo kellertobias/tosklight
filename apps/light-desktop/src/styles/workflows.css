@@ -123,6 +123,15 @@
 .playback-configuration-modal .ui-modal-title-actions > .ui-button {
 	color: var(--cyan);
 }
+.playback-default-modal {
+	width: min(560px, calc(100vw - 24px));
+	max-height: calc(100vh - 24px);
+	overflow: auto;
+}
+.playback-default-modal p {
+	line-height: 1.45;
+	margin: 16px 0;
+}
 .playback-configuration-tabs {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 0;

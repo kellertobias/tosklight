@@ -459,6 +459,7 @@ mod tests {
         update: bool,
     ) -> wire::PlaybackTopologyActionRequest {
         let definition = wire::PlaybackTopologyPlaybackDefinition {
+            follow_defaults: None,
             name: "Speed A".into(),
             target: wire::PlaybackTopologyTarget::SpeedGroup { group: "A".into() },
             buttons: [wire::PlaybackTopologyButtonAction::None; 3],

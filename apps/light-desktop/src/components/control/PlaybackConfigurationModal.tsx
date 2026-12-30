@@ -28,6 +28,11 @@ import {
 	type PlaybackFamily,
 	type PlaybackAutomationOption,
 } from "./PlaybackConfigurationTabs";
+import {useConfigurationActions} from "../../features/configuration/ConfigurationActionsProvider";
+import {useDeskConfiguration} from "../../features/configuration/ConfigurationState";
+import {applyTab, factoryTab, followTab, inherit} from "../../features/playbackTopology/defaults";
+import {usePlaybackEditor} from "../../features/playbackTopology/PlaybackDefaultSync";
+import {PlaybackDefaultDialog} from "./PlaybackDefaultDialog";
 import type { PaneFootprintDefault } from "./playbackFaderBank/types";
 
 export { PLAYBACK_COLORS, playbackImageDataUrl } from "./PlaybackConfigurationTabs";
@@ -71,13 +76,21 @@ export function PlaybackConfigurationDialog({
 	const { groups, dynamics, cueListObjects, cueLists, macros, timecodes } =
 		usePlaybackConfigurationObjects();
 	const saveCueList = useCueListTopologyWriter();
-	const [initialDraft] = useState(() =>
+	usePlaybackEditor();
+	const config = useDeskConfiguration();
+	const profiles = config?.playback_defaults ?? [];
+	const saveDefault = useConfigurationActions()?.setPlaybackDefault;
+	const [settingDefault, setSettingDefault] = useState(false);
+	const [storedDraft] = useState(() =>
 		normalizePlaybackTopology(
 			playback,
 			fallbackButtons,
 			Boolean(playback.has_fader),
 		),
 	);
+	const [initialDraft] = useState(() => empty
+		? inherit({...storedDraft, follow_defaults: {behavior:true,layout:true}}, profiles)
+		: storedDraft);
 	const [draft, setDraft] = useState(initialDraft);
 	const initialFamily = familyFromTarget(initialDraft.target.type);
 	const [family, setFamily] = useState<PlaybackFamily>(initialFamily);
@@ -106,6 +119,19 @@ export function PlaybackConfigurationDialog({
 	);
 	const currentPayload = playbackPayload(draft);
 	const initialPayload = cleanPresentation(initialDraft);
+	const revert = () => {
+		if (tab === "function") return;
+		const profile = profiles.find(p => p.tab === tab && p.function === draft.target.type)
+			?? factoryTab(draft, tab, fallbackButtons, Boolean(initialDraft.has_fader), {
+				auto_off_at_zero: Boolean(config?.cuelist_auto_off_at_zero_default),
+				auto_off_flash_release: Boolean(config?.cuelist_auto_off_flash_release_default),
+			});
+		setDraft(followTab(applyTab(draft, profile), tab, true));
+		if (profile.tab === "behavior" && selectedCueList) setCueListBehavior({
+			auto_off_at_zero: profile.auto_off_at_zero,
+			auto_off_flash_release: profile.auto_off_flash_release,
+		});
+	};
 	const cueListBehaviorDirty = Boolean(
 		selectedCueList &&
 			cueListBehavior &&
@@ -164,11 +190,14 @@ export function PlaybackConfigurationDialog({
 		macros,
 		timecodes,
 		setFamily,
-		setDraft,
+		(next) => setDraft(inherit(next, profiles)),
 	);
 
 	return (
+		<>
 		<PlaybackConfigurationDialogView
+			onRevert={revert}
+			onSetDefault={saveDefault ? () => setSettingDefault(true) : undefined}
 			page={page}
 			slot={slot}
 			topology={topology}
@@ -195,9 +224,17 @@ export function PlaybackConfigurationDialog({
 			onFamilyChange={chooseFamily}
 			onSpecialChange={chooseSpecial}
 			onPresentationChange={setPresentation}
-			onDraftChange={setDraft}
-			onCueListBehaviorChange={setCueListBehavior}
+			onDraftChange={next => setDraft(tab === "function" ? next : followTab(next,tab,false))}
+			onCueListBehaviorChange={value => {
+				setDraft(followTab(draft,"behavior",false));
+				setCueListBehavior(value);
+			}}
 		/>
+		{settingDefault && tab !== "function" && saveDefault &&
+			<PlaybackDefaultDialog draft={currentPayload} tab={tab} cue={cueListBehavior}
+				address={String(page)+"."+slot}
+				save={saveDefault} close={() => setSettingDefault(false)} />}
+		</>
 	);
 }
 
@@ -206,6 +243,8 @@ type CueListBehavior = {
 	auto_off_flash_release: boolean;
 } | null;
 type DialogViewProps = {
+	onRevert: () => void;
+	onSetDefault?: () => void;
 	page: number;
 	slot: number;
 	topology: string;
@@ -287,6 +326,16 @@ function PlaybackConfigurationDialogView(props: DialogViewProps) {
 				>
 					<ModalTitleBar
 						title={`Playback Configuration · ${page}.${slot}`}
+						details={tab !== "function" && family !== "none"
+							? (draft.follow_defaults?.[tab] ? "Following desk default" : "Custom " + tab)
+							: undefined}
+						groups={tab !== "function" && family !== "none" ? [{
+							id:"defaults",
+							actions:[
+								{id:"revert-default",label:"Revert to default",disabled:busy,onPress:props.onRevert},
+								{id:"set-default",label:"Set default",disabled:busy || !props.onSetDefault,onPress:props.onSetDefault},
+							],
+						}] : []}
 						accept={{
 							id: "apply",
 							label: busy

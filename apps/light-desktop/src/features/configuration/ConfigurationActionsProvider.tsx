@@ -10,6 +10,7 @@ import type {
 	DeskConfiguration,
 	PoolPresentationConfiguration,
 } from "../../api/types";
+import type { PlaybackTabDefault } from "../../api/generated/light-wire";
 import type { ConfigurationStore } from "./store";
 
 export type ControlTimingInput = Partial<
@@ -27,6 +28,7 @@ export interface ConfigurationActions {
 	saveConfiguration(next: DeskConfiguration): Promise<boolean>;
 	/** Merges timing settings onto the authoritative configuration. */
 	setControlTiming(input: ControlTimingInput): Promise<void>;
+	setPlaybackDefault?(input: PlaybackTabDefault): Promise<void>;
 	setPoolPresentation(input: PoolPresentationConfiguration): Promise<void>;
 }
 
@@ -35,6 +37,7 @@ interface ConfigurationActionsProviderProps {
 	updateConfiguration(
 		next: DeskConfiguration,
 	): Promise<ConfigurationUpdateResult>;
+	updatePlaybackDefault?(next: PlaybackTabDefault): Promise<ConfigurationUpdateResult>;
 	updatePoolPresentation(
 		next: PoolPresentationConfiguration,
 	): Promise<ConfigurationUpdateResult>;
@@ -52,6 +55,7 @@ export function ConfigurationActionsProvider({
 	store,
 	updateConfiguration,
 	updatePoolPresentation,
+	updatePlaybackDefault,
 	onApplied,
 	onError,
 }: PropsWithChildren<ConfigurationActionsProviderProps>) {
@@ -82,6 +86,11 @@ export function ConfigurationActionsProvider({
 					onError(asMessage(reason));
 				}
 			},
+			setPlaybackDefault: updatePlaybackDefault && (async (input) => {
+				const result = await updatePlaybackDefault(input);
+				onApplied(result);
+				onError(null);
+			}),
 			setPoolPresentation: async (input) => {
 				try {
 					const result = await updatePoolPresentation(input);
@@ -93,7 +102,7 @@ export function ConfigurationActionsProvider({
 				}
 			},
 		};
-	}, [onApplied, onError, store, updateConfiguration, updatePoolPresentation]);
+	}, [onApplied, onError, store, updateConfiguration, updatePlaybackDefault, updatePoolPresentation]);
 	return (
 		<ConfigurationActionsContext.Provider value={actions}>
 			{children}

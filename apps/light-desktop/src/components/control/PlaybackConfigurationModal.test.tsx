@@ -24,6 +24,8 @@ import { familyFromTarget, playbackLayoutOptions } from "./PlaybackConfiguration
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ModalProvider });
 
 const mocks = vi.hoisted(() => ({
+	saveDefault: vi.fn(),
+	profiles: [] as import("../../api/generated/light-wire").PlaybackTabDefault[],
 	savePlaybackSlot: vi.fn(),
 	clearPlaybackSlot: vi.fn(),
 	saveCueList: vi.fn(),
@@ -58,6 +60,13 @@ const mocks = vi.hoisted(() => ({
 			},
 		},
 	],
+}));
+
+vi.mock("../../features/configuration/ConfigurationActionsProvider", () => ({
+	useConfigurationActions: () => ({setPlaybackDefault:mocks.saveDefault}),
+}));
+vi.mock("../../features/configuration/ConfigurationState", () => ({
+	useDeskConfiguration: () => ({playback_defaults:mocks.profiles}),
 }));
 
 vi.mock("../../features/server/useShowObjectsState", () => ({
@@ -127,6 +136,8 @@ const base: PlaybackDefinition = {
 
 afterEach(cleanup);
 beforeEach(() => {
+	mocks.saveDefault.mockReset().mockResolvedValue(undefined);
+	mocks.profiles.length = 0;
 	mocks.savePlaybackSlot.mockReset().mockResolvedValue(true);
 	mocks.clearPlaybackSlot.mockReset().mockResolvedValue(true);
 	mocks.saveCueList.mockReset().mockImplementation(async (_basis, body) => ({
@@ -1154,3 +1165,42 @@ it.each(["macro", "timecode"] as const)(
 		expect(selectTrigger("Right top button")).toHaveTextContent("GO");
 	},
 );
+
+describe("per-function playback defaults", () => {
+	const press = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
+	it("saves only the chosen tab's draft to desk settings after confirmation", async () => {
+		show();
+		expect(screen.queryByRole("button",{name:"Set default"})).toBeNull();
+		press("Layout");
+		press("Set default");
+		expect(mocks.saveDefault).not.toHaveBeenCalled();
+		expect(screen.getByRole("dialog",{name:"Set default layout"})).toHaveTextContent("2.4");
+		press("Save default");
+		await waitFor(() => expect(mocks.saveDefault).toHaveBeenCalledTimes(1));
+		const saved = mocks.saveDefault.mock.calls[0][0];
+		expect(saved).toMatchObject({tab:"layout",function:"cue_list",buttons:base.buttons});
+		expect(saved).not.toHaveProperty("target");
+		expect(saved).not.toHaveProperty("color");
+		expect(mocks.savePlaybackSlot).not.toHaveBeenCalled();
+	});
+	it("opts a legacy playback into behavior only, even when values already match",async () => {
+		show();
+		press("Behavior");
+		press("Revert to default");
+		press("Apply");
+		await waitFor(() => expect(mocks.savePlaybackSlot).toHaveBeenCalledWith(2,4,expect.objectContaining({
+			follow_defaults:{behavior:true,layout:false},buttons:base.buttons,
+		})));
+	});
+	it("takes the latest saved layout without changing the target or behavior",async () => {
+		mocks.profiles.push({tab:"layout",function:"cue_list",buttons:["go","off","flash"],
+			fader:"x_fade",footprint:{type:"normal"},button_count:3,has_fader:true});
+		show({...base,protect_from_swap:true});
+		press("Layout");
+		press("Revert to default");
+		press("Apply");
+		await waitFor(() => expect(mocks.savePlaybackSlot).toHaveBeenCalledWith(2,4,expect.objectContaining({
+			follow_defaults:{behavior:false,layout:true},target:base.target,protect_from_swap:true,fader:"x_fade",
+		})));
+	});
+});

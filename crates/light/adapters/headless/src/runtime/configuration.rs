@@ -238,6 +238,7 @@ pub(super) fn deserialize_speed_groups<'de, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct DeskConfiguration {
+    pub(super) playback_defaults: Vec<light_wire::v2::playback_topology::PlaybackTabDefault>,
     pub(super) frame_rate_hz: u16,
     pub(super) output_bind_ip: IpAddr,
     pub(super) osc_bind: Option<SocketAddr>,
@@ -371,6 +372,7 @@ impl Default for DeskConfiguration {
             command_line_at_uses_programmer_fade: false,
             sequence_master_fade_millis: 3_000,
             release_fade_millis: default_release_fade_millis(),
+            playback_defaults: Vec::new(),
             cuelist_auto_off_at_zero_default: false,
             cuelist_auto_off_flash_release_default: false,
             color_programming_model_default: light_core::ColorProgrammingModel::Intent,

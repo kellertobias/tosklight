@@ -175,7 +175,7 @@ fn page_body(
         format!("Cuelist {}.{}", address.page(), address.position()),
         cue_list_id,
     );
-    match &target.page {
+    let mut pending: Result<Option<PendingBody>, ActionError> = match &target.page {
         Some(stored) => {
             let mut page = stored.typed.clone();
             page.assignments.insert(address.position(), definition);
@@ -196,7 +196,12 @@ fn page_body(
                 raw_body: serde_json::to_value(page).map_err(invalid)?,
             }))
         }
+    };
+    if let Ok(Some(body)) = &mut pending {
+        body.raw_body["assignments"][address.position().to_string()]["follow_defaults"] =
+            serde_json::json!({ "behavior": true, "layout": true });
     }
+    pending
 }
 
 fn no_change(

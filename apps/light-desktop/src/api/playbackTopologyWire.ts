@@ -169,6 +169,7 @@ function encodeAddress(address: {page: number; position: number}) {
 function encodePlayback(playback: PlaybackDefinition) {
 	return {
 		name: plainStringAt(playback.name, "$.action.playback.name"),
+		...(playback.follow_defaults ? { follow_defaults: playback.follow_defaults } : {}),
 		target: encodeTarget(playback.target),
 		buttons: playback.buttons,
 		button_count: playback.button_count ?? 3,

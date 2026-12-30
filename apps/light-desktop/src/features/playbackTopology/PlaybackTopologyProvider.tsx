@@ -15,6 +15,7 @@ import type {
 	PlaybackTopologyCapability,
 	PlaybackTopologyTransport,
 } from "./contracts";
+import {PlaybackDefaultSync} from "./PlaybackDefaultSync";
 import { PlaybackTopologyWriter } from "./writer";
 
 interface PlaybackTopologyProviderProps {
@@ -86,7 +87,7 @@ export function PlaybackTopologyProvider({
 	);
 	return (
 		<PlaybackTopologyContext.Provider value={capability}>
-			{children}
+			<PlaybackDefaultSync actions={actions}>{children}</PlaybackDefaultSync>
 		</PlaybackTopologyContext.Provider>
 	);
 }

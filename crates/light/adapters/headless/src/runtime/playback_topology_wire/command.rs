@@ -39,6 +39,9 @@ pub(in crate::runtime) fn application_command(
                 "expected_page_revision",
             )?,
             expected_page_object_id: expected_page_object_id.into_option(),
+            follow_defaults: definition
+                .follow_defaults
+                .map(|tabs| (tabs.behavior, tabs.layout)),
             playback: application_playback(definition)?,
         },
         wire::PlaybackTopologyAction::UpdatePlayback {
@@ -53,6 +56,9 @@ pub(in crate::runtime) fn application_command(
                 "expected_page_revision",
             )?,
             expected_page_object_id: expected_page_object_id.into_option(),
+            follow_defaults: definition
+                .follow_defaults
+                .map(|tabs| (tabs.behavior, tabs.layout)),
             playback: application_playback(definition)?,
         },
         wire::PlaybackTopologyAction::ClearPlayback {

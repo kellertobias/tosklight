@@ -399,6 +399,7 @@ fn configure_assignment_target(
     {
         light_application::PlaybackTopologyAction::UpdatePlayback {
             address,
+            follow_defaults: None,
             expected_page_revision,
             expected_page_object_id,
             playback,
@@ -406,6 +407,7 @@ fn configure_assignment_target(
     } else {
         light_application::PlaybackTopologyAction::AssignPlayback {
             address,
+            follow_defaults: None,
             expected_page_revision,
             expected_page_object_id,
             playback,

@@ -46,6 +46,7 @@ pub(super) fn prepare(
             expected_page_revision,
             expected_page_object_id,
             playback,
+            follow_defaults,
         } => configure(
             document,
             command,
@@ -53,6 +54,7 @@ pub(super) fn prepare(
             *expected_page_revision,
             expected_page_object_id.as_deref(),
             Some(playback),
+            *follow_defaults,
             false,
         ),
         PlaybackTopologyAction::UpdatePlayback {
@@ -60,6 +62,7 @@ pub(super) fn prepare(
             expected_page_revision,
             expected_page_object_id,
             playback,
+            follow_defaults,
         } => configure(
             document,
             command,
@@ -67,6 +70,7 @@ pub(super) fn prepare(
             *expected_page_revision,
             expected_page_object_id.as_deref(),
             Some(playback),
+            *follow_defaults,
             true,
         ),
         PlaybackTopologyAction::ClearPlayback {
@@ -79,6 +83,7 @@ pub(super) fn prepare(
             *address,
             *expected_page_revision,
             expected_page_object_id.as_deref(),
+            None,
             None,
             false,
         ),
@@ -139,6 +144,7 @@ fn configure(
     expected_revision: u64,
     expected_object_id: Option<&str>,
     playback: Option<&PlaybackDefinition>,
+    follow_defaults: Option<(bool, bool)>,
     update: bool,
 ) -> Result<PreparedActiveShowTransaction<PreparedTopology>, ActionError> {
     let stored = validated_page(
@@ -189,7 +195,20 @@ fn configure(
         desired.assignments.remove(&address.position());
     }
     let resolution = PlaybackTopologyResolution::Playback { address };
-    if stored.as_ref().is_some_and(|page| page.typed == desired)
+    // The link is a portable extension. Old assignments without it are explicitly customized.
+    // Keep engine identity and the engine's equality check independent of desk preferences.
+    let mut body = typed_body(stored.as_ref(), &desired)?;
+    let position = address.position().to_string();
+    let mut link_changed = false;
+    if let Some((behavior, layout)) = follow_defaults
+        .or_else(|| (playback.is_some() && existing.is_none()).then_some((true, true)))
+    {
+        let marker = serde_json::json!({ "behavior": behavior, "layout": layout });
+        let assignment = &mut body["assignments"][&position];
+        link_changed = assignment["follow_defaults"] != marker;
+        assignment["follow_defaults"] = marker;
+    }
+    if (!link_changed && stored.as_ref().is_some_and(|page| page.typed == desired))
         || (stored.is_none() && playback.is_none())
     {
         return Ok(no_change(
@@ -208,11 +227,7 @@ fn configure(
         document,
         command,
         resolution,
-        vec![(
-            ActiveShowObjectKind::PlaybackPage,
-            object_id,
-            typed_body(stored.as_ref(), &desired)?,
-        )],
+        vec![(ActiveShowObjectKind::PlaybackPage, object_id, body)],
         Vec::new(),
     )
 }
@@ -268,6 +283,7 @@ fn assign_group_master(
         address.expected_page_revision,
         address.expected_page_object_id.as_deref(),
         Some(&playback),
+        None,
         existing.is_some(),
     )
 }
