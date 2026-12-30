@@ -414,6 +414,20 @@ fn display_linear_rgb([x, y, z]: [f32; 3]) -> [f32; 3] {
     .map(|v| v.max(0.))
 }
 
+fn shared_color_index(mode: &FixtureMode, colors: &[ColorForwardResult]) -> Option<usize> {
+    // A master wheel or mixer can serve several heads with their own dimmers
+    // or gobos. Only inherit an unambiguous shared path, never a sibling's.
+    let mut shared_colors = colors.iter().enumerate().filter_map(|(i, color)| {
+        mode.heads
+            .iter()
+            .any(|h| h.master_shared && h.id == color.head_id)
+            .then_some(i)
+    });
+    shared_colors
+        .next()
+        .filter(|_| shared_colors.next().is_none())
+}
+
 pub(crate) fn attach(
     fixture: &PatchedFixture,
     mode: &FixtureMode,
@@ -510,6 +524,7 @@ pub(crate) fn attach(
         color_declared: mode.color_physical.is_some(),
         optics,
     });
+    let shared_color = shared_color_index(mode, &colors);
     for (emitter, binding) in scene.emitters[emitter_start..].iter().zip(bindings) {
         let head = mode.heads.get(emitter.head_index as usize).map(|h| h.id);
         let owned = head
@@ -529,8 +544,11 @@ pub(crate) fn attach(
         if emitter.cells.len() > 1 {
             native_binding.cells = crate::plan::bindings::cell_bindings(owned, emitter.cells.len());
         }
+        let color =
+            head.and_then(|id| colors.iter().position(|c| c.head_id == id).or(shared_color));
         binding.physical = Some(PhysicalEmitterBinding {
-            wheel_preview: head
+            wheel_preview: color
+                .map(|i| colors[i].head_id)
                 .filter(|_| {
                     instance.installed_appearance.gel == light_fixture::GelAssignment::OpenWhite
                         && instance.installed_appearance.light_source
@@ -544,7 +562,7 @@ pub(crate) fn attach(
                 .unwrap_or_default(),
             native_binding: Box::new(native_binding),
             plan: plan.clone(),
-            color: colors.iter().position(|c| Some(c.head_id) == head),
+            color,
             optics: optical.iter().position(|c| Some(c.head_id) == head),
         });
         // Shared native controls can live on a different split/universe from this head.

@@ -40,9 +40,9 @@ fn auro_default_open_beam_and_every_index_of_a_fixed_colour_reach_the_lens() {
 }
 
 #[test]
-fn shipped_colour_wheel_modes_light_at_their_native_defaults_with_dimmer_up() {
+fn shipped_colour_wheel_modes_show_their_native_defaults_with_dimmer_up() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/fixture-library");
-    let mut dark = Vec::new();
+    let mut lit = 0;
     let mut checked = 0;
     for file in std::fs::read_dir(dir).unwrap() {
         let path = file.unwrap().path();
@@ -89,21 +89,109 @@ fn shipped_colour_wheel_modes_light_at_their_native_defaults_with_dimmer_up() {
                 plan.scene.emitters.len()
             );
             checked += 1;
-            if !values
+            if values
                 .emitters
                 .iter()
                 .any(|e| e.colour.iter().any(|c| *c > 0.01) && e.intensity > 0.)
             {
-                let v = &values.emitters[0];
-                dark.push(format!(
-                    "{} {}: {:?} {} {:?}",
-                    profile.name, mode.name, v.colour, v.intensity, v.physical_color
-                ));
+                lit += 1;
+            } else {
+                // A dimmer cannot open a closed wheel or supply a missing
+                // filter measurement. Independently evaluate the profile so
+                // missing head bindings cannot pass as an unknown colour.
+                let model = p.color.as_ref().unwrap();
+                let mut expected = model.create_output();
+                model.evaluate(&raw, &mut expected).unwrap();
+                assert!(!expected.is_empty());
+                for lens in &values.emitters {
+                    use light_fixture::forward::ColorForwardFlags as Flags;
+                    let state = lens.physical_color.unwrap();
+                    assert!(
+                        expected.iter().any(|path| {
+                            path.known_xyz.y == 0.
+                                && u32::from(path.flags.0) == state.flags
+                                && (path.visible_complete
+                                    || path.flags.contains(Flags::UNKNOWN_FILTER)
+                                    || path.flags.contains(Flags::UNMODELED_CONTROL))
+                        }),
+                        "{} {}: {state:?}",
+                        profile.name,
+                        mode.name
+                    );
+                }
             }
         }
     }
-    assert!(dark.is_empty(), "{checked} modes, dark: {dark:#?}");
-    assert!(checked >= 37);
+    assert!(checked >= 1866, "only checked {checked} wheel modes");
+    assert!(lit >= 1749, "{lit} of {checked} wheel modes lit");
+}
+
+#[test]
+fn shared_wheel_reaches_both_auxiliary_heads_and_a_closed_wheel_stays_dark_until_opened() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/fixture-library");
+    for (file, heads, changes) in [
+        (
+            "cameo--auro-spot-300.toskfixture",
+            2,
+            [(0, [1., 1., 1.]), (11, [1., 0., 0.]), (0, [1., 1., 1.])],
+        ),
+        (
+            "abstract--twister-4.toskfixture",
+            1,
+            [(0, [0.; 3]), (10, [1.; 3]), (9, [0.; 3])],
+        ),
+    ] {
+        let mut profile =
+            light_fixture::read_fixture_package(&std::fs::read(dir.join(file)).unwrap()).unwrap();
+        light_fixture::apply_runtime_profile_compatibility(&mut profile);
+        let mode = &profile.modes[0];
+        let wheel = mode
+            .channels
+            .iter()
+            .position(|c| &*c.attribute.0 == "color.wheel.1")
+            .unwrap();
+        let mut raw: Vec<_> = mode
+            .channels
+            .iter()
+            .map(|c| {
+                if c.attribute.is_intensity() {
+                    c.resolution.max_raw()
+                } else {
+                    c.default_raw
+                }
+            })
+            .collect();
+        let mut patch = fixture(profile.clone(), mode.id, 1.);
+        patch.instances[0].split_patches = vec![(1, None)];
+        let plan = crate::compile(&[patch]);
+        let p = plan.bindings[0].physical.as_ref().unwrap().plan.clone();
+        let mut decoder = crate::Decoder::new(plan.bindings);
+        let mut values = SceneValues::default();
+        for (slot, expected) in changes {
+            raw[wheel] = slot;
+            let sample = crate::NativeInstanceValues {
+                fixture_id: p.fixture_id,
+                instance_id: p.instance_id,
+                native_identity: &p.native_identity,
+                raw: &raw,
+                owned_channels: None,
+            };
+            assert_eq!(
+                decoder.apply_native(&plan.scene, [sample], false, &mut values, 0.),
+                heads
+            );
+            for lens in &values.emitters {
+                assert!(
+                    lens.colour
+                        .iter()
+                        .zip(expected)
+                        .all(|(v, e)| (v - e).abs() < 0.01),
+                    "{file} at {slot}: {:?}",
+                    lens.colour
+                );
+            }
+        }
+    }
 }
 
 #[test]
