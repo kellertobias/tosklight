@@ -25,7 +25,7 @@ const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ModalProvider });
 
 const mocks = vi.hoisted(() => ({
 	saveDefault: vi.fn(),
-	profiles: [] as import("../../api/generated/light-wire").PlaybackTabDefault[],
+	profiles: [] as import("../../api/types").PlaybackTabDefault[],
 	savePlaybackSlot: vi.fn(),
 	clearPlaybackSlot: vi.fn(),
 	saveCueList: vi.fn(),

@@ -10,7 +10,7 @@ import type {
 	DeskConfiguration,
 	PoolPresentationConfiguration,
 } from "../../api/types";
-import type { PlaybackTabDefault } from "../../api/generated/light-wire";
+import type { PlaybackTabDefault } from "../../api/types";
 import type { ConfigurationStore } from "./store";
 
 export type ControlTimingInput = Partial<

@@ -401,37 +401,45 @@ fn patch_new_object_defaults(
     }
 }
 
+fn apply_playback_default(
+    configuration: &mut DeskConfiguration,
+    default: light_wire::v2::playback_topology::PlaybackTabDefault,
+) -> Result<(), ApiError> {
+    use light_wire::v2::playback_topology::PlaybackTabDefault::{Behavior, Layout};
+    match &default {
+        Layout { button_count, .. } if *button_count > 3 => {
+            return Err(ApiError::bad_request(
+                "Playback layouts support at most three buttons",
+            ));
+        }
+        Behavior {
+            dynamic: Some(options),
+            ..
+        } if options.local_speed_multiplier.denominator == 0 => {
+            return Err(ApiError::bad_request(
+                "Dynamic speed needs a nonzero denominator",
+            ));
+        }
+        _ => {}
+    }
+    configuration
+        .playback_defaults
+        .retain(|stored| match (stored, &default) {
+            (Layout { function: a, .. }, Layout { function: b, .. })
+            | (Behavior { function: a, .. }, Behavior { function: b, .. }) => a != b,
+            _ => true,
+        });
+    configuration.playback_defaults.push(default);
+    Ok(())
+}
+
 fn patched_configuration(
     mut configuration: DeskConfiguration,
     patch: wire::ConfigurationPatch,
 ) -> Result<DeskConfiguration, ApiError> {
     patch_new_object_defaults(&mut configuration, &patch);
     if let Some(default) = patch.playback_default {
-        use light_wire::v2::playback_topology::PlaybackTabDefault::{Behavior, Layout};
-        match &default {
-            Layout { button_count, .. } if *button_count > 3 => {
-                return Err(ApiError::bad_request(
-                    "Playback layouts support at most three buttons",
-                ));
-            }
-            Behavior {
-                dynamic: Some(options),
-                ..
-            } if options.local_speed_multiplier.denominator == 0 => {
-                return Err(ApiError::bad_request(
-                    "Dynamic speed needs a nonzero denominator",
-                ));
-            }
-            _ => {}
-        }
-        configuration
-            .playback_defaults
-            .retain(|stored| match (stored, &default) {
-                (Layout { function: a, .. }, Layout { function: b, .. })
-                | (Behavior { function: a, .. }, Behavior { function: b, .. }) => a != b,
-                _ => true,
-            });
-        configuration.playback_defaults.push(default);
+        apply_playback_default(&mut configuration, default)?;
     }
     if let Some(value) = patch.frame_rate_hz {
         configuration.frame_rate_hz = value;

@@ -1,7 +1,7 @@
 import type { PlaybackDefinition } from "../../api/types";
 import type {
 	PlaybackFunction, PlaybackInheritance, PlaybackTabDefault,
-} from "../../api/generated/light-wire";
+} from "../../api/types";
 
 export type DefaultTab = PlaybackTabDefault["tab"];
 export type CueBehavior = {auto_off_at_zero: boolean; auto_off_flash_release: boolean};

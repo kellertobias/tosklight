@@ -60,21 +60,10 @@ export interface PlaybackConfigurationDialogProps
 	error?: string | null;
 }
 
-/** Shared modal body for every canonical Playback assignment. */
-export function PlaybackConfigurationDialog({
-	playback,
-	page,
-	slot,
-	empty = false,
-	paneFootprintDefault,
-	fallbackButtons,
-	save,
-	clear,
-	error,
-	onClose,
-}: PlaybackConfigurationDialogProps) {
-	const { groups, dynamics, cueListObjects, cueLists, macros, timecodes } =
-		usePlaybackConfigurationObjects();
+function usePlaybackDraft(
+	{ playback, fallbackButtons, empty, error }: Pick<PlaybackConfigurationDialogProps, "playback" | "fallbackButtons" | "empty" | "error">,
+	cueListObjects: ReturnType<typeof useCueLists>,
+) {
 	const saveCueList = useCueListTopologyWriter();
 	usePlaybackEditor();
 	const config = useDeskConfiguration();
@@ -110,6 +99,39 @@ export function PlaybackConfigurationDialog({
 					? "icon"
 					: "label",
 	);
+	return {
+		saveCueList, config, profiles, saveDefault,
+		settingDefault, setSettingDefault, initialDraft, draft,
+		setDraft, initialFamily, family, setFamily,
+		tab, setTab, busy, setBusy,
+		failure, setFailure, selectedCueList, cueListBehavior,
+		setCueListBehavior, presentation, setPresentation,
+	};
+}
+
+/** Shared modal body for every canonical Playback assignment. */
+export function PlaybackConfigurationDialog({
+	playback,
+	page,
+	slot,
+	empty = false,
+	paneFootprintDefault,
+	fallbackButtons,
+	save,
+	clear,
+	error,
+	onClose,
+}: PlaybackConfigurationDialogProps) {
+	const { groups, dynamics, cueListObjects, cueLists, macros, timecodes } =
+		usePlaybackConfigurationObjects();
+	const {
+		saveCueList, config, profiles, saveDefault,
+		settingDefault, setSettingDefault, initialDraft, draft,
+		setDraft, initialFamily, family, setFamily,
+		tab, setTab, busy, setBusy,
+		failure, setFailure, selectedCueList, cueListBehavior,
+		setCueListBehavior, presentation, setPresentation,
+	} = usePlaybackDraft({ playback, fallbackButtons, empty, error }, cueListObjects);
 	const targetValid = playbackTargetValid(
 		draft,
 		family,
@@ -277,15 +299,48 @@ type DialogViewProps = {
 	onCueListBehaviorChange: (value: CueListBehavior) => void;
 };
 
+function PlaybackDialogTitle(props: DialogViewProps) {
+	const { page, slot, tab, family, draft, busy, isDirty, targetValid, onApply, onClose } = props;
+	return (
+		<ModalTitleBar
+			title={`Playback Configuration · ${page}.${slot}`}
+			details={tab !== "function" && family !== "none"
+				? (draft.follow_defaults?.[tab] ? "Following desk default" : "Custom " + tab)
+				: undefined}
+			groups={tab !== "function" && family !== "none" ? [{
+				id:"defaults",
+				actions:[
+					{id:"revert-default",label:"Revert to default",disabled:busy,onPress:props.onRevert},
+					{id:"set-default",label:"Set default",disabled:busy || !props.onSetDefault,onPress:props.onSetDefault},
+				],
+			}] : []}
+			accept={{
+				id: "apply",
+				label: busy
+					? family === "none"
+						? "Clearing…"
+						: "Applying…"
+					: "Apply",
+				variant: "primary",
+				disabled:
+					busy ||
+					!isDirty ||
+					!targetValid ||
+					(family !== "none" && !draft.name.trim()),
+				onPress: onApply,
+			}}
+			onClose={onClose}
+			closeLabel="Close playback configuration"
+		/>
+	);
+}
+
 function PlaybackConfigurationDialogView(props: DialogViewProps) {
 	const {
 		page,
 		slot,
 		topology,
 		paneFootprintDefault,
-		busy,
-		isDirty,
-		targetValid,
 		family,
 		tab,
 		draft,
@@ -299,7 +354,6 @@ function PlaybackConfigurationDialogView(props: DialogViewProps) {
 		cueListBehavior,
 		failure,
 		onClose,
-		onApply,
 		onTabChange,
 		onFamilyChange,
 		onSpecialChange,
@@ -324,36 +378,7 @@ function PlaybackConfigurationDialogView(props: DialogViewProps) {
 					data-slot={slot}
 					data-topology={topology}
 				>
-					<ModalTitleBar
-						title={`Playback Configuration · ${page}.${slot}`}
-						details={tab !== "function" && family !== "none"
-							? (draft.follow_defaults?.[tab] ? "Following desk default" : "Custom " + tab)
-							: undefined}
-						groups={tab !== "function" && family !== "none" ? [{
-							id:"defaults",
-							actions:[
-								{id:"revert-default",label:"Revert to default",disabled:busy,onPress:props.onRevert},
-								{id:"set-default",label:"Set default",disabled:busy || !props.onSetDefault,onPress:props.onSetDefault},
-							],
-						}] : []}
-						accept={{
-							id: "apply",
-							label: busy
-								? family === "none"
-									? "Clearing…"
-									: "Applying…"
-								: "Apply",
-							variant: "primary",
-							disabled:
-								busy ||
-								!isDirty ||
-								!targetValid ||
-								(family !== "none" && !draft.name.trim()),
-							onPress: onApply,
-						}}
-						onClose={onClose}
-						closeLabel="Close playback configuration"
-					/>
+					<PlaybackDialogTitle {...props} />
 					<nav className="segmented-control playback-configuration-tabs">
 						<Button
 							className={tab === "function" ? "active" : ""}

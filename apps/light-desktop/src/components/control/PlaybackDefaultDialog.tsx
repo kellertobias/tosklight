@@ -2,7 +2,7 @@ import {useState} from "react";
 import {createPortal} from "react-dom";
 import {ErrorAlert, FormLayout, ModalRegistration, ModalTitleBar, SelectField, formatErrorDetails} from "@tosklight/ui";
 import type {PlaybackDefinition} from "../../api/types";
-import type {PlaybackFunction, PlaybackTabDefault} from "../../api/generated/light-wire";
+import type {PlaybackFunction, PlaybackTabDefault} from "../../api/types";
 import {captureTab, functions, type DefaultTab, type CueBehavior} from "../../features/playbackTopology/defaults";
 import {playbackLayoutOptions, faderModes} from "./PlaybackConfigurationTabs";
 

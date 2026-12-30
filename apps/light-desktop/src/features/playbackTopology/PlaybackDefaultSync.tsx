@@ -1,6 +1,6 @@
 import {createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren} from "react";
 import {sameKnownPlayback} from "../../api/playbackTopologyKnownBodies";
-import type {PlaybackTabDefault} from "../../api/generated/light-wire";
+import type {PlaybackTabDefault} from "../../api/types";
 import {useDeskConfiguration} from "../configuration/ConfigurationState";
 import {useShowObjectKindsView} from "../showObjects/ShowObjectsView";
 import {useCueLists, usePlaybackPages, useShowObjectCollectionsReady} from "../showObjects/ShowObjectsState";
