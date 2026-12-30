@@ -1,6 +1,6 @@
 import { ErrorAlert } from "@tosklight/ui";
 import { Button, FormLayout, NumberField } from "@tosklight/ui";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type {
 	DiscoveredMediaOutput,
 	DiscoveredMediaServer,
@@ -14,8 +14,6 @@ import {
 	type PatchChoice,
 	patchDiscoveredServer,
 } from "./discoveredMediaPatch";
-import { fixtureLibraryDefinitions } from "./fixtureProfileModel";
-import { FixtureProfilesStatus } from "./fixtureLibrary/FixtureProfilesStatus";
 import { discoveredOutputFacts } from "./mediaDiscoveryModel";
 import {
 	DISCOVERED_PATCH_LABELS,
@@ -45,17 +43,7 @@ export function DiscoveredMediaOutputCard({
 	onMessage: (text: string) => void;
 }) {
 	const patch = usePatch();
-	const fixtureLibrary = useFixtureLibrary(Boolean(output.mode));
-	// The shipped ToskLight Media Server lives in the profile library; legacy definitions are
-	// merged in only for older installations.
-	const library = useMemo(
-		() =>
-			fixtureLibraryDefinitions(
-				fixtureLibrary?.fixtureProfiles ?? [],
-				fixtureLibrary?.fixtureLibrary ?? [],
-			),
-		[fixtureLibrary?.fixtureProfiles, fixtureLibrary?.fixtureLibrary],
-	);
+	const library = useFixtureLibrary();
 	const routes = useDmxDiagnostics()?.outputRoutes ?? EMPTY_ROUTES;
 	const [busy, setBusy] = useState(false);
 	const [addressOpen, setAddressOpen] = useState(false);
@@ -68,11 +56,9 @@ export function DiscoveredMediaOutputCard({
 	);
 	const state = discoveredPatchState(patched, candidate, output, routes);
 	const deskUniverse = deskUniverseReaching(routes, output);
-	const patchable =
-		Boolean(output.mode) &&
-		!fixtureLibrary?.fixtureProfilesLoading &&
-		!fixtureLibrary?.fixtureProfilesError;
+	const patchable = Boolean(output.mode && library);
 	const run = (choice: PatchChoice) => {
+		if (!library || busy) return;
 		setBusy(true);
 		void patchDiscoveredServer({
 			candidate,
@@ -102,7 +88,11 @@ export function DiscoveredMediaOutputCard({
 				<strong>{DISCOVERED_PATCH_LABELS[state.kind]}</strong>
 			</header>
 			<p>{discoveredOutputFacts(output, deskUniverse)}</p>
-			{output.mode && <FixtureProfilesStatus library={fixtureLibrary} />}
+			{output.mode && !library && (
+				<ErrorAlert as="p" role="alert">
+					Fixture Library unavailable. Reconnect to the desk, then retry.
+				</ErrorAlert>
+			)}
 			{output.issue && <ErrorAlert as="p" role="alert">{output.issue}</ErrorAlert>}
 			{state.problem && <ErrorAlert as="p" role="alert">{state.problem}</ErrorAlert>}
 			{output.dmxPendingRestart && (

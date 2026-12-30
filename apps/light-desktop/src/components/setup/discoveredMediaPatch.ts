@@ -4,17 +4,21 @@ import type {
 } from "../../api/client/mediaOutput";
 import type {
 	FixtureDefinition,
+	FixtureProfile,
 	OutputRoute,
 	PatchedFixture,
 	VersionedObject,
 } from "../../api/types";
 import type { MediaServersState } from "../../features/mediaServers/MediaServersContext";
+import type { FixtureLibraryState } from "../../features/fixtureLibrary/FixtureLibraryContext";
 import {
 	changedPatchFixtureCandidate,
 	newPatchFixtureCandidate,
 } from "../../features/patch/model";
 import type { usePatch } from "../../features/patch/PatchContext";
 import { mediaServerDefinition } from "./mediaDiscoveryModel";
+import { fixtureDefinitionFromProfileMode } from "./fixtureProfileModel";
+import { TOSKLIGHT_MEDIA_SERVER_PROFILE_ID } from "./mediaServerRowModel";
 import {
 	deskDmxInputFor,
 	deskUniverseReaching,
@@ -34,7 +38,7 @@ export type DiscoveredPatchInput = {
 	patched?: PatchedFixture;
 	choice: PatchChoice;
 	patch: ReturnType<typeof usePatch>;
-	library: readonly FixtureDefinition[];
+	library: Pick<FixtureLibraryState, "fixtureLibrary" | "fixtureProfileRevisions">;
 	routes: readonly VersionedObject<OutputRoute>[];
 	server: MediaServersState | null;
 	/** Progress and outcome text for the card, shown as it changes. */
@@ -79,6 +83,21 @@ function resolveTarget(input: DiscoveredPatchInput): Target | string {
 	if (!sent)
 		return `The desk sends no network output for universe ${universe}, so the Media Server could not receive it. Add an output route for universe ${universe} under Setup › Outputs, then retry. Nothing was changed.`;
 	return { universe, address, input: sent, warning: null };
+}
+
+/** Read the shipped profile only when the operator confirms a patch. */
+async function loadMediaDefinition(library: DiscoveredPatchInput["library"], mode: string) {
+	const revisions = await library.fixtureProfileRevisions(
+		TOSKLIGHT_MEDIA_SERVER_PROFILE_ID,
+	);
+	let latest: FixtureProfile | undefined;
+	for (const profile of revisions) {
+		if (!latest || profile.revision > latest.revision) latest = profile;
+	}
+	const personality = latest?.modes.find((candidate) => candidate.name === mode);
+	if (latest && personality) return fixtureDefinitionFromProfileMode(latest, personality);
+	// Older installations may still carry a legacy definition.
+	return mediaServerDefinition(library.fixtureLibrary, mode);
 }
 
 function patchCandidate(
@@ -147,7 +166,14 @@ export async function patchDiscoveredServer(
 			output.issue ??
 				"This Media Server output cannot be patched from this desk. Update ToskLight Media, then Refresh Discovery.",
 		);
-	const definition = mediaServerDefinition(input.library, output.mode);
+	report("Loading the Media Server fixture profile.");
+	let definition: FixtureDefinition | undefined;
+	try {
+		definition = await loadMediaDefinition(input.library, output.mode);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : "Fixture Library unavailable.";
+		return report(`Could not load the Media Server fixture profile. ${reason} Check the Fixture Library and retry. Nothing was changed.`);
+	}
 	if (!definition)
 		return report(
 			`The ToskLight Media Server ${output.mode} fixture profile is unavailable. Restore it in the Fixture Library, then retry.`,

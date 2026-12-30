@@ -37,8 +37,8 @@ const mocks = vi.hoisted(() => ({
 	patchFixtures: vi.fn(),
 	deleteFixture: vi.fn(),
 	fixtureLibrary: [] as FixtureDefinition[],
-	fixtureProfilesError: null as string | null,
-	fixtureProfilesLoading: false,
+	ensureFixtureProfiles: vi.fn(),
+	fixtureProfileRevisions: vi.fn(),
 	patchError: null as string | null,
 	routes: [] as VersionedObject<OutputRoute>[],
 }));
@@ -65,12 +65,14 @@ vi.mock("../../features/mediaServers/MediaServersContext", () => ({
 	useMediaServers: () => server,
 }));
 vi.mock("../../features/fixtureLibrary/FixtureLibraryContext", () => ({
-	useFixtureLibrary: () => ({
-		fixtureLibrary: mocks.fixtureLibrary,
-		fixtureProfiles: [],
-		fixtureProfilesError: mocks.fixtureProfilesError,
-		fixtureProfilesLoading: mocks.fixtureProfilesLoading,
-	}),
+	useFixtureLibrary: (loadProfiles = false) => {
+		if (loadProfiles) mocks.ensureFixtureProfiles();
+		return {
+			fixtureLibrary: mocks.fixtureLibrary,
+			fixtureProfiles: [],
+			fixtureProfileRevisions: mocks.fixtureProfileRevisions,
+		};
+	},
 }));
 vi.mock("../../features/dmxDiagnostics/DmxDiagnosticsContext", () => ({
 	useDmxDiagnostics: () => ({ outputRoutes: mocks.routes }),
@@ -90,8 +92,7 @@ vi.mock("../../features/patch/PatchContext", () => ({
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.status = "ready";
-	mocks.fixtureProfilesError = null;
-	mocks.fixtureProfilesLoading = false;
+	mocks.fixtureProfileRevisions.mockReset().mockResolvedValue([]);
 	mocks.patchError = null;
 	mocks.updateFixture.mockResolvedValue(true);
 	mocks.inspectMediaServer.mockResolvedValue({
@@ -583,24 +584,37 @@ describe("Media server Patch authority", () => {
 		).toBeInTheDocument();
 	});
 
-	it("blocks a pending address and suggested patches until the catalogue recovers", async () => {
+	it("loads just the Media Server profile on confirmation and allows retry after a failed read", async () => {
 		mocks.discoverMediaServers.mockResolvedValue(discoveredServer());
 		patchFixtures = [];
-		const { rerender } = render(<MediaServerSetup />);
+		mocks.fixtureLibrary = [];
+		let reject!: (error: Error) => void;
+		mocks.fixtureProfileRevisions.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+		render(<MediaServerSetup />);
 		fireEvent.click(await screen.findByRole("button", { name: "Patch address" }));
-		const confirm = () => screen.getByRole("button", { name: "Confirm patch address" });
-		mocks.fixtureProfilesLoading = true;
-		rerender(<MediaServerSetup />);
-		expect(confirm()).toBeDisabled();
-		mocks.fixtureProfilesLoading = false;
-		mocks.fixtureProfilesError = "Catalogue unavailable";
-		rerender(<MediaServerSetup />);
-		expect(confirm()).toBeDisabled();
-		expect(screen.getByRole("button", { name: "Patch suggested" })).toBeDisabled();
-		mocks.fixtureProfilesError = null;
-		rerender(<MediaServerSetup />);
-		expect(confirm()).toBeEnabled();
+		const confirm = screen.getByRole("button", { name: "Confirm patch address" });
+		const suggested = screen.getByRole("button", { name: "Patch suggested" });
+		expect(mocks.fixtureProfileRevisions).not.toHaveBeenCalled();
+		fireEvent.click(confirm);
+		expect(mocks.fixtureProfileRevisions).toHaveBeenCalledExactlyOnceWith("0a14fb60-280d-5ef1-aa4a-2ff11bd06943");
+		expect(screen.getByText("Loading the Media Server fixture profile.")).toBeInTheDocument();
+		expect(confirm).toBeDisabled();
+		expect(suggested).toBeDisabled();
+		reject(new Error("Connection lost."));
+		await screen.findByText(/Connection lost.*retry.*Nothing was changed/);
 		expect(mocks.patchFixtures).not.toHaveBeenCalled();
+		expect(mocks.updateDiscoveredMediaAddress).not.toHaveBeenCalled();
+		expect(confirm).toBeEnabled();
+		expect(suggested).toBeEnabled();
+
+		mocks.fixtureProfileRevisions.mockResolvedValueOnce([
+			toskMediaDefinitions()[0].profile_snapshot,
+			toskMediaDefinition().profile_snapshot,
+		]);
+		fireEvent.click(suggested);
+		await waitFor(() => expect(mocks.patchFixtures).toHaveBeenCalledOnce());
+		expect(mocks.patchFixtures.mock.calls[0][0][0].input.profileRevision).toBe(9);
+		expect(mocks.ensureFixtureProfiles).not.toHaveBeenCalled();
 	});
 
 	it("discovers an unpatched ToskLight server and applies its suggested address", async () => {
@@ -804,7 +818,8 @@ describe("Media server Patch authority", () => {
 
 	it("switches a patched fixture to the output's personality", async () => {
 		const [twoLayers, eightLayers] = toskMediaDefinitions();
-		mocks.fixtureLibrary = [twoLayers, eightLayers];
+		mocks.fixtureLibrary = [];
+		mocks.fixtureProfileRevisions.mockResolvedValueOnce([eightLayers.profile_snapshot]);
 		const server = discoveredServer();
 		Object.assign(server.servers[0].outputs[0], {
 			personality: "eight-layers",
