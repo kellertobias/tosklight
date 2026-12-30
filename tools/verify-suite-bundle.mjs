@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Run from outside the suite, as with a Dock, Start menu or desktop shortcut.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,10 +36,25 @@ export function suiteLayout(slug) {
 			.map((name) => "ToskLight Launcher.app/Contents/Resources/" + name)
 		: ["suite-version.txt", desk + "/portable.txt", architect + "/portable.txt", architect + "/demo-show/demo-show.show",
 			architect + "/tosklight-patch-mcp.mjs"];
-	return { launcher, targets, executables, resources, libraries: mac ? [] : [desk, architect] };
+	const libraries = [desk, architect].map((app) => mac ? app + "/Contents/Resources" : app);
+	libraries.push("tosklight-headless-" + asset);
+	return { launcher, targets, executables, resources, libraries };
 }
 
-export function verifySuite(slug, directory, version, run = execFileSync) {
+const shippedLibrary = fileURLToPath(new URL("../assets/fixture-library/", import.meta.url));
+
+function packageNames(directory) {
+	if (!fs.lstatSync(directory).isDirectory()) throw new Error("Invalid fixture library " + directory);
+	return fs.readdirSync(directory).filter((name) => name.toLowerCase().endsWith(".toskfixture"));
+}
+
+function packageDigest(file) {
+	const stat = fs.lstatSync(file);
+	if (!stat.isFile() || !stat.size) throw new Error("Invalid fixture package " + file);
+	return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+export function verifySuite(slug, directory, version, run = execFileSync, sourceLibrary = shippedLibrary) {
 	const root = fs.realpathSync(directory);
 	const { launcher, targets, executables, resources, libraries } = suiteLayout(slug);
 	for (const relative of [launcher, ...executables, ...resources]) {
@@ -47,9 +63,20 @@ export function verifySuite(slug, directory, version, run = execFileSync) {
 		if (!stat.isFile() || !stat.size) throw new Error("Missing or empty suite component " + relative);
 		if (!resources.includes(relative)) fs.accessSync(file, fs.constants.X_OK);
 	}
+	// Compare each product to the checkout. Comparing products to one another
+	// would miss a truncated library copied into all three downloads.
+	const expected = new Map(packageNames(sourceLibrary).map((name) =>
+		[name, packageDigest(path.join(sourceLibrary, name))]));
+	if (!expected.size) throw new Error("Empty source fixture library " + sourceLibrary);
 	for (const product of libraries) {
-		if (!fs.readdirSync(path.join(root, product, "fixture-library")).length)
-			throw new Error("Empty fixture library for " + product);
+		const directory = path.join(root, product, "fixture-library");
+		const actual = new Set(packageNames(directory));
+		for (const [name, digest] of expected) {
+			if (!actual.delete(name)) throw new Error("Missing fixture package " + name + " in " + product);
+			if (packageDigest(path.join(directory, name)) !== digest)
+				throw new Error("Changed fixture package " + name + " in " + product);
+		}
+		if (actual.size) throw new Error("Unexpected fixture package " + actual.values().next().value + " in " + product);
 	}
 	const env = { ...process.env };
 	delete env.TOSKLIGHT_LAUNCHER_APPLICATIONS_DIR;

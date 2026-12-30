@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FixtureDefinition } from "../../../api/types";
 import { normalizeFixtureSearch } from "../fixtureLibrary/model";
+import { FixtureProfilesStatus } from "../fixtureLibrary/FixtureProfilesStatus";
 import { fixtureDefinitionKey } from "../fixtureProfileModel";
 import {
 	compareFixtureManufacturers,
@@ -176,15 +177,17 @@ function CsvImport({ controller }: { controller: PatchController }) {
 						/>
 					)}
 					{step === "types" && (
-						<TypesStep
-							sourceTypes={sourceTypes}
-							mappings={mappings}
-							activeKey={activeTypeKey ?? sourceTypes[0]?.key ?? null}
-							definitions={controller.data.availableDefinitions}
-							unresolvedCount={unresolved.length}
-							onActivate={setActiveTypeKey}
-							onChoose={chooseMapping}
-						/>
+						<FixtureProfilesStatus library={controller.server}>
+							<TypesStep
+								sourceTypes={sourceTypes}
+								mappings={mappings}
+								activeKey={activeTypeKey ?? sourceTypes[0]?.key ?? null}
+								definitions={controller.data.availableDefinitions}
+								unresolvedCount={unresolved.length}
+								onActivate={setActiveTypeKey}
+								onChoose={chooseMapping}
+							/>
+						</FixtureProfilesStatus>
 					)}
 					{step === "review" && (
 						<ReviewStep

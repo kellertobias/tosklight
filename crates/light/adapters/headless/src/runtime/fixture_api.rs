@@ -202,16 +202,32 @@ async fn fixture_definitions_snapshot(
 async fn fixture_profiles_snapshot(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<wire::FixtureProfilesSnapshot>, ApiError> {
+) -> Result<Response, ApiError> {
     let _session = authenticate(&state, &headers)?;
-    Ok(Json(wire::FixtureProfilesSnapshot {
-        profiles: json_values(
-            state
-                .installation
-                .fixture_profiles()
-                .map_err(ApiError::fixture)?,
-        )?,
-    }))
+    let installation = state.installation.clone();
+    let bytes = tokio::task::spawn_blocking(move || encode_profiles_snapshot(&installation))
+        .await
+        .map_err(|error| ApiError::internal(format!("fixture snapshot task failed: {error}")))??;
+    Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response())
+}
+
+/// Encode the wire::FixtureProfilesSnapshot envelope one typed profile at a time. This keeps
+/// the same short f32 spellings as encode_value without holding a second library as JSON values.
+/// Complete the snapshot before sending headers so a corrupt row still returns an API error.
+fn encode_profiles_snapshot(installation: &InstallationResource) -> Result<Vec<u8>, ApiError> {
+    use serde::{Serializer, ser::SerializeSeq};
+
+    let mut bytes = br#"{"profiles":"#.to_vec();
+    let mut serializer = serde_json::Serializer::new(&mut bytes);
+    let encoding_error =
+        |error| ApiError::internal(format!("fixture snapshot encoding failed: {error}"));
+    let mut profiles = serializer.serialize_seq(None).map_err(encoding_error)?;
+    installation
+        .visit_fixture_profiles(|profile| Ok(profiles.serialize_element(&profile)?))
+        .map_err(ApiError::fixture)?;
+    profiles.end().map_err(encoding_error)?;
+    bytes.push(b'}');
+    Ok(bytes)
 }
 
 /// The generic bodies this build ships, which a profile may name instead of being guessed at.
@@ -1035,7 +1051,32 @@ fn validate_request_id(request_id: &str) -> Result<(), ApiError> {
 
 #[cfg(test)]
 mod tests {
-    use super::encode_value;
+    use super::{DeskStore, InstallationResource, encode_profiles_snapshot, encode_value, wire};
+
+    #[test]
+    fn profile_snapshot_matches_the_wire_contract_for_empty_and_populated_libraries() {
+        let installation = InstallationResource::new(
+            DeskStore::open(":memory:").unwrap(),
+            light_fixture::FixtureLibrary::open(":memory:").unwrap(),
+            Default::default(),
+            Default::default(),
+            None,
+        );
+        let snapshot = || {
+            let bytes = encode_profiles_snapshot(&installation).unwrap();
+            serde_json::from_slice::<wire::FixtureProfilesSnapshot>(&bytes).unwrap()
+        };
+        assert!(snapshot().profiles.is_empty());
+        for name in ["Zed", "Alpha"] {
+            let mut profile = light_fixture::FixtureProfile::blank();
+            profile.manufacturer = "Test".into();
+            profile.name = name.into();
+            profile.short_name = name.into();
+            installation.save_fixture_profile(profile, 0).unwrap();
+        }
+        let expected = super::json_values(installation.fixture_profiles().unwrap()).unwrap();
+        assert_eq!(snapshot().profiles, expected);
+    }
 
     #[test]
     fn profile_figures_reach_the_client_as_authored() {

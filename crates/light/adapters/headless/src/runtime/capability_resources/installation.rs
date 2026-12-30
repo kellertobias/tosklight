@@ -497,6 +497,13 @@ impl InstallationResource {
         self.fixture_library.lock().profiles()
     }
 
+    pub(in crate::runtime) fn visit_fixture_profiles(
+        &self,
+        visit: impl FnMut(light_fixture::FixtureProfile) -> Result<(), light_fixture::FixtureError>,
+    ) -> Result<(), light_fixture::FixtureError> {
+        self.fixture_library.lock().visit_profiles(visit)
+    }
+
     pub(in crate::runtime) fn fixture_library_warnings(
         &self,
     ) -> Result<Vec<String>, light_fixture::FixtureError> {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFixtureLibrary } from "../../features/fixtureLibrary/FixtureLibraryContext";
 import { FixtureLibraryBrowser } from "./fixtureLibrary/browser";
+import { FixtureProfilesStatus } from "./fixtureLibrary/FixtureProfilesStatus";
 import {
 	FixtureLibraryEditor,
 	useFixtureLibraryEditor,
@@ -39,7 +40,7 @@ export function FixtureLibrarySetup({
 	showToolbarSearch?: boolean;
 	toolbarActionsTarget?: HTMLElement | null;
 } = {}) {
-	const server = useFixtureLibrary();
+	const server = useFixtureLibrary(true);
 	const [selectedFamilyKey, setSelectedFamilyKey] = useState("");
 	const [selectedModeKey, setSelectedModeKey] = useState("");
 	const [localQuery, setLocalQuery] = useState("");
@@ -87,6 +88,7 @@ export function FixtureLibrarySetup({
 				setTypeFilter={setTypeFilter}
 			/>
 			<FixtureLibraryWarnings />
+			<FixtureProfilesStatus library={server} />
 			{transfers.exportStatus && !transfers.exportMode && (
 				<p role="status">{transfers.exportStatus}</p>
 			)}

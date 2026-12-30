@@ -28,7 +28,7 @@ export function createFixtureLibraryActions(
 		api,
 		setError,
 		setFixtureLibrary,
-		setFixtureProfiles,
+		reloadFixtureProfiles,
 		setFixtureProfileWarnings,
 	} = model;
 	return {
@@ -58,7 +58,7 @@ export function createFixtureLibraryActions(
 					profile,
 					expectedRevision,
 				);
-				setFixtureProfiles(await api.fixtures.fixtureProfiles());
+				await reloadFixtureProfiles();
 				setFixtureProfileWarnings(await api.fixtures.fixtureProfileWarnings());
 				setFixtureLibrary(await api.fixtures.fixtureLibrary());
 				setError(null);
@@ -71,7 +71,7 @@ export function createFixtureLibraryActions(
 		deleteFixtureProfile: async (id, revision) => {
 			try {
 				await api.fixtures.deleteFixtureProfile(id, revision);
-				setFixtureProfiles(await api.fixtures.fixtureProfiles());
+				await reloadFixtureProfiles();
 				setFixtureProfileWarnings(await api.fixtures.fixtureProfileWarnings());
 				setFixtureLibrary(await api.fixtures.fixtureLibrary());
 				setError(null);
@@ -94,7 +94,7 @@ export function createFixtureLibraryActions(
 		previewFixtureGdtf: (source) => api.fixtures.previewFixtureGdtf(source),
 		importFixtureGdtf: async (input) => {
 			const profile = await api.fixtures.importFixtureGdtf(input);
-			setFixtureProfiles(await api.fixtures.fixtureProfiles());
+			await reloadFixtureProfiles();
 			setFixtureProfileWarnings(await api.fixtures.fixtureProfileWarnings());
 			setFixtureLibrary(await api.fixtures.fixtureLibrary());
 			setError(null);
@@ -110,7 +110,7 @@ export function createFixtureLibraryActions(
 					setError(null);
 					return imported;
 				}
-				setFixtureProfiles(await api.fixtures.fixtureProfiles());
+				await reloadFixtureProfiles();
 				setFixtureProfileWarnings(await api.fixtures.fixtureProfileWarnings());
 				setFixtureLibrary(await api.fixtures.fixtureLibrary());
 				setError(null);

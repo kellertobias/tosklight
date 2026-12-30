@@ -1,3 +1,20 @@
+// Compare the entire catalog across restarts without keeping two decoded libraries in memory.
+fn startup_profile_fingerprints(
+    library: &light_fixture::FixtureLibrary,
+    mut inspect: impl FnMut(light_fixture::FixtureProfile),
+) -> Vec<(light_core::FixtureId, [u8; 32])> {
+    let mut fingerprints = Vec::new();
+    library
+        .visit_profiles(|profile| {
+            let digest = Sha256::digest(serde_json::to_vec(&profile)?);
+            fingerprints.push((profile.id, digest.into()));
+            inspect(profile);
+            Ok(())
+        })
+        .unwrap();
+    fingerprints
+}
+
 #[test]
 fn startup_fixture_library_migrates_schema_v1_and_loads_transferable_packages_once() {
     let data_dir = std::env::temp_dir().join(format!(
@@ -12,18 +29,37 @@ fn startup_fixture_library_migrates_schema_v1_and_loads_transferable_packages_on
 
     let package_dir =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../assets/fixture-library");
-    let package_count = std::fs::read_dir(&package_dir)
+    let packages = std::fs::read_dir(&package_dir)
         .unwrap()
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .path()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.is_file() && path
                 .extension()
-                .is_some_and(|extension| extension == "toskfixture")
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("toskfixture"))
         })
+        .collect::<Vec<_>>();
+    let robe_packages = packages
+        .iter()
+        .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with("robe--"))
         .count();
-    let library = InstallationResource::open_fixture_library_for_startup(&data_dir, Some(&package_dir)).unwrap();
-    let profiles = library.profiles().unwrap();
+    let library =
+        InstallationResource::open_fixture_library_for_startup(&data_dir, Some(&package_dir)).unwrap();
+    let mut profiles = Vec::new();
+    let mut robe_profiles = 0;
+    let initial = startup_profile_fingerprints(&library, |profile| {
+        assert!(profile.reserved_source.is_none());
+        if profile.manufacturer == "ROBE" {
+            robe_profiles += 1;
+        }
+        if profile.id == expected_profile_id
+            || profile.manufacturer == "ToskLight"
+            || (profile.manufacturer == "ROBE" && profile.name == "Robin 600X LEDWash")
+        {
+            profiles.push(profile);
+        }
+    });
+    assert_eq!(initial.len(), packages.len() + 1);
+    assert_eq!(robe_profiles, robe_packages);
     let migrated = profiles
         .iter()
         .find(|profile| profile.id == expected_profile_id)
@@ -43,15 +79,6 @@ fn startup_fixture_library_migrates_schema_v1_and_loads_transferable_packages_on
             .collect::<Vec<_>>(),
         vec!["Coarse", "Fine"]
     );
-    assert!(
-        profiles
-            .iter()
-            .all(|profile| profile.reserved_source.is_none())
-    );
-    let vendor_profiles = profiles
-        .iter()
-        .filter(|profile| profile.manufacturer == "ROBE")
-        .collect::<Vec<_>>();
     let media_server = profiles
         .iter()
         .find(|profile| profile.manufacturer == "ToskLight" && profile.name == "Media Server")
@@ -71,16 +98,15 @@ fn startup_fixture_library_migrates_schema_v1_and_loads_transferable_packages_on
                 "Media Server Layer" | "Media Server Master"
             )
     }));
-    assert_eq!(profiles.len(), package_count + 1);
-    assert_eq!(vendor_profiles.len(), 5);
-    assert!(vendor_profiles.iter().any(|profile| {
-        profile.name == "Robin 600X LEDWash"
+    assert!(profiles.iter().any(|profile| {
+        profile.manufacturer == "ROBE"
+            && profile.name == "Robin 600X LEDWash"
             && profile
                 .modes
                 .iter()
                 .map(|mode| mode.splits[0].footprint)
                 .collect::<Vec<_>>()
-                == vec![37, 21, 15, 10, 37, 25]
+                == vec![37, 21, 15, 10, 37, 25, 24]
     }));
     let legacy_sources = library
         .profile_legacy_sources(expected_profile_id, 1)
@@ -97,14 +123,11 @@ fn startup_fixture_library_migrates_schema_v1_and_loads_transferable_packages_on
             Some(source.as_slice())
         );
     }
-    let initial = serde_json::to_value(&profiles).unwrap();
     drop(library);
 
-    let reopened = InstallationResource::open_fixture_library_for_startup(&data_dir, Some(&package_dir)).unwrap();
-    assert_eq!(
-        serde_json::to_value(reopened.profiles().unwrap()).unwrap(),
-        initial
-    );
+    let reopened =
+        InstallationResource::open_fixture_library_for_startup(&data_dir, Some(&package_dir)).unwrap();
+    assert_eq!(startup_profile_fingerprints(&reopened, |_| {}), initial);
     assert!(reopened.migration_warnings().unwrap().is_empty());
     drop(reopened);
     let _ = std::fs::remove_dir_all(data_dir);

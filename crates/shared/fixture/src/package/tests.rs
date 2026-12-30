@@ -327,6 +327,7 @@ fn suedbahnhof_plan_profiles_ship_with_the_explicit_venue_personalities() {
             ("3-CHANNEL 1", 3),
             ("3-CHANNEL 2", 3),
             ("8-CHANNEL", 8),
+            ("Partial - 7ch", 7),
         ]
     );
 }
@@ -857,11 +858,20 @@ fn shipped_auxiliary_controls_do_not_drive_the_optical_parameter() {
             serde_json::to_value(&profile).unwrap()
         );
         for mode in &profile.modes {
+            // The CMY personalities label the auxiliary switch Function. The
+            // RGB personalities keep their original Wide Zoom identity.
+            let physical = match (filename, mode.name.as_str()) {
+                (
+                    "robe--robin-dlf-wash.toskfixture",
+                    "CMY Mode 1" | "CMY Mode 2" | "CMY Mode 3",
+                ) => "fixture.function",
+                _ => physical,
+            };
             let channel = mode
                 .channels
                 .iter()
                 .find(|channel| channel.fixture_attribute.0.as_ref() == physical)
-                .unwrap();
+                .unwrap_or_else(|| panic!("{filename} {} is missing {physical}", mode.name));
             assert_eq!(channel.attribute.0.as_ref(), auxiliary);
             assert!(
                 channel
@@ -2627,20 +2637,18 @@ fn shipped_library_keeps_compound_prism_and_motion_migration_evidence_explicit()
         }
     }
 
-    // The Stage Zoom 1200 SV carries the 1200's shared 20-slot venue personality as well, which
-    // adds one mode with Prism 1 selection and rotation, and the AURO SPOT Z300's 17-Channel
-    // personality adds another.
-    assert_eq!(prism_selection_modes, 15);
-    assert_eq!(prism_rotation_modes, 13);
-    assert_eq!(generic_control_modes, 6);
-    assert_eq!(position_movement_modes, 28);
+    // Pin the inventory across all manufacturer families, including alternate personalities.
+    assert_eq!(prism_selection_modes, 786);
+    assert_eq!(prism_rotation_modes, 499);
+    assert_eq!(generic_control_modes, 3015);
+    assert_eq!(position_movement_modes, 2103);
     assert_eq!(
         position_movement_sources,
         std::collections::HashMap::from([
-            ("fixture.mspeed".into(), 2),
-            ("fixture.pan_tilt_speed".into(), 6),
+            ("fixture.mspeed".into(), 144),
+            ("fixture.pan_tilt_speed".into(), 1930),
             ("fixture.pan_tilt_speed_time".into(), 19),
-            ("fixture.pan_tilt_time".into(), 1),
+            ("fixture.pan_tilt_time".into(), 10),
         ])
     );
     assert!(
@@ -3247,7 +3255,8 @@ fn rejects_unknown_manifest_fields_and_reserved_sources() {
     assert!(read_fixture_package(&archive(&[("fixture.json", &manifest)])).is_err());
 }
 
-fn shipped_profiles() -> Vec<(String, FixtureProfile)> {
+// Decode one profile at a time so the library checks never hold all models in memory.
+fn shipped_profiles() -> impl Iterator<Item = (String, FixtureProfile)> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
         .join("assets/fixture-library");
@@ -3260,13 +3269,10 @@ fn shipped_profiles() -> Vec<(String, FixtureProfile)> {
         .collect::<Vec<_>>();
     names.sort();
     assert!(!names.is_empty(), "the shipped fixture library is empty");
-    names
-        .into_iter()
-        .map(|name| {
-            let profile = shipped_profile(&name);
-            (name, profile)
-        })
-        .collect()
+    names.into_iter().map(|name| {
+        let profile = shipped_profile(&name);
+        (name, profile)
+    })
 }
 
 /// Every shipped lantern parks at the desk home look while nothing drives it: physical white and
@@ -3284,11 +3290,29 @@ fn shipped_library_homes_to_white_and_centred_position() {
     ];
     for (name, profile) in shipped_profiles() {
         for mode in &profile.modes {
+            // The THRILL fogger parks its effect and RGB channels dark. Highlight
+            // must also leave every channel at zero.
+            let fogger = name == "martin--thrill-vertical-fogger.toskfixture" && mode.name == "7ch";
+            if fogger {
+                assert_eq!(profile.fixture_type, "fogger");
+                assert_eq!(mode.channels.len(), 7);
+                for channel in &mode.channels {
+                    assert_eq!(
+                        (channel.default_raw, channel.highlight_raw),
+                        (0, 0),
+                        "{name}"
+                    );
+                }
+            }
             let definition = profile.resolved_definition(mode.id).unwrap();
             for head in &definition.heads {
                 for parameter in &head.parameters {
                     let attribute = &*parameter.attribute.0;
-                    let expected = if WHITE.contains(&attribute) {
+                    let expected = if fogger
+                        && matches!(attribute, "color.red" | "color.green" | "color.blue")
+                    {
+                        0.0
+                    } else if WHITE.contains(&attribute) {
                         1.0
                     } else if attribute == "color.saturation" {
                         0.0

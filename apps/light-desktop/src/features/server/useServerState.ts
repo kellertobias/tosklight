@@ -6,7 +6,6 @@ import type {
 	ConnectionStatus,
 	DeskConfiguration,
 	FixtureDefinition,
-	FixtureProfile,
 	MatterBridgeStatus,
 	OutputRoute,
 	PatchLayer,
@@ -22,6 +21,7 @@ import type {
 	StoredDeskLayout,
 	StoredStageLayout,
 } from "./contracts";
+import { useFixtureProfiles } from "./useFixtureProfiles";
 import { useHighlightState } from "./useHighlightState";
 import { useMediaServerState } from "./useMediaServerState";
 import { useServerFeatureStores } from "./useServerFeatureStores";
@@ -49,7 +49,7 @@ export function useServerState() {
 	);
 	const [matter, setMatter] = useState<MatterBridgeStatus | null>(null);
 	const [fixtureLibrary, setFixtureLibrary] = useState<FixtureDefinition[]>([]);
-	const [fixtureProfiles, setFixtureProfiles] = useState<FixtureProfile[]>([]);
+	const fixtureProfiles = useFixtureProfiles(api.fixtures, connectionGeneration);
 	const [fixtureProfileWarnings, setFixtureProfileWarnings] = useState<
 		string[]
 	>([]);
@@ -138,8 +138,7 @@ export function useServerState() {
 		setMatter,
 		fixtureLibrary,
 		setFixtureLibrary,
-		fixtureProfiles,
-		setFixtureProfiles,
+		...fixtureProfiles,
 		fixtureProfileWarnings,
 		setFixtureProfileWarnings,
 		...media,

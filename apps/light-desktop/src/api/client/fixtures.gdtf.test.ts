@@ -1,8 +1,29 @@
+import { blankFixtureProfile } from "@tosklight/patch/fixture-profile-model";
 import { describe, expect, it, vi } from "vitest";
 import { FixtureApiClient } from "./fixtures";
 import type { ClientTransport } from "./transport";
 
-describe("canonical fixture GDTF transport", () => {
+describe("fixture write transport", () => {
+	it("resolves saves and package imports against the committed profile only", async () => {
+		const profile = { ...blankFixtureProfile(), id: "saved-profile", revision: 4 };
+		const request = vi.fn(async (path: string) => {
+			if (path === "/api/v2/fixture-library")
+				return { result: { type: "profile", profile_id: profile.id, revision: 4 } };
+			if (path === "/api/v2/fixture-library/profiles/saved-profile/revisions")
+				return { profiles: [{ ...profile, revision: 5 }, profile] };
+			throw new Error(`Unexpected request: ${path}`);
+		});
+		const client = new FixtureApiClient({
+			request,
+		} as unknown as ClientTransport);
+		expect(await client.putFixtureProfile(profile, 3)).toEqual(profile);
+		expect(await client.importFixturePackage(new Uint8Array([80, 75]))).toEqual({
+			type: "profile",
+			profile,
+		});
+		expect(request).toHaveBeenCalledTimes(4);
+	});
+
 	it("sends source bytes and mappings as one revision-guarded import intent", async () => {
 		const profile = {
 			id: "00000000-0000-4000-8000-000000000055",

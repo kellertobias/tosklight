@@ -9,7 +9,7 @@ import {
 	useSessionSnapshot,
 } from "../deskSnapshot/DeskSnapshotState";
 import { useFixtureLibrary } from "../fixtureLibrary/FixtureLibraryContext";
-import { mergeFixtureDefinitions } from "../../components/setup/fixtureProfileModel";
+import { fixtureLibraryDefinitions } from "../../components/setup/fixtureProfileModel";
 import {
 	PatchViewProvider,
 	useOptionalPatch,
@@ -44,7 +44,7 @@ const activeShowId = useActiveShowId();
 	);
 	const definitions = useMemo(
 		() =>
-			mergeFixtureDefinitions(
+			fixtureLibraryDefinitions(
 				library?.fixtureProfiles ?? [],
 				library?.fixtureLibrary ?? [],
 			),

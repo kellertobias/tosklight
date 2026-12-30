@@ -254,6 +254,7 @@ class FrontendPerformanceDiagnostics {
 				result === undefined ? null : serializedModelBytes(result);
 			mark(`${markName}:end`);
 			measure(markName, `${markName}:start`, `${markName}:end`);
+			return request.payloadBytes;
 		};
 	}
 
@@ -772,11 +773,18 @@ export async function measureFrontendSnapshot<T>(
 	feature: string,
 	load: () => Promise<T>,
 ) {
+	return (await measureFrontendSnapshotWithSize(feature, load)).result;
+}
+
+/** Reuse the diagnostic measurement when accounting for a retained warm-up model. */
+export async function measureFrontendSnapshotWithSize<T>(
+	feature: string,
+	load: () => Promise<T>,
+) {
 	const finish = frontendPerformanceDiagnostics.beginSnapshotRequest(feature);
 	try {
 		const result = await load();
-		finish(result);
-		return result;
+		return { result, retainedBytes: finish(result) ?? 0 };
 	} catch (error) {
 		finish(undefined, error);
 		throw error;

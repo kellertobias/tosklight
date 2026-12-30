@@ -215,7 +215,7 @@ function PatchConfigurationWindow({
 }) {
 	// Discovery belongs to the window so Refresh Discovery can sit in the title.
 	const discovery = useMediaServerDiscovery(active && view === "media");
-	const points = usePointManagement();
+	const points = usePointManagement(active && view === "tracking");
 	useCreatePointRequest(points, active && view === "tracking" ? createPointRequest : 0);
 	return (
 		<>

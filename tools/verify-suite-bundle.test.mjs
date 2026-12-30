@@ -16,7 +16,18 @@ for (const slug of ["windows-amd64", "linux-amd64", "linux-arm64", "macos-arm64"
 			fs.writeFileSync(file, file.endsWith("suite-version.txt") ? "1.15.0" : "fixture", { mode: 0o755 });
 		}
 		for (const relative of [launcher, ...executables, ...resources]) write(path.join(root, relative));
-		for (const name of libraries) write(path.join(root, name, "fixture-library", "profile"));
+		const source = path.join(root, "reference");
+		const asset = slug.replace("-", "_");
+		const suffix = slug === "macos-arm64" ? ".app/Contents/Resources" : "";
+		assert.deepEqual(libraries, [
+			"tosklight-desk-" + asset + suffix,
+			"tosklight-architect-" + asset + suffix,
+			"tosklight-headless-" + asset,
+		]);
+		for (const name of ["lamp.toskfixture", "spot.toskfixture"]) {
+			write(path.join(source, name));
+			for (const product of libraries) write(path.join(root, product, "fixture-library", name));
+		}
 		const entries = Object.entries(targets).map(([id, relative]) => ({ id, application: path.join(root, relative) }));
 		const verify = () => verifySuite(slug, root, "1.15.0", (file, args) => {
 			if (file === "/usr/libexec/PlistBuddy") return "1.15.0";
@@ -24,8 +35,21 @@ for (const slug of ["windows-amd64", "linux-amd64", "linux-arm64", "macos-arm64"
 			if (args[0] === "--launcher-version") return "1.15.0";
 			assert.deepEqual(args, ["--verify"]);
 			return JSON.stringify(entries);
-		});
+		}, source);
 		verify();
+		for (const product of libraries) {
+			const folder = path.join(root, product, "fixture-library");
+			const file = path.join(folder, "lamp.toskfixture");
+			fs.unlinkSync(file);
+			assert.throws(verify, /Missing fixture package lamp\.toskfixture/u);
+			fs.writeFileSync(file, "changed");
+			assert.throws(verify, /Changed fixture package lamp\.toskfixture/u);
+			write(file);
+			const stale = path.join(folder, "stale.toskfixture");
+			write(stale);
+			assert.throws(verify, /Unexpected fixture package stale\.toskfixture/u);
+			fs.unlinkSync(stale);
+		}
 		for (const relative of [launcher, ...executables, ...resources]) {
 			const file = path.join(root, relative);
 			fs.unlinkSync(file);

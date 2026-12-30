@@ -158,9 +158,6 @@ impl FixtureLibrary {
                     FixtureError::Invalid("fixture package filename is not UTF-8".into())
                 })?
                 .to_owned();
-            let mut incoming = read_fixture_package(&bytes)
-                .map_err(|error| FixtureError::Invalid(format!("{}: {error}", path.display())))?;
-            incoming.reserved_source = None;
             let installation = self
                 .conn
                 .query_row(
@@ -169,20 +166,23 @@ impl FixtureLibrary {
                     |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, u32>(2)?)),
                 )
                 .optional()?;
-            if installation.as_ref().is_some_and(
-                |(installed_digest, installed_id, installed_revision)| {
-                    installed_digest == &digest
-                        && installed_id == &incoming.id.0.to_string()
-                        && self
-                            .profile(incoming.id, *installed_revision)
-                            .ok()
-                            .flatten()
-                            .is_some()
-                },
-            ) {
+            // Only a successful import records the digest and identity together. For identical
+            // bytes, check that the exact installed revision is still readable without expanding
+            // and validating the whole archive again. A missing or damaged row takes the normal
+            // import path, including its operator-revision and recovery checks.
+            if let Some((installed_digest, installed_id, revision)) = &installation
+                && installed_digest == &digest
+                && let Ok(id) = uuid::Uuid::parse_str(installed_id)
+                && let Ok(Some(profile)) = self.profile(FixtureId(id), *revision)
+                && profile.id.0 == id
+                && profile.revision == *revision
+            {
                 report.unchanged += 1;
                 continue;
             }
+            let mut incoming = read_fixture_package(&bytes)
+                .map_err(|error| FixtureError::Invalid(format!("{}: {error}", path.display())))?;
+            incoming.reserved_source = None;
             let current = self.latest_profile_for_id(incoming.id)?;
             let legacy_packaged_profile = installation.is_none()
                 && incoming.manufacturer.eq_ignore_ascii_case("Generic")
@@ -398,5 +398,38 @@ fn ensure_same_fixture_family(
             incoming.manufacturer,
             incoming.name
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unchanged_package_requires_a_readable_installed_revision() {
+        let directory = std::env::temp_dir().join(format!("fixture-warm-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("lamp.toskfixture");
+        let mut profile = FixtureProfile::blank();
+        profile.manufacturer = "Test".into();
+        profile.name = "Lamp".into();
+        profile.short_name = "Lamp".into();
+        fs::write(&path, write_fixture_package(&profile).unwrap()).unwrap();
+
+        let library = FixtureLibrary::open(":memory:").unwrap();
+        let load = || library.load_fixture_package_directory(&directory);
+        assert_eq!(load().unwrap().installed, 1);
+        assert!(library.delete_profile(profile.id, 1).unwrap());
+        assert_eq!(load().unwrap().installed, 1);
+        assert_eq!(load().unwrap().unchanged, 1);
+
+        library
+            .conn
+            .execute("UPDATE fixture_profiles SET profile_json='{'", [])
+            .unwrap();
+        assert!(matches!(load(), Err(FixtureError::Json(_))));
+        fs::write(&path, b"damaged archive").unwrap();
+        assert!(load().unwrap_err().to_string().contains("lamp.toskfixture"));
+        fs::remove_dir_all(directory).unwrap();
     }
 }

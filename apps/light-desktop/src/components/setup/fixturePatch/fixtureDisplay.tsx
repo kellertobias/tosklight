@@ -3,6 +3,7 @@ import type { FixtureDefinition } from "../../../api/types";
 import { fixtureDefinitionKey } from "../fixtureProfileModel";
 import { fixtureTypeIconAsset } from "../fixtureTypeIconAssets";
 import { isDmxPatchable, isInternal } from "../patchUtils";
+import { hasPartialMapping } from "./browserFamilies";
 import { modeChoiceQualifiers } from "./modeChoiceLabels";
 
 export function FixtureTypeIcon({ type }: { type: string }) {
@@ -107,6 +108,9 @@ export function FixtureDetails({
 						? "Internal · no DMX patch"
 						: "Visual only · no DMX patch"}
 			</strong>
+			{hasPartialMapping(definition) && (
+				<strong role="note">Partial mapping. Check raw slots and fine channels against the manual before use.</strong>
+			)}
 			<span>{definition.device_type}</span>
 			<span>
 				{definition.heads.length} head{definition.heads.length === 1 ? "" : "s"}

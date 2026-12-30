@@ -1,4 +1,6 @@
 import { Button, ModalRegistration, ModalTitleBar } from "@tosklight/ui";
+import { useLayoutEffect, useRef } from "react";
+import { FixtureProfilesStatus } from "../fixtureLibrary/FixtureProfilesStatus";
 import { fixtureDefinitionKey } from "../fixtureProfileModel";
 import { usePatchController } from "./controller";
 import { FixtureDetails, FixtureModeSelect } from "./fixtureDisplay";
@@ -42,11 +44,13 @@ export function FixtureBrowser() {
 						closeLabel="Close Add fixture"
 						onClose={close}
 					/>
-					<div className="fixture-picker-columns">
-						<ManufacturerColumn />
-						<FamilyColumn />
-						<ModeColumn />
-					</div>
+					<FixtureProfilesStatus library={controller.server}>
+						<div className="fixture-picker-columns">
+							<ManufacturerColumn />
+							<FamilyColumn />
+							<ModeColumn />
+						</div>
+					</FixtureProfilesStatus>
 				</section>
 			</div>
 		</ModalRegistration>
@@ -79,8 +83,13 @@ function ManufacturerColumn() {
 
 function FamilyColumn() {
 	const controller = usePatchController();
+	const { query, typeFilter, manufacturer } = controller.ui;
+	const list = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		if (list.current) list.current.scrollTop = 0;
+	}, [query, typeFilter, manufacturer]);
 	return (
-		<section>
+		<section ref={list}>
 			<h3>Fixture</h3>
 			{controller.data.families.map((item) => (
 				<Button

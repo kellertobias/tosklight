@@ -128,10 +128,7 @@ function refreshFixtureLibrary(
 		.fixtureLibrary()
 		.then(state.setFixtureLibrary)
 		.catch(() => undefined);
-	void state.api.fixtures
-		.fixtureProfiles()
-		.then(state.setFixtureProfiles)
-		.catch(() => undefined);
+	void state.refreshFixtureProfiles();
 	void state.api.fixtures
 		.fixtureProfileWarnings()
 		.then(state.setFixtureProfileWarnings)

@@ -296,7 +296,7 @@ function createHarness(showId = "show-a") {
 		setShows: vi.fn(),
 		setMediaServers: vi.fn(),
 		setFixtureLibrary: vi.fn(),
-		setFixtureProfiles: vi.fn(),
+		refreshFixtureProfiles: vi.fn(),
 		setFixtureProfileWarnings: vi.fn(),
 		setHighlight: vi.fn(),
 		setHighlightError: vi.fn(),

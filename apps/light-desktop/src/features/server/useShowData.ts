@@ -123,7 +123,7 @@ export function useServerRefresh(
 		setBootstrap,
 		setConfiguration,
 		setFixtureLibrary,
-		setFixtureProfiles,
+		refreshFixtureProfiles,
 		setFixtureProfileWarnings,
 		setMatter,
 		setMediaServers,
@@ -136,24 +136,22 @@ export function useServerRefresh(
 			shows,
 			configuration,
 			fixtureLibrary,
-			fixtureProfiles,
 			fixtureProfileWarnings,
 			mediaServers,
 		] = await Promise.all([
 			api.shows.shows(),
 			api.desk.configuration(),
 			api.fixtures.fixtureLibrary(),
-			api.fixtures.fixtureProfiles().catch(() => []),
 			api.fixtures.fixtureProfileWarnings().catch(() => []),
 			api.runtime.currentSession
 				? api.mediaOutput.mediaServers()
 				: Promise.resolve(null),
+			refreshFixtureProfiles(),
 		]);
 		setShows(shows);
 		setConfiguration(configuration.configuration);
 		setMatter(configuration.matter);
 		setFixtureLibrary(fixtureLibrary);
-		setFixtureProfiles(fixtureProfiles);
 		setFixtureProfileWarnings(fixtureProfileWarnings);
 		if (mediaServers) setMediaServers(mediaServers.fixtures);
 		await loadShowObjects(runningShowId(bootstrap));
@@ -163,7 +161,7 @@ export function useServerRefresh(
 		setBootstrap,
 		setConfiguration,
 		setFixtureLibrary,
-		setFixtureProfiles,
+		refreshFixtureProfiles,
 		setFixtureProfileWarnings,
 		setMatter,
 		setMediaServers,

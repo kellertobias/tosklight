@@ -17,7 +17,7 @@ use OpeningConvention::{Beam, Field};
 use PhysicalDataQuality::{Estimated, Manufacturer};
 use ZoomDerivationExclusion as X;
 
-/// Every shipped package with a Zoom function and what each of its modes gets. Degrees are at
+/// Individually documented fixtures and reference cases for the nominal fallback. Degrees are at
 /// the function's `physical_min` and `physical_max` (the first and last DMX value).
 const EXPECTED: [(&str, Want); 15] = [
     ("cameo--auro-spot-z300", Want::Authored),
@@ -74,6 +74,25 @@ const EXPECTED: [(&str, Want); 15] = [
     ),
 ];
 
+// These packages currently declare type "other". Until their optical class
+// is known, the runtime must preserve raw travel without inventing degrees.
+const UNCLASSIFIED: &[&str] = &[
+    "briteq--bt-theatre-150ez",
+    "briteq--bt-theatre-hd1",
+    "briteq--pro-beamer-zoom",
+    "chauvet--colorado-1-quad-zoom-tour",
+    "chauvet--colorado-2-quad-zoom",
+    "expolite--tourled-mc180",
+    "futurelight--pcc-250",
+    "futurelight--pcc-250cmy",
+    "ledj--performer-18-quad-zoom",
+    "litecraft--outled-at60-zoom",
+    "showtec--act-pc-60-rgbw",
+    "showtec--performer-2000-rgbal",
+    "stairville--remus-quadzoom-610",
+    "starway--parkolor-120hd",
+];
+
 fn zoom_functions(mode: &FixtureMode) -> Vec<&ChannelFunction> {
     mode.channels
         .iter()
@@ -111,6 +130,38 @@ fn fit_zoom(mode: &FixtureMode, degrees: f64) -> OpticsFit {
         .expect("a head owns the Zoom")
 }
 
+/// Library extensions with normalized Zoom travel have no measured opening. Check
+/// the expected Stage cone, travel direction, provenance and fit for each mode.
+fn nominal_zoom(profile: &FixtureProfile, mode: &FixtureMode) -> Want {
+    let (narrow, wide) = match profile.fixture_type.as_str() {
+        "strobe" | "blinder" | "pixel bar" => (60., 110.),
+        "scanner" => (8., 16.),
+        "beam moving head" => (3., 8.),
+        "profile moving head" | "moving head" | "led profile" => (10., 32.),
+        "led fresnel" => (12., 48.),
+        "led par" => (10., 26.),
+        "wash moving head" | "wash" => (18., 55.),
+        other => panic!("{}: unclassified Zoom type {other}", profile.name),
+    };
+    let travel = match zoom_functions(mode)[0].behavior {
+        ChannelFunctionBehavior::Continuous {
+            physical_min: 0.,
+            physical_max: 1.,
+            unit: None,
+        } => (narrow, wide),
+        ChannelFunctionBehavior::Continuous {
+            physical_min: 1.,
+            physical_max: 0.,
+            unit: None,
+        } => (wide, narrow),
+        _ => panic!(
+            "{} {} needs a documented Zoom expectation",
+            profile.name, mode.name
+        ),
+    };
+    Want::Derived(Beam, Estimated, travel)
+}
+
 #[test]
 fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(LIBRARY);
@@ -125,9 +176,6 @@ fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
         let bytes = std::fs::read(&path).unwrap();
         let source = crate::read_fixture_package(&bytes).unwrap();
-        let before = serde_json::to_string(&source).unwrap();
-        let mut projected = source.clone();
-        apply_runtime_profile_compatibility(&mut projected);
         let zoom_modes: Vec<_> = source
             .modes
             .iter()
@@ -136,18 +184,27 @@ fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
         if zoom_modes.is_empty() {
             continue;
         }
-        let want = EXPECTED
-            .iter()
-            .find(|(package, _)| *package == name)
-            .unwrap_or_else(|| panic!("{name}: a Zoom package missing from EXPECTED (silent)"))
-            .1;
-        seen.push(name.clone());
+        let before = serde_json::to_string(&source).unwrap();
+        let mut projected = source.clone();
+        apply_runtime_profile_compatibility(&mut projected);
+        let want = if UNCLASSIFIED.contains(&name.as_str()) {
+            assert_eq!(source.fixture_type, "other", "{name}");
+            Some(Want::Excluded(X::NotABeamOpening))
+        } else {
+            EXPECTED
+                .iter()
+                .find(|(package, _)| *package == name)
+                .map(|(_, want)| *want)
+        };
+        if want.is_some() {
+            seen.push(name.clone());
+        }
         for mode in zoom_modes {
             modes += 1;
             let context = format!("{name} {}", mode.name);
             let outcome = zoom_derivation(&source, mode);
             let after = projected.mode(mode.id).unwrap();
-            match want {
+            match want.unwrap_or_else(|| nominal_zoom(&source, mode)) {
                 Want::Authored => {
                     assert_eq!(outcome, ZoomDerivation::Authored, "{context}");
                     assert_eq!(zoom_json(after), zoom_json(mode), "{context}");
@@ -162,6 +219,7 @@ fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
                     let ZoomDerivation::Derived(derived) = outcome else {
                         panic!("{context}: {outcome:?}");
                     };
+                    assert_eq!(derived.len(), zoom_functions(mode).len(), "{context}");
                     for zoom in &derived {
                         assert_eq!(
                             (zoom.convention, zoom.quality, zoom.degrees),
@@ -169,6 +227,9 @@ fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
                             "{context}"
                         );
                         assert!(!zoom.source.trim().is_empty(), "{context}");
+                        if want.is_none() {
+                            assert_eq!(zoom.source, DERIVED_ZOOM_SOURCE, "{context}");
+                        }
                     }
                     for function in zoom_functions(after) {
                         let ChannelFunctionBehavior::Continuous {
@@ -201,14 +262,19 @@ fn every_shipped_zoom_mode_is_authored_derived_or_excluded_with_a_reason() {
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "{name}");
         projected.validate().unwrap();
     }
-    let mut expected: Vec<String> = EXPECTED.iter().map(|(p, _)| (*p).to_owned()).collect();
+    let mut expected: Vec<String> = EXPECTED
+        .iter()
+        .map(|(p, _)| *p)
+        .chain(UNCLASSIFIED.iter().copied())
+        .map(str::to_owned)
+        .collect();
     seen.sort();
     expected.sort();
     assert_eq!(
         seen, expected,
-        "every Zoom package is classified, none silently"
+        "all documented Zoom references remain present"
     );
-    assert!(modes >= 40, "zoom modes: {modes}");
+    assert_eq!(modes, 2045, "shipped Zoom modes");
 }
 
 #[test]

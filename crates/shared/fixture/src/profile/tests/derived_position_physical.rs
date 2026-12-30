@@ -323,8 +323,20 @@ fn every_shipped_pan_tilt_mode_has_a_position_graph_or_a_named_exclusion() {
                     continue;
                 }
                 PositionDerivation::Excluded(reason) => {
+                    // A single yoke cannot describe multiple independently aimed cells.
+                    let multiple_axes = ["pan", "tilt"].iter().any(|axis| {
+                        before
+                            .channels
+                            .iter()
+                            .filter(|c| &*c.attribute.0 == *axis)
+                            .map(|c| c.head_id)
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            > 1
+                    });
                     assert!(
-                        expected_exclusions.contains(&(name.as_str(), reason)),
+                        expected_exclusions.contains(&(name.as_str(), reason))
+                            || (reason == X::AmbiguousChannels && multiple_axes),
                         "{label}: unexpected exclusion {reason:?}"
                     );
                     assert!(after.position_physical.is_none(), "{label}");
@@ -341,9 +353,9 @@ fn every_shipped_pan_tilt_mode_has_a_position_graph_or_a_named_exclusion() {
         // Stored package bytes are never touched by the projection.
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "{name}");
     }
-    assert_eq!(authored, 10, "authored Position modes");
+    assert_eq!(authored, 12, "authored Position modes");
     // TL-544: the six Tilt-only GLP JDC1 modes (fixed Pan) and the endless Pan/Tilt (multi-turn)
     // are derived now; the scanners carry mirror kinematics.
-    assert_eq!(derived, 39, "derived Position modes");
-    assert_eq!(excluded, 3, "named exclusions");
+    assert_eq!(derived, 2971, "derived Position modes");
+    assert_eq!(excluded, 57, "named exclusions");
 }

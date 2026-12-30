@@ -127,7 +127,6 @@ function createHarness() {
 		setMatter: vi.fn(),
 		setMediaServers: vi.fn(),
 		setFixtureLibrary: vi.fn(),
-		setFixtureProfiles: vi.fn(),
 		setFixtureProfileWarnings: vi.fn(),
 		setScreens: vi.fn(),
 		setCommandTargetMode: vi.fn(),
@@ -266,7 +265,6 @@ describe("connection bootstrap resources", () => {
 			"legacy:shows",
 			"legacy:screens",
 			"legacy:media-servers",
-			"legacy:fixture-profiles",
 			"legacy:fixture-profile-warnings",
 		]);
 		for (const task of tasks) await task.run(controller.signal);
@@ -274,9 +272,18 @@ describe("connection bootstrap resources", () => {
 		expect(harness.clientMethods.screens).toHaveBeenCalledOnce();
 		expect(harness.state.setScreens).toHaveBeenCalledWith(harness.screens);
 		expect(harness.clientMethods.mediaServers).toHaveBeenCalledOnce();
-		expect(harness.clientMethods.fixtureProfiles).toHaveBeenCalledOnce();
+		expect(harness.clientMethods.fixtureProfiles).not.toHaveBeenCalled();
 		expect(harness.clientMethods.fixtureProfileWarnings).toHaveBeenCalledOnce();
 		expect(harness.clientMethods.shows).toHaveBeenCalledOnce();
+	});
+
+	it("measures deferred models once for diagnostics and retained bytes", async () => {
+		const harness = createHarness();
+		const toJSON = vi.fn(() => "show");
+		harness.clientMethods.shows.mockResolvedValue([{ toJSON }]);
+		const task = deferredConnectionWarmupTasks(harness.state).find(({ key }) => key === "legacy:shows");
+		expect(await task?.run(new AbortController().signal)).toEqual({ retainedBytes: 8 });
+		expect(toJSON).toHaveBeenCalledOnce();
 	});
 
 	it("joins a screen window to the handed-over desk session without touching the desk", async () => {

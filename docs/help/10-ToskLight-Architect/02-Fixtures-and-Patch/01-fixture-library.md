@@ -6,6 +6,10 @@ In Control, open **Desk Setup > Shows & recovery > Open Fixture Library**. In Ar
 
 A profile contains the fixture's identity and ordered modes. Modes describe its DMX channels and logical heads. Conventional **Dimmer PAR Can**, **Dimmer Profile**, and **Dimmer Fresnel** are separate profiles, each with 8-bit and 16-bit dimmer modes. Choose the physical lantern first, then its personality.
 
+The downloadable library includes Cameo, EUROLITE, JB-Lighting, Martin, ROBE and other manufacturers. Control loads the full catalogue when you first need it. In Show Patch, models already used in the show appear first among equally close search matches.
+
+Modes marked **Partial** provide the known controls and raw DMX slots. Check the footprint, fine channels and raw slots against the fixture manual and firmware before using them. A matching footprint alone does not establish a matching personality. Some modes lack enough colour data for Stage to predict an appearance.
+
 ![Fixture-library manufacturers, modes, footprint, heads, and revision](../../assets/screenshots/workflows/fixture-library.png)
 
 ## Transfer fixture packages

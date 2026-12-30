@@ -20,16 +20,16 @@ import { useStageLayoutActions } from "../../../features/stageLayout/StageLayout
 import { useStagePositions3d } from "../../../features/stageLayout/StageLayoutState";
 import { useApp } from "../../../state/AppContext";
 import { parsePatchAddress } from "../../input/ConsoleFields";
-import { normalizeFixtureSearch } from "../fixtureLibrary/model";
 import {
 	fixtureDefinitionKey,
 	fixtureDefinitionsFromProfiles,
-	mergeFixtureDefinitions,
+	fixtureLibraryDefinitions,
 } from "../fixtureProfileModel";
 import {
 	compareFixtureManufacturers,
 	groupFixtureFamilies,
 } from "../patchUtils";
+import { browserFamilies } from "./browserFamilies";
 import { definitionSplits } from "./patchModel";
 import { usePatchSelection } from "./selection";
 import { positionReferenceColumnAvailable } from "./positionReference";
@@ -344,7 +344,7 @@ function useModeEditDefinitions(
 		[edit, selectedDefinition],
 	);
 	const availableDefinitions = useMemo(() => {
-		const library = mergeFixtureDefinitions(
+		const library = fixtureLibraryDefinitions(
 			server?.fixtureProfiles ?? [],
 			server?.fixtureLibrary ?? [],
 		);
@@ -413,11 +413,10 @@ function usePatchDerivedState(
 			].sort(),
 		[availableDefinitions],
 	);
-	const filtered = useMemo(
-		() => filterDefinitions(availableDefinitions, ui),
-		[availableDefinitions, ui.query, ui.typeFilter, ui.manufacturer],
+	const families = useMemo(
+		() => browserFamilies(groupedDefinitions, patch.fixtures, ui),
+		[groupedDefinitions, patch.fixtures, ui.query, ui.typeFilter, ui.manufacturer],
 	);
-	const families = useMemo(() => groupFixtureFamilies(filtered), [filtered]);
 	const manufacturers = useMemo(
 		() =>
 			[...new Set(availableDefinitions.map((item) => item.manufacturer))].sort(
@@ -454,7 +453,6 @@ function usePatchDerivedState(
 		selectedModeFamily,
 		modeEditUnavailable,
 		types,
-		filtered,
 		families,
 		manufacturers,
 		family,
@@ -466,27 +464,7 @@ function usePatchDerivedState(
 	};
 }
 
-function filterDefinitions(
-	definitions: ReturnType<typeof mergeFixtureDefinitions>,
-	ui: Pick<
-		ReturnType<typeof usePatchUiState>,
-		"query" | "typeFilter" | "manufacturer"
-	>,
-) {
-	const needle = normalizeFixtureSearch(ui.query);
-	return definitions.filter(
-		(item) =>
-			(!ui.typeFilter || item.device_type === ui.typeFilter) &&
-			(!ui.manufacturer || item.manufacturer === ui.manufacturer) &&
-			(!needle ||
-				normalizeFixtureSearch(
-					`${item.manufacturer} ${item.name} ${item.model} ${item.mode} ${item.device_type}`,
-				).includes(needle)),
-	);
-}
-
 function useFixturePatchController(props: FixturePatchSetupProps) {
-	const server = useFixtureLibrary();
 	const patch = usePatch();
 	const refreshReplacementReviewAuthority = useReplacementReviewAuthority();
 	usePatchView(props.active ?? true);
@@ -496,6 +474,9 @@ function useFixturePatchController(props: FixturePatchSetupProps) {
 	const app = useApp();
 	const deleteTarget = useShowPatchDeleteTarget(props.active ?? true);
 	const ui = usePatchUiState(props.csvImportRequest);
+	const server = useFixtureLibrary(
+		ui.browserOpen || ui.csvImportOpen || ui.edit === "mode",
+	);
 	const data = usePatchDerivedState(server, patch, ui);
 	useEffect(() => {
 		if (!data.family || ui.replacingFixture || ui.edit === "mode") return;

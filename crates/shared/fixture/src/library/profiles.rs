@@ -25,11 +25,33 @@ impl FixtureLibrary {
 
     /// Latest complete profile revisions, one atomic record per manufacturer fixture family.
     pub fn profiles(&self) -> Result<Vec<FixtureProfile>, FixtureError> {
+        let mut profiles = Vec::new();
+        self.visit_profiles(|profile| {
+            profiles.push(profile);
+            Ok(())
+        })?;
+        Ok(profiles)
+    }
+
+    /// Visits the same ordered snapshot as [`Self::profiles`] without retaining all its models.
+    pub fn visit_profiles(
+        &self,
+        mut visit: impl FnMut(FixtureProfile) -> Result<(), FixtureError>,
+    ) -> Result<(), FixtureError> {
+        // Sort only the row keys. Including the JSON here would spool the entire library
+        // (including embedded assets) into SQLite's temporary sort storage.
         let mut statement = self.conn.prepare(
-            "SELECT p.profile_json FROM fixture_profiles p JOIN (SELECT id,MAX(revision) revision FROM fixture_profiles GROUP BY id) latest ON latest.id=p.id AND latest.revision=p.revision ORDER BY p.manufacturer COLLATE NOCASE,p.name COLLATE NOCASE",
+            "SELECT p.rowid FROM fixture_profiles p JOIN (SELECT id,MAX(revision) revision FROM fixture_profiles GROUP BY id) latest ON latest.id=p.id AND latest.revision=p.revision ORDER BY p.manufacturer COLLATE NOCASE,p.name COLLATE NOCASE",
         )?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+        let mut lookup = self
+            .conn
+            .prepare("SELECT profile_json FROM fixture_profiles WHERE rowid=?1")?;
+        let rows = statement.query_map([], |row| row.get::<_, i64>(0))?;
+        for row in rows {
+            let json = lookup.query_row([row?], |row| row.get::<_, String>(0))?;
+            visit(serde_json::from_str(&json)?)?;
+        }
+        Ok(())
     }
 
     /// Resolves every ordered mode in each latest profile to the portable definition snapshot
@@ -37,7 +59,7 @@ impl FixtureLibrary {
     /// corresponding warning explains how to recover or repair them.
     pub fn patchable_definitions(&self) -> Result<Vec<FixtureDefinition>, FixtureError> {
         let mut definitions = Vec::new();
-        for mut profile in self.profiles()? {
+        self.visit_profiles(|mut profile| {
             // Catalog projections are not the authoritative portable revision. Do not echo a
             // source archive once per mode, or reparse it for every projection. Editor reads and
             // portable patch resolution still retrieve the complete immutable profile.
@@ -49,7 +71,8 @@ impl FixtureLibrary {
                         .map_err(|error| FixtureError::Invalid(error.to_string()))?,
                 );
             }
-        }
+            Ok(())
+        })?;
         let mut statement = self.conn.prepare(
             "SELECT f.definition_json FROM fixture_definitions f JOIN fixture_profile_migration_failures x ON x.legacy_id=f.id AND x.legacy_revision=f.revision ORDER BY f.manufacturer COLLATE NOCASE,f.model COLLATE NOCASE,f.mode COLLATE NOCASE",
         )?;

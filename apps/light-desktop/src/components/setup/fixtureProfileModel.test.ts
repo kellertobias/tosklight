@@ -6,6 +6,7 @@ import {
 	derivePrimarySlots,
 	fixtureDefinitionFromProfileMode,
 	fixtureDefinitionsFromProfiles,
+	fixtureLibraryDefinitions,
 	fixtureProfileFromDefinition,
 	fixtureProfileFromDefinitions,
 	geometryTemplate,
@@ -544,6 +545,15 @@ describe("legacy media server profile projection", () => {
 });
 
 describe("fixture profile model migration and catalogs", () => {
+	it("shares the projection until either server snapshot changes", () => {
+		const profiles = [blankFixtureProfile()];
+		const legacy = [legacyDefinition()];
+		const result = fixtureLibraryDefinitions(profiles, legacy);
+		expect(fixtureLibraryDefinitions(profiles, legacy)).toBe(result);
+		expect(fixtureLibraryDefinitions([...profiles], legacy)).not.toBe(result);
+		expect(fixtureLibraryDefinitions(profiles, [])).toHaveLength(1);
+	});
+
 	it("keeps every profile mode distinct while suppressing retained migrated legacy rows", () => {
 		const profile = blankFixtureProfile();
 		profile.revision = 3;

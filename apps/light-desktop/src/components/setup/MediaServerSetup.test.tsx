@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
 	patchFixtures: vi.fn(),
 	deleteFixture: vi.fn(),
 	fixtureLibrary: [] as FixtureDefinition[],
+	fixtureProfilesError: null as string | null,
+	fixtureProfilesLoading: false,
 	patchError: null as string | null,
 	routes: [] as VersionedObject<OutputRoute>[],
 }));
@@ -66,6 +68,8 @@ vi.mock("../../features/fixtureLibrary/FixtureLibraryContext", () => ({
 	useFixtureLibrary: () => ({
 		fixtureLibrary: mocks.fixtureLibrary,
 		fixtureProfiles: [],
+		fixtureProfilesError: mocks.fixtureProfilesError,
+		fixtureProfilesLoading: mocks.fixtureProfilesLoading,
 	}),
 }));
 vi.mock("../../features/dmxDiagnostics/DmxDiagnosticsContext", () => ({
@@ -86,6 +90,8 @@ vi.mock("../../features/patch/PatchContext", () => ({
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.status = "ready";
+	mocks.fixtureProfilesError = null;
+	mocks.fixtureProfilesLoading = false;
 	mocks.patchError = null;
 	mocks.updateFixture.mockResolvedValue(true);
 	mocks.inspectMediaServer.mockResolvedValue({
@@ -575,6 +581,26 @@ describe("Media server Patch authority", () => {
 				/the server stopped answering\. Refresh Thumbnails to retry\./,
 			),
 		).toBeInTheDocument();
+	});
+
+	it("blocks a pending address and suggested patches until the catalogue recovers", async () => {
+		mocks.discoverMediaServers.mockResolvedValue(discoveredServer());
+		patchFixtures = [];
+		const { rerender } = render(<MediaServerSetup />);
+		fireEvent.click(await screen.findByRole("button", { name: "Patch address" }));
+		const confirm = () => screen.getByRole("button", { name: "Confirm patch address" });
+		mocks.fixtureProfilesLoading = true;
+		rerender(<MediaServerSetup />);
+		expect(confirm()).toBeDisabled();
+		mocks.fixtureProfilesLoading = false;
+		mocks.fixtureProfilesError = "Catalogue unavailable";
+		rerender(<MediaServerSetup />);
+		expect(confirm()).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Patch suggested" })).toBeDisabled();
+		mocks.fixtureProfilesError = null;
+		rerender(<MediaServerSetup />);
+		expect(confirm()).toBeEnabled();
+		expect(mocks.patchFixtures).not.toHaveBeenCalled();
 	});
 
 	it("discovers an unpatched ToskLight server and applies its suggested address", async () => {

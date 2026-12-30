@@ -2106,6 +2106,47 @@ describe("fixture batch DMX placement", () => {
 });
 
 describe("fixture browser filtering", () => {
+	it("shows the most used fixture first, but prioritizes an exact model search", () => {
+		const profile = (name: string, short: string) => ({
+			...blankFixtureProfile(),
+			id: short,
+			manufacturer: "Acme",
+			name,
+			short_name: short,
+		});
+		const common = profile("Tour Wash Plus", "TW-100 Plus");
+		const exact = profile("Tour Wash", "TW-100");
+		const other = profile("Beam", "B-50");
+		server.fixtureProfiles = [other, exact, common];
+		server.patch.fixtures = [common, other, common].map((item, index) => ({
+			...splitFixture(),
+			fixture_id: String(index),
+			fixture_number: index + 1,
+			definition: fixtureDefinitionFromProfileMode(item, item.modes[0]),
+		}));
+
+		render(<FixturePatchSetup />);
+		fireEvent.click(screen.getByRole("button", { name: "+ Add fixture" }));
+		const list = screen.getByRole("heading", { name: "Fixture" }).parentElement!;
+		const names = () =>
+			Array.from(
+				list.querySelectorAll("button > span"),
+				(item) => item.textContent,
+			);
+		expect(names()).toEqual(["Tour Wash Plus", "Beam", "Tour Wash"]);
+		list.scrollTop = 200;
+		fireEvent.change(screen.getByRole("textbox", { name: "Search" }), {
+			target: { value: "acme tw100" },
+		});
+		expect(list.scrollTop).toBe(0);
+		expect(names()).toEqual(["Tour Wash", "Tour Wash Plus"]);
+		expect(
+			screen.getByRole("heading", { name: "Acme Tour Wash" }),
+		).toBeVisible();
+		fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+		expect(names()).toEqual(["Tour Wash Plus", "Beam", "Tour Wash"]);
+	});
+
 	it("filters the Add Fixture browser while typing and clears the active search", () => {
 		const dimmer = blankFixtureProfile();
 		dimmer.manufacturer = "Generic";

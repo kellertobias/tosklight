@@ -4,8 +4,7 @@ import { runningShowId } from "../deskSnapshot/selectors";
 import type { FrontendWarmupTask } from "../frontendWarmup/coordinator";
 import {
 	frontendPerformanceDiagnostics,
-	measureFrontendSnapshot,
-	serializedModelBytes,
+	measureFrontendSnapshotWithSize,
 } from "../frontendWarmup/diagnostics";
 import type { ProgrammingSnapshot } from "../programmingInteraction/contracts";
 import { mayCreateSession, type SessionRole } from "../session/ownership";
@@ -116,12 +115,6 @@ export function deferredConnectionWarmupTasks(
 			state.setMediaServers,
 		),
 		deferredResourceTask(
-			"legacy:fixture-profiles",
-			"idle",
-			() => state.api.fixtures.fixtureProfiles().catch(() => []),
-			state.setFixtureProfiles,
-		),
-		deferredResourceTask(
 			"legacy:fixture-profile-warnings",
 			"idle",
 			() => state.api.fixtures.fixtureProfileWarnings().catch(() => []),
@@ -141,10 +134,10 @@ function deferredResourceTask<T>(
 		priority,
 		run: async (signal) => {
 			if (signal.aborted) throw signal.reason;
-			const result = await measureFrontendSnapshot(key, load);
+			const { result, retainedBytes } = await measureFrontendSnapshotWithSize(key, load);
 			if (signal.aborted) throw signal.reason;
 			install(result);
-			return { retainedBytes: serializedModelBytes(result) };
+			return { retainedBytes };
 		},
 	};
 }

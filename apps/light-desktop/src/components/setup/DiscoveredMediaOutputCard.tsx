@@ -14,7 +14,8 @@ import {
 	type PatchChoice,
 	patchDiscoveredServer,
 } from "./discoveredMediaPatch";
-import { mergeFixtureDefinitions } from "./fixtureProfileModel";
+import { fixtureLibraryDefinitions } from "./fixtureProfileModel";
+import { FixtureProfilesStatus } from "./fixtureLibrary/FixtureProfilesStatus";
 import { discoveredOutputFacts } from "./mediaDiscoveryModel";
 import {
 	DISCOVERED_PATCH_LABELS,
@@ -44,12 +45,12 @@ export function DiscoveredMediaOutputCard({
 	onMessage: (text: string) => void;
 }) {
 	const patch = usePatch();
-	const fixtureLibrary = useFixtureLibrary();
+	const fixtureLibrary = useFixtureLibrary(Boolean(output.mode));
 	// The shipped ToskLight Media Server lives in the profile library; legacy definitions are
 	// merged in only for older installations.
 	const library = useMemo(
 		() =>
-			mergeFixtureDefinitions(
+			fixtureLibraryDefinitions(
 				fixtureLibrary?.fixtureProfiles ?? [],
 				fixtureLibrary?.fixtureLibrary ?? [],
 			),
@@ -67,7 +68,10 @@ export function DiscoveredMediaOutputCard({
 	);
 	const state = discoveredPatchState(patched, candidate, output, routes);
 	const deskUniverse = deskUniverseReaching(routes, output);
-	const patchable = Boolean(output.mode);
+	const patchable =
+		Boolean(output.mode) &&
+		!fixtureLibrary?.fixtureProfilesLoading &&
+		!fixtureLibrary?.fixtureProfilesError;
 	const run = (choice: PatchChoice) => {
 		setBusy(true);
 		void patchDiscoveredServer({
@@ -98,6 +102,7 @@ export function DiscoveredMediaOutputCard({
 				<strong>{DISCOVERED_PATCH_LABELS[state.kind]}</strong>
 			</header>
 			<p>{discoveredOutputFacts(output, deskUniverse)}</p>
+			{output.mode && <FixtureProfilesStatus library={fixtureLibrary} />}
 			{output.issue && <ErrorAlert as="p" role="alert">{output.issue}</ErrorAlert>}
 			{state.problem && <ErrorAlert as="p" role="alert">{state.problem}</ErrorAlert>}
 			{output.dmxPendingRestart && (
@@ -150,7 +155,7 @@ export function DiscoveredMediaOutputCard({
 						}
 					/>
 					<Button
-						disabled={busy}
+						disabled={!patchable || busy}
 						onClick={() => run({ kind: "address", ...addressDraft })}
 					>
 						Confirm patch address

@@ -6,6 +6,7 @@ import {
 	SelectField,
 	TextField,
 } from "@tosklight/ui";
+import { FixtureProfilesStatus } from "../fixtureLibrary/FixtureProfilesStatus";
 import { fixtureDefinitionKey } from "../fixtureProfileModel";
 import { usePatchController } from "./controller";
 import { saveEdit } from "./editSave";
@@ -161,6 +162,7 @@ export function ReplacementModeFields() {
 					ch {qualifiers.get(ui.definitionKey)}
 				</p>
 			</div>
+			{ui.replacingFixture && <FixtureProfilesStatus library={controller.server} />}
 			{ui.replacingFixture && (
 				<TextField
 					label="Find replacement"

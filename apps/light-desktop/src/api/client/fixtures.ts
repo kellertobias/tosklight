@@ -250,15 +250,7 @@ export class FixtureApiClient {
 				`Expected fixture profile result, received ${outcome.result.type}`,
 			);
 		const { profile_id, revision } = outcome.result;
-		const profiles = await this.fixtureProfileRevisions(profile_id);
-		const profile = profiles.find(
-			(candidate) =>
-				candidate.id === profile_id && candidate.revision === revision,
-		);
-		if (!profile) {
-			throw new Error("Saved fixture profile is missing from the snapshot");
-		}
-		return profile;
+		return this.profileFromAuthority(profile_id, revision);
 	}
 
 	async importFixturePackage(
@@ -364,9 +356,7 @@ export class FixtureApiClient {
 		id: string,
 		revision: number,
 	): Promise<FixtureProfile> {
-		const profiles = decodeFixtureProfiles(
-			(await this.profileSnapshot()).profiles,
-		);
+		const profiles = await this.fixtureProfileRevisions(id);
 		const profile = profiles.find(
 			(candidate) => candidate.id === id && candidate.revision === revision,
 		);

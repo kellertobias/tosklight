@@ -40,7 +40,7 @@ vi.mock("../../features/server/useServerConnection", async () => {
 			setSession(value: unknown): void;
 			setConnectionGeneration(value: number): void;
 			setStatus(value: string): void;
-			setFixtureProfiles(value: unknown[]): void;
+			fixtureProfiles: unknown[];
 		}) => {
 			useEffect(() => {
 				const user = { id: SESSION_ID, name: "Operator", enabled: true };
@@ -90,9 +90,11 @@ vi.mock("../../features/server/useServerConnection", async () => {
 					desk,
 				});
 				state.setConnectionGeneration(1);
-				state.setStatus(scenario.status);
-				state.setFixtureProfiles([profile()]);
+				state.setStatus("connected");
 			}, []);
+			useEffect(() => {
+				if (state.fixtureProfiles.length) state.setStatus(scenario.status);
+			}, [state.fixtureProfiles]);
 		},
 	};
 });
@@ -130,6 +132,7 @@ afterEach(() => {
 });
 beforeEach(() => {
 	scenario.status = "connected";
+	vi.spyOn(FixtureApiClient.prototype, "fixtureProfiles").mockResolvedValue([profile()]);
 	vi.spyOn(FileApiClient.prototype, "fileRoots").mockResolvedValue([
 		{
 			id: "shows",
@@ -164,6 +167,28 @@ async function exportFromRuntime(role: "primary" | "secondary" = "primary") {
 	fireEvent.click(screen.getByRole("button", { name: "Save fixture package" }));
 }
 describe("native scoped fixture export authority", () => {
+	it("loads on demand, offers retry and reuses the loaded profiles on reopen", async () => {
+		const profiles = vi.mocked(FixtureApiClient.prototype.fixtureProfiles);
+		profiles.mockRejectedValueOnce(new Error("Library unavailable"));
+		const desk = (open: boolean) => (
+			<ModalProvider>
+				<ServerRuntime sessionRole="primary">
+					{open && <FixtureLibrarySetup />}
+				</ServerRuntime>
+			</ModalProvider>
+		);
+		const { rerender } = render(desk(false));
+		expect(profiles).not.toHaveBeenCalled();
+		rerender(desk(true));
+		expect(await screen.findByRole("alert")).toHaveTextContent("Library unavailable");
+		fireEvent.click(screen.getByRole("button", { name: "Retry loading profiles" }));
+		await screen.findByRole("button", { name: "Export fixture" });
+		rerender(desk(false));
+		rerender(desk(true));
+		expect(screen.getByRole("button", { name: "Export fixture" })).toBeEnabled();
+		expect(profiles).toHaveBeenCalledTimes(2);
+	});
+
 	it("forwards the embedded connected Operator export through the real runtime provider", async () => {
 		const save = vi
 			.spyOn(FixtureApiClient.prototype, "exportFixturePackageFile")

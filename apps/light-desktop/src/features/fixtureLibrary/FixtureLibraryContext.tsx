@@ -1,4 +1,4 @@
-import { createContext, type PropsWithChildren, useContext } from "react";
+import { createContext, type PropsWithChildren, useContext, useEffect } from "react";
 import type {
 	FixtureAttributeMapping,
 	FixturePackageExportTarget,
@@ -27,6 +27,9 @@ import type {
 export interface FixtureLibraryState {
 	fixtureLibrary: FixtureDefinition[];
 	fixtureProfiles: FixtureProfile[];
+	ensureFixtureProfiles?: () => void;
+	fixtureProfilesLoading?: boolean;
+	fixtureProfilesError?: string | null;
 	fixtureProfileWarnings: string[];
 	patchLayers: VersionedObject<PatchLayer>[];
 	unresolvedMvrFixtures: VersionedObject<Record<string, unknown>>[];
@@ -92,7 +95,12 @@ export function FixtureLibraryProvider({
 	);
 }
 
-/** Fixture-library desk state, or null outside a mounted desk boundary. */
-export function useFixtureLibrary(): FixtureLibraryState | null {
-	return useContext(FixtureLibraryContext);
+/** Only profile consumers should request the full catalogue. Patched fixtures carry their own snapshots. */
+export function useFixtureLibrary(loadProfiles = false): FixtureLibraryState | null {
+	const library = useContext(FixtureLibraryContext);
+	const ensure = library?.ensureFixtureProfiles;
+	useEffect(() => {
+		if (loadProfiles) ensure?.();
+	}, [loadProfiles, ensure]);
+	return library;
 }

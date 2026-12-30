@@ -11,7 +11,46 @@ const LIBRARY: &str = "../../../assets/fixture-library";
 /// The only shipped modes whose colour is honestly not describable, with the reason's gist. Lustr
 /// HSI(C) Plus 7 are no longer here: their direct emitters are the engine and the layered
 /// hue/saturation engine is parked (see `lustr_plus_seven_*`).
-const EXCLUDED: [(&str, &str, &str); 0] = [];
+fn expected_exclusions() -> Vec<(&'static str, &'static str, &'static str)> {
+    let mut modes = Vec::new();
+    let wheel = "color.wheel.1 has no neutral state to park";
+    for package in ["arri--l10-c", "arri--l5-c", "arri--l7-c"] {
+        for mode in [
+            "P01: CCT & RGBW 8bit",
+            "P03: CCT & HSI 8bit",
+            "P06: CCT & RGBW 16bit",
+            "P08: CCT & HSI 16bit",
+            "P11: CCT & RGBW 8/16bit",
+            "P13: CCT & HSI 8/16bit",
+        ] {
+            modes.push((package, mode, wheel));
+        }
+    }
+    let layered = "direct red emitter is layered over the hue/saturation engine";
+    modes.push(("cameo--h1fc", "22ch", layered));
+    modes.push(("cameo--h2-fc", "23ch", layered));
+    for mode in ["Mode 1", "Mode 2", "Mode 3", "Mode 4"] {
+        modes.push(("martin--mac-600-e", mode, wheel));
+    }
+    modes
+}
+
+// These wheel personalities expose DMX ranges without enough colour data for
+// an optical prediction. Keep the controls usable and the appearance unknown.
+fn unknown_wheel(name: &str, mode: &str) -> bool {
+    matches!(
+        (name, mode),
+        ("boomtonedj--crazy-spot-30", "8-channel" | "10-channel")
+            | (
+                "dts--xr7-spot",
+                "8 channels" | "10 channels" | "16 channels"
+            )
+            | ("glp--ypoc-basic-color", "Mode 1")
+            | ("img-stage-line--parl-20-dmx", "2 Channel")
+            | ("prolights--miniruby", "7 Channel" | "9 Channel")
+            | ("showtec--infinity-iw-715", "7 Channel")
+    )
+}
 
 fn current_defaults(profile: &FixtureProfile) -> Vec<u32> {
     profile.modes[0]
@@ -67,17 +106,18 @@ fn every_shipped_mode_with_a_colour_control_derives_a_model_or_names_why() {
     );
     assert_eq!(
         excluded.len(),
-        EXCLUDED.len(),
+        expected_exclusions().len(),
         "no new silent or explained exclusion: {excluded:#?}"
     );
-    for ((package, mode, reason), (want_package, want_mode, gist)) in excluded.iter().zip(EXCLUDED)
+    for ((package, mode, reason), (want_package, want_mode, gist)) in
+        excluded.iter().zip(expected_exclusions())
     {
         assert_eq!((package.as_str(), mode.as_str()), (want_package, want_mode));
         assert!(reason.contains(gist), "{package} {mode}: {reason}");
     }
 }
 
-/// Every derived head fits primaries and white to a complete forward prediction, starting from
+/// Check primaries and white, including explicitly unknown appearances, starting from
 /// the profile defaults, and writes every Color-owned control once.
 fn every_head_shows_a_colour(name: &str, profile: &FixtureProfile) {
     let mode = &profile.modes[0];
@@ -94,12 +134,21 @@ fn every_head_shows_a_colour(name: &str, profile: &FixtureProfile) {
                 .unwrap();
             let context = format!("{name} {} head {head} {rgb:?}", mode.name);
             assert_eq!(output.status, ColorFitStatus::Fitted, "{context}");
-            assert!(
-                output.visible.achieved.is_some(),
-                "{context}: incomplete prediction {:?} {:?}",
-                output.visible.status,
-                output.flags
-            );
+            if unknown_wheel(name, &mode.name) {
+                assert_eq!(
+                    output.visible.status,
+                    VisibleFitStatus::UnknownAppearance,
+                    "{context}"
+                );
+                assert!(output.visible.achieved.is_none(), "{context}");
+            } else {
+                assert!(
+                    output.visible.achieved.is_some(),
+                    "{context}: incomplete prediction {:?} {:?}",
+                    output.visible.status,
+                    output.flags
+                );
+            }
             assert_eq!(
                 output.writes.len() + output.retained.len(),
                 fitting.controls(head).unwrap().len(),

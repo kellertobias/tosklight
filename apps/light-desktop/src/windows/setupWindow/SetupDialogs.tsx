@@ -3,10 +3,7 @@ import { useMemo, useState } from "react";
 import { DeskLockSettingsModal } from "../../components/setup/DeskLockSettingsModal";
 import { FixtureLibrarySetup } from "../../components/setup/FixtureLibrarySetup";
 import { ProgrammerControlSurfaceSettings } from "../../components/setup/ScreensSetup";
-import {
-	fixtureDefinitionsFromProfiles,
-	mergeFixtureDefinitions,
-} from "../../components/setup/fixtureProfileModel";
+import { fixtureLibraryDefinitions } from "../../components/setup/fixtureProfileModel";
 import { useFixtureLibrary } from "../../features/fixtureLibrary/FixtureLibraryContext";
 import type { SetupWindowController } from "./controller";
 
@@ -21,10 +18,9 @@ function FixtureLibraryDialog({ onClose }: { onClose: () => void }) {
 		() =>
 			[
 				...new Set(
-					mergeFixtureDefinitions(
+					fixtureLibraryDefinitions(
 						library?.fixtureProfiles ?? [],
-						library?.fixtureLibrary ??
-							fixtureDefinitionsFromProfiles(library?.fixtureProfiles ?? []),
+						library?.fixtureLibrary ?? [],
 					).map((item) => item.device_type || "other"),
 				),
 			].sort(),

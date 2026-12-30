@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PatchedFixture } from "../../../api/types";
 import { useFixtureLibrary } from "../../../features/fixtureLibrary/FixtureLibraryContext";
 import { useOptionalPatch } from "../../../features/patch/PatchContext";
-import { mergeFixtureDefinitions } from "../fixtureProfileModel";
+import { fixtureLibraryDefinitions } from "../fixtureProfileModel";
 import { positionPoints } from "../fixturePatch/positionReference";
 import {
 	movedPointLocation,
@@ -35,13 +35,13 @@ export interface PointManagement {
  * change of a 3D Point fixture, so it is validated, undoable and saved with the show exactly as
  * the Fixtures view's changes are.
  */
-export function usePointManagement(): PointManagement {
+export function usePointManagement(active = true): PointManagement {
 	// Show Patch always sits under the desk's Patch boundary; without one there is nothing to manage.
 	const patch = useOptionalPatch();
-	const library = useFixtureLibrary();
+	const library = useFixtureLibrary(active);
 	const definitions = useMemo(
 		() =>
-			mergeFixtureDefinitions(
+			fixtureLibraryDefinitions(
 				library?.fixtureProfiles ?? [],
 				library?.fixtureLibrary ?? [],
 			),
@@ -107,8 +107,11 @@ export function usePointManagement(): PointManagement {
 		points,
 		createdId,
 		busy,
-		message: message?.text ?? null,
-		error: message?.error ?? false,
+		message:
+			message?.text ??
+			library?.fixtureProfilesError ??
+			(library?.fixtureProfilesLoading ? "Loading fixture profiles…" : null),
+		error: message?.error ?? Boolean(library?.fixtureProfilesError),
 		canCreate: Boolean(definition) && patch?.status === "ready",
 		create,
 		rename: async (point, name) => {

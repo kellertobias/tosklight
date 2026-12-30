@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { FixtureDefinition, FixtureProfile } from "../../../api/types";
 import {
 	fixtureDefinitionKey,
-	mergeFixtureDefinitions,
+	fixtureLibraryDefinitions,
 } from "../fixtureProfileModel";
 import {
 	compareFixtureManufacturers,
@@ -33,7 +33,7 @@ export function useFixtureLibraryModel({
 	typeFilter,
 }: FixtureLibraryModelOptions) {
 	const availableDefinitions = useMemo(
-		() => mergeFixtureDefinitions(fixtureProfiles, legacyDefinitions),
+		() => fixtureLibraryDefinitions(fixtureProfiles, legacyDefinitions),
 		[fixtureProfiles, legacyDefinitions],
 	);
 	const fixtureTypes = useMemo(
