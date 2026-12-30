@@ -28,15 +28,20 @@ export interface BenchWorkerOptions {
 
 const extendedTest = base.extend<TestFixtures, BenchWorkerOptions>({
 	semanticProgrammingContract: [false, { option: true, scope: "worker" }],
-	bench: async ({ semanticProgrammingContract }, use, testInfo) => {
-		const bench = new LightBench({ semanticProgrammingContract });
-		await bench.start(testInfo.workerIndex);
-		try {
-			await use(bench);
-		} finally {
-			await bench.stop();
-		}
-	},
+	// A fresh bench installs the shipped library. Keep that cost outside the
+	// scenario timeout and dispose its server even if startup fails.
+	bench: [
+		async ({ semanticProgrammingContract }, use, testInfo) => {
+			const bench = new LightBench({ semanticProgrammingContract });
+			try {
+				await bench.start(testInfo.workerIndex);
+				await use(bench);
+			} finally {
+				await bench.stop();
+			}
+		},
+		{ timeout: 45_000 },
+	],
 	baseURL: async ({ bench }, use) => use(bench.baseUrl),
 	// A test must never depend on the OS giving its browser window focus: parallel workers and CI
 	// runners often leave the page unfocused, which silently drops :focus/:focus-within styling and

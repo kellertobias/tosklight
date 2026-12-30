@@ -358,7 +358,7 @@ export class LightBench {
   }
 
   private async waitUntilReady(): Promise<void> {
-    const deadline = Date.now() + 15_000;
+    const deadline = Date.now() + 35_000;
     while (Date.now() < deadline) {
       if (this.process?.exitCode !== null) throw new Error(`light-headless exited during startup:\n${this.recentLog()}`);
       try {
