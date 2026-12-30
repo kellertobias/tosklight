@@ -9,6 +9,7 @@ import { createSessionHandoff } from "./features/session/sessionHandoff";
 import { ProductDemoApp } from "./ProductDemoApp";
 import { NativePackagedStageBenchmarkApp } from "./NativePackagedStageBenchmarkApp";
 import { installDeskContextMenuPolicy } from "./platform/deskContextMenuPolicy";
+import { installWindowTouchScrolling } from "./platform/windowTouchScrolling";
 import { createDesktopBridge, DesktopProvider } from "./platform/desktop";
 
 const desktop = createDesktopBridge();
@@ -17,6 +18,7 @@ const packagedStageBenchmark = desktop.available
 	: null;
 const sessionHandoff = createSessionHandoff();
 installDeskContextMenuPolicy(document);
+installWindowTouchScrolling(document);
 const screenId = new URLSearchParams(window.location.search).get("screen");
 const productDemo =
 	new URLSearchParams(window.location.search).get("demo") === "product";

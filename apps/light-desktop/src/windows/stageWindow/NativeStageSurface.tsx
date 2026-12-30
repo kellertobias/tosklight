@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { useModalKeyboardOwnership } from "@tosklight/ui/modals";
 import type { NativeStagePane } from "./useNativeStagePane";
+import { useStagePinch } from "./useStagePinch";
 
 /**
  * The hole in the interface where the native renderer draws.
@@ -43,12 +44,17 @@ export function NativeStageSurface({
 	plan?: boolean;
 }) {
 	const modalOwnsKeyboard = useModalKeyboardOwnership();
-	const dragging = useRef<{ x: number; y: number; button: number } | null>(null);
+	const dragging = useRef<{ id: number; x: number; y: number; button: number } | null>(null);
 	/** How far the pointer travelled, so a drag to aim the camera is not read as a click to select. */
 	const travelled = useRef(0);
 	// While the renderer is still starting, the desk's own canvas is drawing underneath and this
 	// is only here to be measured. Taking its pointer events would make the Stage briefly dead.
 	const capturing = interactive && pane.active;
+	const pinch = useStagePinch(capturing, pane.send);
+	function endPointer(id: number) {
+		pinch.end(id);
+		if (dragging.current?.id === id) dragging.current = null;
+	}
 
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: the pane is a camera surface, and its
@@ -61,20 +67,29 @@ export function NativeStageSurface({
 			style={{ pointerEvents: capturing ? "auto" : "none" }}
 			onPointerDown={(event) => {
 				if (!capturing) return;
+				event.currentTarget.setPointerCapture(event.pointerId);
+				if (pinch.down(event)) {
+					dragging.current = null;
+					return;
+				}
 				dragging.current = {
+					id: event.pointerId,
 					x: event.clientX,
 					y: event.clientY,
 					button: event.button,
 				};
 				travelled.current = 0;
-				event.currentTarget.setPointerCapture(event.pointerId);
 			}}
 			onPointerMove={(event) => {
+				if (!capturing) return;
+				pinch.move(event);
 				const drag = dragging.current;
-				if (!capturing || !drag) return;
+				if (drag?.id !== event.pointerId) return;
 				const dx = event.clientX - drag.x;
 				const dy = event.clientY - drag.y;
 				if (dx === 0 && dy === 0) return;
+				if (event.pointerType === "touch" && travelled.current === 0 &&
+					Math.abs(dx) + Math.abs(dy) < SELECT_SLOP) return;
 				travelled.current += Math.abs(dx) + Math.abs(dy);
 				dragging.current = { ...drag, x: event.clientX, y: event.clientY };
 				/*
@@ -97,14 +112,14 @@ export function NativeStageSurface({
 			}}
 			onPointerUp={(event) => {
 				const drag = dragging.current;
-				dragging.current = null;
+				endPointer(event.pointerId);
 				/*
 				 * A primary press that barely moved is a click on a fixture, not an attempt to aim
 				 * the camera. The threshold is what separates them: an operator picking a fixture
 				 * on a touch surface never holds perfectly still, and one orbiting never means to
 				 * select what they started on.
 				 */
-				if (capturing && drag?.button === 0 && travelled.current < SELECT_SLOP) {
+				if (capturing && drag?.id === event.pointerId && drag.button === 0 && travelled.current < SELECT_SLOP) {
 					const rect = event.currentTarget.getBoundingClientRect();
 					if (rect.width > 0 && rect.height > 0) {
 						pane.send(
@@ -119,9 +134,8 @@ export function NativeStageSurface({
 				if (event.currentTarget.hasPointerCapture(event.pointerId))
 					event.currentTarget.releasePointerCapture(event.pointerId);
 			}}
-			onPointerCancel={() => {
-				dragging.current = null;
-			}}
+			onPointerCancel={(event) => endPointer(event.pointerId)}
+			onLostPointerCapture={(event) => endPointer(event.pointerId)}
 			onWheel={(event) => {
 				if (!capturing) return;
 				// Normalized to notches: a trackpad reports pixels and a mouse reports lines, and

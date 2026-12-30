@@ -2,6 +2,8 @@
 
 ToskLight separates permanent Desktops from temporary full-window tools. The same windows can usually appear either as panes on a Desktop or as a full built-in workspace.
 
+On a touchscreen, tap with one finger to select. In Fixture Sheet and Show Patch, drag one finger across rows to select several fixtures. Move two fingers together inside a pool, table, or scrollable window to scroll it. You can still drag the scrollbar with one finger or operate several playback faders at once.
+
 ## The shell
 
 The left dock switches between **DESKTOPS** and **BUILT-INS**. Desktops are saved arrangements of panes. Built-ins open one tool at full size without changing the saved Desktop. The bottom command line, programmer controls, playback page controls, and Show menu remain available while moving between workspaces.

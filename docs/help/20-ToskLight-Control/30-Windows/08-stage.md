@@ -10,6 +10,8 @@ The Stage window and custom Stage panes offer **Select fixtures** and **Navigate
 
 Drag to orbit, scroll to zoom, middle-drag to pan, and secondary-drag to slide. An unavailable Stage does not stop programming or DMX output.
 
+On a touchscreen, tap a fixture with one finger to select it. In 2D and 3D, spread two fingers to zoom in, pinch to zoom out, or move both together to pan. Lift both fingers before selecting again.
+
 ## Configure the view
 
 Pane Settings selects **Stage view**, **Follow Preload**, and **Show group shortcuts**. **Floor grid** adds metre-spaced reference lines. In 3D, **Beam direction guidelines** shows aim without rendering light beams.

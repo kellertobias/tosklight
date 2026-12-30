@@ -155,12 +155,7 @@ export function useFixtureMarquee(
 			if (event.button !== 0) return;
 			cancel.current?.();
 			dragged.current = false;
-			if (
-				!select ||
-				event.pointerType === "touch" ||
-				!(event.target instanceof Element)
-			)
-				return;
+			if (!select || !(event.target instanceof Element)) return;
 			const viewport = event.target.closest<HTMLElement>(viewportSelector);
 			if (!viewport || !event.currentTarget.contains(viewport)) return;
 			if (

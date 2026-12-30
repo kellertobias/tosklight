@@ -13,6 +13,7 @@ import type {
 	PatchedFixture,
 } from "../api/types";
 import { FixtureSheetWindow } from "./FixtureSheetWindow";
+import { installWindowTouchScrolling } from "../platform/windowTouchScrolling";
 
 const parameter = (attribute: string, value = 0) => ({
 	attribute,
@@ -670,9 +671,37 @@ describe("Fixture Sheet marquee", () => {
 		expect(server.selectionReplace).not.toHaveBeenCalled();
 	});
 
-	it.each([true, false])("preserves native touch scrolling and view-only mode (viewOnly %s)", async (viewOnly) => {
-		const { right } = await mountSheet(viewOnly);
-		fireEvent.pointerDown(right, { ...start, pointerType: viewOnly ? "mouse" : "touch" });
+	it("selects with one finger and cancels the marquee when the second finger starts scrolling", async () => {
+		const uninstall = installWindowTouchScrolling(document);
+		try {
+			const { right, viewport } = await mountSheet();
+			Object.defineProperty(viewport, "scrollHeight", { value: 400 });
+			const first = { ...start, pointerType: "touch" };
+			const drag = { ...end, pointerType: "touch" };
+			fireEvent.pointerDown(right, first);
+			fireEvent.pointerMove(right, drag);
+			fireEvent.pointerUp(right, drag);
+			expect(server.selectionReplace).toHaveBeenCalledExactlyOnceWith({ resolvedFixtures: ["left", "right"] });
+			fireEvent.pointerDown(right, first);
+			fireEvent.pointerMove(right, drag);
+			expect(document.querySelector(".fixture-marquee")).toBeInTheDocument();
+			const second = { ...drag, pointerId: 5, clientX: 90 };
+			fireEvent.pointerDown(right, second);
+			expect(document.querySelector(".fixture-marquee")).toBeNull();
+			fireEvent.pointerMove(viewport, { ...drag, clientY: 80 });
+			fireEvent.pointerMove(viewport, { ...second, clientY: 80 });
+			fireEvent.pointerUp(viewport, second);
+			fireEvent.pointerUp(viewport, drag);
+			expect(viewport.scrollTop).toBe(30);
+			expect(server.selectionReplace).toHaveBeenCalledOnce();
+		} finally {
+			uninstall();
+		}
+	});
+
+	it.each(["mouse", "touch"])("preserves view-only mode for %s", async (pointerType) => {
+		const { right } = await mountSheet(true);
+		fireEvent.pointerDown(right, { ...start, pointerType });
 		fireEvent.pointerMove(window, end);
 		expect(document.querySelector(".fixture-marquee")).toBeNull();
 		fireEvent.pointerUp(window, end);

@@ -49,6 +49,12 @@
 	align-items: center;
 	min-width: 88px;
 }
+/* Keep the first contact available for selection and the second for
+   viewport scrolling. The browser must not steal either for page zoom. */
+.ui-window-scroller,
+.patch-table-wrap {
+	touch-action: none;
+}
 .ui-window-scroller::-webkit-scrollbar {
 	display: none;
 }
