@@ -5,7 +5,7 @@ use super::{
     Command, ConnectionState, DeskConnection, Message, ProviderOutbox, read_scene, read_view,
     replaces_the_show, scene_affecting, view_affecting,
 };
-use crate::client::DeskClient;
+use crate::client::{DeskClient, OutputReply};
 use futures_util::{SinkExt, StreamExt};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -73,15 +73,20 @@ async fn follow_output(
     generation: &AtomicU64,
 ) {
     let mut pacing = SourcePacing::new(Instant::now());
+    let mut previous = None;
+    let mut refresh = Instant::now();
     let mut failures = 0;
     loop {
         tokio::time::sleep_until(pacing.deadline().into()).await;
         let started = Instant::now();
         let scene = generation.load(Ordering::Relaxed);
         let request = demand.snapshot();
-        let result = tokio::time::timeout(SOURCE_TIMEOUT, request.read(client)).await;
+        let after = previous.take().and_then(|(lane, generation, sequence)| {
+            (lane == request && generation == scene && started < refresh).then_some(sequence)
+        });
+        let result = tokio::time::timeout(SOURCE_TIMEOUT, request.read(client, after)).await;
         pacing.completed(started);
-        let Ok(Some(read)) = result else {
+        let Ok(Some(reply)) = result else {
             failures += 1;
             if failures >= MAX_FAILURES {
                 let _ = outbox.send(Message::Resync(
@@ -95,11 +100,26 @@ async fn follow_output(
         if generation.load(Ordering::Relaxed) != scene || !demand.accepts(request) {
             continue;
         }
+        let (read, cursor) = match reply {
+            OutputReply::Unchanged(sequence) => {
+                previous = Some((request, scene, sequence));
+                pacing.follow_live(started, true);
+                continue;
+            }
+            OutputReply::Picture(read, cursor) => (read, cursor),
+        };
         // A switch can race the event subscription or occur while it is offline.
         let current = read.output.native.as_ref().and_then(|lane| lane.show_id);
         if matches!((show, current), (Some(a), Some(b)) if a != b) {
             let _ = outbox.send(Message::Resync("internal output changed show".into()));
             return;
+        }
+        if let Some(sequence) = cursor {
+            // Periodically reassert a complete picture even if the previous
+            // snapshot was discarded during scene setup.
+            refresh = started + Duration::from_secs(1);
+            previous = Some((request, scene, sequence));
+            pacing.follow_live(started, false);
         }
         if outbox.send_output(read).is_err() {
             return;

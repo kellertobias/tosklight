@@ -255,6 +255,10 @@ impl OutputResource {
         action()
     }
 
+    pub(in crate::runtime) async fn wait_for_picture(&self, after: u64) -> Option<u64> {
+        self.visualization_frames.wait_for_picture(after).await
+    }
+
     pub(in crate::runtime) fn dmx_snapshot(
         &self,
     ) -> (

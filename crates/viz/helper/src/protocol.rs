@@ -360,6 +360,7 @@ pub enum FromHelper {
         frame: FrameId,
         width: u32,
         height: u32,
+        #[serde(with = "rgba_bytes")]
         rgba: Vec<u8>,
     },
     /// Timing and bounded render-work evidence for one embedded helper GPU submission.
@@ -535,6 +536,35 @@ pub fn accepts_between(ours: (u16, u16), theirs: (u16, u16)) -> Result<(), Incom
         return Err(Incompatible::TooOld { theirs, ours });
     }
     Ok(())
+}
+
+// Postcard encodes both forms as a length followed by raw bytes. Use its
+// slice path for the portable Stage transport instead of visiting each byte.
+mod rgba_bytes {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(bytes)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(decoder: D) -> Result<Vec<u8>, D::Error> {
+        <&[u8]>::deserialize(decoder).map(<[u8]>::to_vec)
+    }
+
+    #[test]
+    fn bulk_pixels_match_legacy_postcard_vectors() {
+        #[derive(serde::Serialize, Deserialize)]
+        struct Pixels(#[serde(with = "super::rgba_bytes")] Vec<u8>);
+        for size in [0, 127, 128, 4096, 65536] {
+            let bytes: Vec<u8> = (0..size).map(|i| i as u8).collect();
+            let legacy = super::encode(&bytes).unwrap();
+            let bulk = super::encode(&Pixels(bytes.clone())).unwrap();
+            assert_eq!(legacy, bulk);
+            assert_eq!(super::decode::<Pixels>(&legacy).unwrap().0, bytes);
+            assert_eq!(super::decode::<Vec<u8>>(&bulk).unwrap(), bytes);
+            assert!(super::decode::<Pixels>(&bulk[..bulk.len() - 1]).is_err());
+        }
+    }
 }
 
 /// Encode a message for [`crate::framing::write_frame`].

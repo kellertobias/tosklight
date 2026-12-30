@@ -432,6 +432,12 @@ impl StageCompositor {
     }
 
     fn poll_completions(&mut self) {
+        if self.flight_done.is_none()
+            && self.terminal_queue_done.is_none()
+            && self.measurement.is_none()
+        {
+            return;
+        }
         if let Err(error) = self.device.poll(wgpu::PollType::Poll) {
             self.source_error = Some(error.to_string());
         }

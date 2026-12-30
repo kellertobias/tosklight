@@ -24,10 +24,12 @@ impl PaneState {
 
     /// Device callbacks must be progressed even when every slot belongs to the desk.
     pub(super) fn poll_transport(&mut self, source: &mut HelperSource) -> Result<(), String> {
-        self.renderer
-            .device()
-            .poll(wgpu::PollType::Poll)
-            .map_err(|error| format!("Stage GPU polling failed: {error}"))?;
+        if self.producer.rendering() {
+            self.renderer
+                .device()
+                .poll(wgpu::PollType::Poll)
+                .map_err(|error| format!("Stage GPU polling failed: {error}"))?;
+        }
         self.poll_copy(source);
         while let Ok(frame) = self.completions.try_recv() {
             if self.producer.completed(frame) {

@@ -7,6 +7,13 @@ visualization diagnostics.
 
 ## Current native acceptance boundary (TL-852)
 
+Live Stage uses the latest accepted output picture. A desk returning `x-tosk-live-wait: 1`
+on the output DMX snapshot supports `?after_sequence=<frame.sequence>`. The next request waits
+up to 100 ms for a changed picture. A change returns the complete current snapshot. A quiet
+heartbeat returns HTTP 204 with the equivalent sequence in `x-tosk-live-sequence`. The client
+refreshes the full snapshot at least once per second during idle operation. It discards the
+cursor on a scene or lane change. Preload and older desks retain their 100 ms read interval.
+
 The authoritative scenarios are `docs/testing/16-stage-performance.md`. Preserve the legacy 10 Hz source cadence, 120 ms source-to-reported-native-frame p95 and 200 ms hard delivery/gap ceilings. The protocol's `FramePresented` is a helper submission witness, not an on-glass presentation event. A passing delivery collector does not prove displayed 60 FPS.
 
 TL-852 proposes a separate five-minute active display gate: at least 59 actually displayed distinct Stage FPS, missed 60 Hz opportunities at or below 1%, interval p95 at or below 18.5 ms and p99 at or below 33.4 ms. Declare drawable identity, presentation timebase and opportunity denominator. On the internal 120 Hz panel, the intentional Stage target is 60 Hz; alternate unused monitor refreshes are not misses. These display targets remain unproven without correlated platform presentation evidence.

@@ -42,7 +42,8 @@ impl Schedule {
     /// frame interval remains exact rather than rounding the 60 Hz deadline to a pump tick.
     pub fn next_poll_delay(&self, now: Duration, busy: bool) -> Duration {
         let active_poll = Duration::from_millis(2);
-        let idle_poll = Duration::from_millis(8);
+        // Helper frames wake the pump directly. A clean pane needs only a fallback.
+        let idle_poll = Duration::from_millis(40);
         if busy {
             return active_poll;
         }
@@ -193,7 +194,7 @@ mod tests {
         schedule.submitted(Duration::ZERO);
         assert_eq!(
             schedule.next_poll_delay(Duration::from_millis(1), false),
-            Duration::from_millis(8)
+            Duration::from_millis(40)
         );
         schedule.dirty();
         assert_eq!(
@@ -220,7 +221,7 @@ mod tests {
         );
         assert_eq!(
             schedule.next_poll_delay(Duration::from_secs(1), false),
-            Duration::from_millis(8)
+            Duration::from_millis(40)
         );
     }
 

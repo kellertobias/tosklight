@@ -661,9 +661,8 @@ impl PaneState {
             &self.view,
             self.size,
         );
-        // Motion moves what the labels are pinned to, so a time-driven picture rebuilds them
-        // every turn as before; a still one rebuilds them when something they read changed.
-        if time_driven || self.overlay_inputs.as_ref() != Some(&overlay_inputs) {
+        // Moving haze alone never changes a fixture label's projection.
+        if motion_was_active || self.overlay_inputs.as_ref() != Some(&overlay_inputs) {
             self.rebuild_fixture_overlay();
             self.overlay_inputs = Some(overlay_inputs);
         }

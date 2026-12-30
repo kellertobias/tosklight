@@ -58,12 +58,38 @@ fn mock(bodies: Vec<String>) -> (DeskClient, std::thread::JoinHandle<Vec<String>
                 }
                 assert!(!line.is_empty(), "HTTP request truncated");
             }
-            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+            if body.is_empty() {
+                write!(stream,"HTTP/1.1 204 No Content\r\nx-tosk-live-sequence: 88\r\nConnection: close\r\n\r\n").unwrap();
+            } else {
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+            }
         }
         paths
     });
     (DeskClient::new("127.0.0.1", port).unwrap(), worker)
 }
+#[test]
+fn live_heartbeat_advances_without_decoding_or_replaying_a_picture() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (client, worker) = mock(vec![String::new(), String::new()]);
+    let request = OutputDemand::default().snapshot();
+    assert!(matches!(
+        runtime.block_on(request.read(&client, Some(77))),
+        Some(OutputReply::Unchanged(88))
+    ));
+    assert!(runtime.block_on(request.read(&client, Some(99))).is_none());
+    assert_eq!(
+        worker.join().unwrap(),
+        [
+            "/api/v2/output/dmx?after_sequence=77",
+            "/api/v2/output/dmx?after_sequence=99"
+        ]
+    );
+}
+
 #[test]
 fn http_reads_only_the_followed_lane_and_legacy_overlay_when_needed() {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -83,7 +109,12 @@ fn http_reads_only_the_followed_lane_and_legacy_overlay_when_needed() {
             let demand = OutputDemand::default();
             demand.set_following(following);
             let request = demand.snapshot();
-            let read = runtime.block_on(request.read(&client)).unwrap();
+            let OutputReply::Picture(read, cursor) =
+                runtime.block_on(request.read(&client, None)).unwrap()
+            else {
+                panic!("expected a full snapshot")
+            };
+            assert!(cursor.is_none());
             assert_eq!(read.request, request);
             assert_eq!(read.preload.is_some(), following && !native);
             let mut expected = vec![

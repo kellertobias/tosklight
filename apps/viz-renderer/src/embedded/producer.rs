@@ -60,9 +60,15 @@ impl Producer {
         self.visible && now >= self.next && self.slots[..self.count].contains(&Slot::Free)
     }
 
-    /// A due slot is reserved before expensive frame preparation. Even a static skip is paced.
+    pub fn rendering(&self) -> bool {
+        self.slots[..self.count]
+            .iter()
+            .any(|slot| matches!(slot, Slot::Rendering(_)))
+    }
+
+    /// Keep fast callback polling for in-flight work only.
     pub fn sleep_for(&self, now: Instant) -> Duration {
-        let poll = Duration::from_millis(2);
+        let poll = Duration::from_millis(if self.rendering() { 2 } else { 8 });
         if self.visible && self.slots[..self.count].contains(&Slot::Free) && self.next > now {
             poll.min(self.next.saturating_duration_since(now))
         } else {
@@ -172,6 +178,22 @@ impl Producer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_polling_stops_at_gpu_completion() {
+        let now = Instant::now();
+        let mut p = Producer::new(false, now);
+        let frame = p.begin(now).unwrap();
+        p.submitted(frame);
+        assert_eq!(p.sleep_for(now), Duration::from_millis(2));
+        assert!(p.completed(frame));
+        assert_eq!(p.sleep_for(now), Duration::from_millis(8));
+        assert!(p.release(frame));
+        assert_eq!(
+            p.sleep_for(now + FRAME_INTERVAL - Duration::from_millis(1)),
+            Duration::from_millis(1)
+        );
+    }
 
     #[test]
     fn repeated_late_wakes_preserve_sixty_hertz_phase_without_drift() {

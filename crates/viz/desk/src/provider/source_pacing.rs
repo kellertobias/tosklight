@@ -4,13 +4,28 @@ const SOURCE_PERIOD: Duration = Duration::from_millis(100);
 
 pub(super) struct SourcePacing {
     next_start: Instant,
+    quiet: bool,
 }
 impl SourcePacing {
     pub(super) fn new(now: Instant) -> Self {
-        Self { next_start: now }
+        Self {
+            next_start: now,
+            quiet: false,
+        }
     }
     pub(super) fn deadline(&self) -> Instant {
         self.next_start
+    }
+    // A picture arriving just after a quiet heartbeat can race the output clock.
+    // Re-arm the wait once immediately, before the next unchanged tick can
+    // invalidate its cursor. Sustained motion stays paced to the display.
+    pub(super) fn follow_live(&mut self, actual_start: Instant, unchanged: bool) {
+        self.next_start = if self.quiet && !unchanged {
+            actual_start
+        } else {
+            actual_start + Duration::from_micros(16_667)
+        };
+        self.quiet = unchanged;
     }
     pub(super) fn completed(&mut self, actual_start: Instant) {
         // A single in-flight future owns each attempt. Failures consume the same minimum gap;
@@ -21,6 +36,23 @@ impl SourcePacing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_notifications_are_bounded_and_failures_resume_legacy_pacing() {
+        let now = Instant::now();
+        let mut clock = SourcePacing::new(now);
+        clock.follow_live(now, false);
+        assert_eq!(clock.deadline(), now + Duration::from_micros(16_667));
+        let next = now + Duration::from_millis(100);
+        assert!(clock.deadline() < next);
+        clock.follow_live(next, true);
+        let changed = next + SOURCE_PERIOD;
+        clock.follow_live(changed, false);
+        assert_eq!(clock.deadline(), changed);
+        clock.follow_live(changed, false);
+        assert_eq!(clock.deadline(), changed + Duration::from_micros(16_667));
+        clock.completed(changed);
+        assert_eq!(clock.deadline(), changed + SOURCE_PERIOD);
+    }
     #[test]
     fn initial_read_and_event_flood_keep_exact_minimum_start_gap() {
         let origin = Instant::now();

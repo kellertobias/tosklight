@@ -14,6 +14,11 @@ pub struct DeskClient {
     session_id: Option<uuid::Uuid>,
 }
 
+pub(crate) enum OutputReply<T> {
+    Picture(T, Option<u64>),
+    Unchanged(u64),
+}
+
 impl DeskClient {
     pub fn new(host: &str, port: u16) -> Result<Self, ProviderError> {
         let http = reqwest::Client::builder()
@@ -163,20 +168,44 @@ impl DeskClient {
     /// numbers the desk is sending, read from the desk rather than heard from the network, because
     /// there may be no network: a desk with no output routes still has a Stage to draw.
     /// Only a renderer following Preload needs its additional native/compatibility lane.
-    pub async fn output_dmx(
+    pub(crate) async fn output_after(
         &self,
         include_preload: bool,
-    ) -> Option<crate::wire::OutputDmxSnapshot> {
-        self.get_json::<crate::wire::OutputDmxSnapshot>(
-            if include_preload {
-                "/api/v2/output/dmx?include_preload=true"
-            } else {
-                "/api/v2/output/dmx"
-            },
-            "desk output",
-        )
-        .await
-        .ok()
+        after: Option<u64>,
+    ) -> Option<OutputReply<crate::wire::OutputDmxSnapshot>> {
+        let path = match (include_preload, after) {
+            (true, _) => "/api/v2/output/dmx?include_preload=true".to_owned(),
+            (false, Some(sequence)) => format!("/api/v2/output/dmx?after_sequence={sequence}"),
+            _ => "/api/v2/output/dmx".to_owned(),
+        };
+        let response = self
+            .get_response(&path, "desk output")
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT && !include_preload {
+            let sequence = response
+                .headers()
+                .get("x-tosk-live-sequence")?
+                .to_str()
+                .ok()?
+                .parse()
+                .ok()?;
+            return (sequence >= after?).then_some(OutputReply::Unchanged(sequence));
+        }
+        let can_wait = !include_preload
+            && response
+                .headers()
+                .get("x-tosk-live-wait")
+                .is_some_and(|v| v == "1");
+        let snapshot: crate::wire::OutputDmxSnapshot = response.json().await.ok()?;
+        let cursor = snapshot
+            .frame
+            .as_ref()
+            .filter(|_| can_wait)
+            .map(|frame| frame.sequence);
+        Some(OutputReply::Picture(snapshot, cursor))
     }
 
     /// The desk's preload, for a renderer drawing its Stage.
@@ -216,20 +245,28 @@ impl DeskClient {
             .ok_or_else(|| ProviderError::new(boundary, "missing response", false))
     }
 
+    async fn get_response(
+        &self,
+        path: &str,
+        boundary: &'static str,
+    ) -> Result<reqwest::Response, ProviderError> {
+        let mut request = self.http.get(format!("{}{path}", self.base));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        request
+            .send()
+            .await
+            .map_err(|error| ProviderError::new(boundary, error.to_string(), true))
+    }
+
     async fn read_json<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         boundary: &'static str,
         optional: bool,
     ) -> Result<Option<T>, ProviderError> {
-        let mut request = self.http.get(format!("{}{path}", self.base));
-        if let Some(token) = &self.token {
-            request = request.bearer_auth(token);
-        }
-        let response = request
-            .send()
-            .await
-            .map_err(|error| ProviderError::new(boundary, error.to_string(), true))?;
+        let response = self.get_response(path, boundary).await?;
         let status = response.status();
         if optional && status == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);

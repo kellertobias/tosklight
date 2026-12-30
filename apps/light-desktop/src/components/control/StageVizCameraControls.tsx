@@ -91,7 +91,12 @@ export function StageVizCameraControls({
 			const reported = await bridge.stagePaneCamera();
 			if (cancelled || !reported) return;
 			const [x, y, z, pan, tilt, distance] = reported;
-			setCamera({ x, y, z, pan, tilt, distance });
+			setCamera((last) =>
+				last && last.x === x && last.y === y && last.z === z &&
+				last.pan === pan && last.tilt === tilt && last.distance === distance
+					? last
+					: { x, y, z, pan, tilt, distance },
+			);
 		};
 		void read();
 		const timer = window.setInterval(() => void read(), READ_INTERVAL);

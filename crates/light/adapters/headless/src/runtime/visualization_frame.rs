@@ -135,6 +135,29 @@ pub(super) struct PublishedVisualizationFrame {
 }
 
 impl PublishedVisualizationFrame {
+    // Compare the fields consumed by the Live Stage, never the frame clock.
+    // This runs on the waiting reader, outside the real-time output path.
+    fn same_picture(&self, other: &Self) -> bool {
+        self.scope.show_id == other.scope.show_id
+            && self.show_revision == other.show_revision
+            && **self.dmx == **other.dmx
+            && self.points.as_slice() == other.points.as_slice()
+            && self.physical.instances.len() == other.physical.instances.len()
+            && self
+                .physical
+                .instances
+                .iter()
+                .zip(&other.physical.instances)
+                .all(|(a, b)| {
+                    a.complete == b.complete
+                        && (!a.complete
+                            || (a.fixture_id == b.fixture_id
+                                && a.instance_id == b.instance_id
+                                && a.native_identity == b.native_identity
+                                && a.native_raw == b.native_raw))
+                })
+    }
+
     pub(super) fn identity(&self) -> light_wire::v2::output_control::OutputFrameIdentity {
         light_wire::v2::output_control::OutputFrameIdentity {
             generation: self.generation,
@@ -169,6 +192,7 @@ pub(super) struct VisualizationFrameHub {
     subscriber_notify: Notify,
     subscriber_generation: AtomicU64,
     source_notify: Notify,
+    picture_notify: Notify,
     sample_notify: Notify,
     projection_count: AtomicU64,
     projection_micros: AtomicU64,
@@ -222,6 +246,7 @@ impl VisualizationFrameHub {
             profile_visualization_values: Arc::clone(&rendered.profile_visualization_values),
         })));
         self.source_notify.notify_one();
+        self.picture_notify.notify_waiters();
         if let (Some(pool), Some(previous)) = (pool, previous) {
             pool.drop_later(previous);
         }
@@ -231,10 +256,34 @@ impl VisualizationFrameHub {
         self.latest.load_full()
     }
 
+    /// Return the newest equivalent sequence on a quiet heartbeat. None
+    /// requires a full snapshot, including when a tick raced the request.
+    pub(super) async fn wait_for_picture(&self, after: u64) -> Option<u64> {
+        let initial = self.latest().filter(|s| s.sequence == after)?;
+        let overrides = self.raw_dmx_overrides();
+        // Register before reading to avoid losing a publication. Keep the
+        // regular Stage heartbeat even on Hold or a completely static show.
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(100);
+        loop {
+            let wake = self.picture_notify.notified();
+            let current = self.latest()?;
+            if (current.sequence != after && !initial.same_picture(&current))
+                || *overrides != *self.raw_dmx_overrides()
+            {
+                return None;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Some(current.sequence);
+            }
+            let _ = tokio::time::timeout_at(deadline, wake).await;
+        }
+    }
+
     // Overrides describe current operator intent, even while Hold keeps the last admitted DMX.
     // Both this store and frame publication are serialized by the output-control writer.
     pub(super) fn update_raw_dmx_overrides(&self, overrides: &RawDmxOverrides) {
         self.raw_dmx_overrides.store(Arc::new(overrides.clone()));
+        self.picture_notify.notify_waiters();
     }
 
     pub(super) fn raw_dmx_overrides(&self) -> Arc<RawDmxOverrides> {

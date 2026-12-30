@@ -30,6 +30,61 @@ fn publish(state: &AppState) {
 }
 
 #[tokio::test]
+async fn unchanged_stage_heartbeat_advances_cursor_without_repeating_the_payload() {
+    let (state, data_dir) = test_state();
+    let app = router(state.clone());
+    publish(&state);
+    let sequence = state.output.dmx_snapshot().1.unwrap().sequence;
+    let request = Request::get(format!("/api/v2/output/dmx?after_sequence={sequence}"))
+        .body(Body::empty())
+        .unwrap();
+    let mut response = Box::pin(app.oneshot(request));
+    assert!(futures_util::poll!(&mut response).is_pending());
+    publish(&state);
+    let current = state.output.dmx_snapshot().1.unwrap().sequence;
+    assert!(current > sequence);
+    let result = response.await.unwrap();
+    assert_eq!(result.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        result.headers()["x-tosk-live-sequence"],
+        current.to_string()
+    );
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[tokio::test]
+async fn live_stage_wait_skips_identical_ticks_and_returns_latest_picture() {
+    let (state, data_dir) = test_state();
+    let app = router(state.clone());
+    state
+        .output
+        .replace_snapshot(EngineSnapshot {
+            fixtures: vec![operational_fixture(FixtureId::new())].into(),
+            revision: 1,
+            ..Default::default()
+        })
+        .unwrap();
+    publish(&state);
+    let sequence = state.output.dmx_snapshot().1.unwrap().sequence;
+    let request = Request::get(format!("/api/v2/output/dmx?after_sequence={sequence}"))
+        .body(Body::empty())
+        .unwrap();
+    let mut response = Box::pin(app.oneshot(request));
+    assert!(futures_util::poll!(&mut response).is_pending());
+    publish(&state);
+    assert!(futures_util::poll!(&mut response).is_pending());
+    for level in [32, 127, 255] {
+        state.output.set_dmx_override(1, 1, Some(level));
+        publish(&state);
+    }
+    let result = response.await.unwrap();
+    assert_eq!(result.headers()["x-tosk-live-wait"], "1");
+    let latest: OutputDmxSnapshot = serde_json::from_value(json(result).await).unwrap();
+    assert_eq!(latest.universes[0].slots[0], 255);
+    let _ = std::fs::remove_dir_all(data_dir);
+}
+
+#[tokio::test]
 async fn stage_reads_admitted_dmx_while_the_output_writer_is_busy() {
     let (state, data_dir) = test_state();
     let app = router(state.clone());

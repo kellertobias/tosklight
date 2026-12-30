@@ -1,5 +1,8 @@
 //! Renderer-local lane demand; its serial prevents a delayed response surviving a double flip.
-use crate::{client::DeskClient, wire::PreloadProjection};
+use crate::{
+    client::{DeskClient, OutputReply},
+    wire::PreloadProjection,
+};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -40,19 +43,29 @@ impl OutputRequest {
     fn follows_preload(self) -> bool {
         self.0 & 1 != 0
     }
-    pub(super) async fn read(self, client: &DeskClient) -> Option<OutputRead> {
-        let output = client.output_dmx(self.follows_preload()).await?;
+    pub(super) async fn read(
+        self,
+        client: &DeskClient,
+        after: Option<u64>,
+    ) -> Option<OutputReply<OutputRead>> {
+        let (output, cursor) = match client.output_after(self.follows_preload(), after).await? {
+            OutputReply::Picture(output, cursor) => (output, cursor),
+            OutputReply::Unchanged(sequence) => return Some(OutputReply::Unchanged(sequence)),
+        };
         // Old servers expose a normalized overlay separately. Live never needs that read.
         let preload = if self.follows_preload() && output.native_protocol == 0 {
             client.preload_projection().await.map(Box::new)
         } else {
             None
         };
-        Some(OutputRead {
-            request: self,
-            output: Box::new(output),
-            preload,
-        })
+        Some(OutputReply::Picture(
+            OutputRead {
+                request: self,
+                output: Box::new(output),
+                preload,
+            },
+            cursor,
+        ))
     }
 }
 #[cfg(test)]

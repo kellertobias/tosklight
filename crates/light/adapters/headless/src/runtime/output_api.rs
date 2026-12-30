@@ -4,6 +4,7 @@ use super::*;
 pub(super) struct DmxSnapshotQuery {
     #[serde(default)]
     include_preload: bool,
+    after_sequence: Option<u64>,
 }
 
 pub(super) async fn dmx_snapshot(
@@ -11,11 +12,31 @@ pub(super) async fn dmx_snapshot(
     show: ShowContext,
     headers: HeaderMap,
     Query(query): Query<DmxSnapshotQuery>,
-) -> Result<Json<light_wire::v2::output_control::OutputDmxSnapshot>, ApiError> {
+) -> Result<Response, ApiError> {
     show.verify(&state)?;
     if query.include_preload {
         authenticate(&state, &headers)?;
+    } else if let Some(after) = query.after_sequence {
+        let unchanged = state.output.wait_for_picture(after).await;
+        show.verify(&state)?;
+        if let Some(sequence) = unchanged {
+            return Ok((
+                axum::http::StatusCode::NO_CONTENT,
+                [
+                    ("x-tosk-live-sequence", sequence.to_string()),
+                    ("cache-control", "no-store".to_owned()),
+                ],
+            )
+                .into_response());
+        }
     }
+    let response = |snapshot| {
+        (
+            [("x-tosk-live-wait", "1"), ("cache-control", "no-store")],
+            Json(snapshot),
+        )
+            .into_response()
+    };
     let (mut output, source) = state.output.dmx_snapshot();
     // TL-594: with the family adapters engaged, Preload is the accepted Pending publication
     // with its own identity, independent of the Live source; never a fresh projection.
@@ -27,14 +48,14 @@ pub(super) async fn dmx_snapshot(
         super::pending_preload_readers::attach_dmx_preload(&mut output, published);
     }
     let Some(source) = source else {
-        return Ok(Json(output));
+        return Ok(response(output));
     };
     output.frame = Some(source.identity());
     let snapshot = state.output.snapshot();
     if source.show_revision != snapshot.revision
         || source.scope.show_id != state.active_show.current().map(|s| s.id.0)
     {
-        return Ok(Json(output));
+        return Ok(response(output));
     }
     // The output publication already contains these poses. A read must never resample
     // tracking, rebuild the whole value map, or combine newer geometry with held DMX.
@@ -104,7 +125,7 @@ pub(super) async fn dmx_snapshot(
             output.preload = Some(lane);
         }
     }
-    Ok(Json(output))
+    Ok(response(output))
 }
 
 fn native_points(
