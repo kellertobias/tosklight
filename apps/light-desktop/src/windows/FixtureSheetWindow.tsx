@@ -242,7 +242,7 @@ export function FixtureSheetWindow({
 			selectionActionStatus={resolveSelectionActionStatus(selectionActions)}
 			info={<SourceLegend />}
 			sources={
-				<FixtureSheetSources
+				!viewOnly && <FixtureSheetSources
 					{...{ active, targets: rows, selected: selectedFixtureIds }}
 				/>
 			}

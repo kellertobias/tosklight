@@ -236,6 +236,34 @@ describe("ScreenApp", () => {
 		expect(mocks.setCurrentWindowFullscreen).toHaveBeenCalledTimes(1);
 	});
 
+	it("applies a new desktop assignment live without saving it back or resetting on dock updates", () => {
+		vi.useFakeTimers();
+		try {
+			const desks = ["programming", "groups"].map((id) => ({ id, name: id, panes: [] }));
+			const output = configuredScreen({
+				content: { type: "desktop" },
+				layout: { desks, activeDeskId: "programming" },
+			});
+			mocks.screens = {
+				screens: [output],
+				programmer_control_surface: { owner_screen_id: null, visible_encoders: 6 },
+			};
+			const { rerender } = render(<ScreenApp id="screen-1" />);
+			expect(mocks.dispatch).toHaveBeenLastCalledWith({ type: "OPEN_DESK", id: "programming" });
+			mocks.dispatch.mockClear();
+			mocks.screens.screens[0] = { ...structuredClone(output), show_dock: true };
+			rerender(<ScreenApp id="screen-1" />);
+			expect(mocks.dispatch).not.toHaveBeenCalled();
+			mocks.screens.screens[0] = { ...output, layout: { desks, activeDeskId: "groups" } };
+			rerender(<ScreenApp id="screen-1" />);
+			expect(mocks.dispatch).toHaveBeenCalledWith({ type: "HYDRATE_LAYOUT", desks, activeDeskId: "groups" });
+			act(() => vi.advanceTimersByTime(700));
+			expect(mocks.saveScreen).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("renders fixed content without hydrating a Desktop or exposing Desktop chrome", () => {
 		mocks.screens = {
 			screens: [configuredScreen()],

@@ -701,6 +701,7 @@ describe("Fixture Sheet marquee", () => {
 
 	it.each(["mouse", "touch"])("preserves view-only mode for %s", async (pointerType) => {
 		const { right } = await mountSheet(true);
+		expect(screen.queryByRole("button", { name: "Value sources" })).toBeNull();
 		fireEvent.pointerDown(right, { ...start, pointerType });
 		fireEvent.pointerMove(window, end);
 		expect(document.querySelector(".fixture-marquee")).toBeNull();

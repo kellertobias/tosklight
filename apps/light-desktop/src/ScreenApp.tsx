@@ -3,6 +3,8 @@ import {
 	type CSSProperties,
 	type RefObject,
 	useEffect,
+	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -39,24 +41,39 @@ function DesktopScreenSurface({
 		useScreens().screens?.programmer_control_surface?.owner_screen_id ===
 		screen.id;
 	const showScreenControls = screenShowsPlaybacks(screen);
-	const hydrated = useRef(false);
-	const [layoutReady, setLayoutReady] = useState(false);
+	// Screen events also arrive for window placement, page and dock changes.
+	// Only a changed assignment should replace an operator's local desktop.
+	const assignment = useMemo(
+		() => JSON.stringify([screen.id, screen.layout.activeDeskId, screen.layout.desks]),
+		[screen.id, screen.layout],
+	);
+	const [loaded, setLoaded] = useState<string | null>(null);
+	const baseline = useRef<string | null>(null);
+	const localLayout = useMemo(
+		() => JSON.stringify([screen.id, state.activeDeskId, state.desks]),
+		[screen.id, state.activeDeskId, state.desks],
+	);
 	const screenRef = useRef(screen);
 	screenRef.current = screen;
+	useLayoutEffect(() => {
+		if (loaded === assignment) return;
+		const { desks, activeDeskId } = screen.layout;
+		if (desks.length && (localLayout !== assignment || loaded === null)) {
+			dispatch({ type: "HYDRATE_LAYOUT", desks, activeDeskId });
+			dispatch({
+				type: "OPEN_DESK",
+				id: desks.find((desk) => desk.id === activeDeskId)?.id ?? desks[0].id,
+			});
+		}
+		baseline.current = null;
+		setLoaded(assignment);
+	}, [assignment, loaded, localLayout, dispatch, screen.layout]);
 	useEffect(() => {
-		if (hydrated.current) return;
-		setLayoutReady(false);
-		dispatch({
-			type: "HYDRATE_LAYOUT",
-			desks: screen.layout.desks,
-			activeDeskId: screen.layout.activeDeskId,
-		});
-		hydrated.current = true;
-		setLayoutReady(true);
-	}, [screen, dispatch]);
-	useEffect(() => {
-		const currentScreen = screenRef.current;
-		if (!currentScreen || !hydrated.current || closing.current) return;
+		if (loaded !== assignment || closing.current) return;
+		// Hydration can normalize legacy panes. Never echo those changes or
+		// the previous desktop back to the main window on receipt.
+		baseline.current ??= localLayout;
+		if (baseline.current === localLayout) return;
 		const timer = window.setTimeout(() => {
 			const latest = screenRef.current;
 			if (latest && !closing.current)
@@ -66,8 +83,8 @@ function DesktopScreenSurface({
 				});
 		}, 600);
 		return () => window.clearTimeout(timer);
-	}, [state.desks, state.activeDeskId]);
-	if (!layoutReady || !hydrated.current)
+	}, [assignment, loaded, localLayout, state.desks, state.activeDeskId, closing]);
+	if (loaded === null)
 		return (
 			<LoadingSurface
 				className="connection-cover"
