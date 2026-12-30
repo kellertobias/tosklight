@@ -459,7 +459,7 @@ async fn osc_playback_waits_for_writer_and_preserves_flash_release() {
 }
 
 #[tokio::test]
-async fn real_udp_fader_backlog_keeps_pickup_reversals_and_final_zero() {
+async fn real_udp_fader_backlog_keeps_endpoints_and_latest_position() {
     let (state, path, _desk) = setup();
     let reserve = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let target = reserve.local_addr().unwrap();
@@ -492,7 +492,7 @@ async fn real_udp_fader_backlog_keeps_pickup_reversals_and_final_zero() {
         ),
         (
             explicit,
-            vec![32, 64, 96, 128, 100, 75, 0, 50, 100, 255, 200, 0],
+            vec![32, 64, 96, 128, 100, 75, 0, 50, 100, 255, 200, 0, 1, 45, 28],
         ),
     ] {
         for value in levels {
@@ -525,7 +525,7 @@ async fn real_udp_fader_backlog_keeps_pickup_reversals_and_final_zero() {
             .collect::<Vec<_>>()
     };
     tokio::time::timeout(Duration::from_secs(5), async {
-        while levels().iter().filter(|v| **v == 0).count() < 3 {
+        while levels().last() != Some(&28) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -533,7 +533,7 @@ async fn real_udp_fader_backlog_keeps_pickup_reversals_and_final_zero() {
     .unwrap();
     cancel.cancel();
     driver.await.unwrap();
-    assert_eq!(levels(), [255, 0, 32, 128, 0, 255, 0]);
+    assert_eq!(levels(), [255, 0, 0, 255, 0, 28]);
     assert!(
         state
             .events

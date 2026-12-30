@@ -1112,8 +1112,8 @@ fn dispatch_osc_input(dispatch: OscDispatch<'_>) -> OscDispatchResult {
         let consumed = if lease.is_some()
             && state
                 .programming
-                .get(session.id)
-                .is_some_and(|programmer| command_line_arms_update(&programmer.command_line))
+                .command_line_state(session.id)
+                .is_some_and(|line| command_line_arms_update(&line.text))
         {
             // Claim Update before resolving the configured action. A physical control can
             // identify a target even if no transport button is assigned to it.

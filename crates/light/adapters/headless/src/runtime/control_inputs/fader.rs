@@ -49,20 +49,13 @@ impl Sample {
         })
     }
 
-    fn same_control(&self, other: &Self) -> bool {
+    pub(super) fn same_control(&self, other: &Self) -> bool {
         self.admission.same_epoch(&other.admission)
             && self.source == other.source
             && self.address == other.address
     }
 
-    pub(super) fn can_advance_from(&self, last: &Self) -> bool {
-        self.level > 0.0 && self.level < 1.0 && self.same_control(last)
-    }
-
-    // Keep both ends of a sweep, including reversals. Pickup checks the
-    // segment between observed positions, and zero can release a playback.
-    pub(super) fn between(&self, last: &Self, next: &Self) -> bool {
-        self.same_control(next)
-            && (last.level.min(next.level)..=last.level.max(next.level)).contains(&self.level)
+    pub(super) fn is_endpoint(&self) -> bool {
+        self.level == 0.0 || self.level == 1.0
     }
 }

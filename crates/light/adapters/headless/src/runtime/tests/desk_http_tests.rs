@@ -1,3 +1,28 @@
+#[test]
+fn shared_lock_flag_tracks_setting_changes_without_loading_wallpaper_per_input() {
+    let (state, path) = test_state();
+    let surface = state.installation.clone();
+    assert!(!surface.desk_locked());
+    let mut config = DeskLockConfiguration {
+        locked: true,
+        wallpaper: Some("x".repeat(1_000_000)),
+        ..Default::default()
+    };
+    write_desk_lock(&state, &config).unwrap();
+    assert!(surface.desk_locked());
+    assert!(state.installation.desk_locked());
+    config.locked = false;
+    write_desk_lock(&state, &config).unwrap();
+    assert!(!surface.desk_locked());
+    surface.set_setting(DESK_LOCK_KEY, r#"{"locked":true}"#).unwrap();
+    assert!(state.installation.desk_locked());
+    surface.remove_setting(DESK_LOCK_KEY).unwrap();
+    assert!(!state.installation.desk_locked());
+    drop(surface);
+    drop(state);
+    std::fs::remove_dir_all(path).unwrap();
+}
+
 #[tokio::test]
 async fn desk_lock_is_persisted_installation_wide_and_enforced_by_the_server() {
     let (state, data_dir) = test_state();

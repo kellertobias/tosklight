@@ -44,7 +44,7 @@ pub(super) fn send_osc_feedback(state: &AppState, _full: bool) {
     // Desk illumination also applies before a show is open.
     if let Some(desk) = osc_control_desk(state) {
         let timing = state.installation.configuration();
-        let locked = read_desk_lock(state).locked;
+        let locked = state.installation.desk_locked();
         let levels = [
             ("prog-fade", timing.programmer_fade_millis as f32 / 20_000.0),
             (

@@ -81,7 +81,6 @@ pub(super) async fn drive_control_input<I: ControlInput>(
     mut input: I,
 ) {
     let mut pending = None;
-    let mut previous = None;
     loop {
         if cancel.is_cancelled() {
             break;
@@ -102,9 +101,11 @@ pub(super) async fn drive_control_input<I: ControlInput>(
         // Only inspect packets already queued behind the previous worker. Never
         // wait for another sample or reorder a button, page change or mapping.
         let mut sample = fader::Sample::read(&state, &event, &admission);
-        if let (Some(last), Some(current)) = (&previous, &mut sample) {
-            for _ in 0..64 {
-                if !current.can_advance_from(last) {
+        if let Some(current) = &mut sample {
+            // A stop is a real control action. Interior positions, including
+            // reversals, can be superseded before the next engine update.
+            for _ in 0..1024 {
+                if current.is_endpoint() {
                     break;
                 }
                 let Some(Some(next)) = input.next_event().now_or_never() else {
@@ -113,7 +114,7 @@ pub(super) async fn drive_control_input<I: ControlInput>(
                 let next_admission =
                     osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone()));
                 if let Some(candidate) = fader::Sample::read(&state, &next, &next_admission)
-                    && current.between(last, &candidate)
+                    && current.same_control(&candidate)
                 {
                     *current = candidate;
                     event = next;
@@ -123,7 +124,6 @@ pub(super) async fn drive_control_input<I: ControlInput>(
                 }
             }
         }
-        previous = sample;
         if matches!(event, ControlEvent::Osc { .. }) {
             // Capture before offloading. Await each worker: ordered UDP ingress is never
             // parallelized, and synchronous show admission cannot block the async executor.
@@ -133,7 +133,6 @@ pub(super) async fn drive_control_input<I: ControlInput>(
             })
             .await
             {
-                previous = None;
                 tracing::error!(%error, "OSC control input worker failed");
             }
         } else {
@@ -168,7 +167,7 @@ fn handle_control_event_admitted(
         parts
             .get(1)
             .and_then(|_| osc_control_desk(state))
-            .is_some_and(|_| read_desk_lock(state).locked)
+            .is_some_and(|_| state.installation.desk_locked())
     } else {
         false
     };
@@ -290,8 +289,8 @@ pub(super) fn apply_admitted_control_mappings(
     let playback_route = matches!(&event, ControlEvent::Osc { address, .. }
         if osc_playback::is_playback_osc_route(address));
     let mappings = state.output.snapshot().control_mappings.clone();
-    let origin = mapped_control_origin(state, &event);
     if mappings.iter().any(|mapping| mapping.matches(&event)) {
+        let origin = mapped_control_origin(state, &event);
         let activation = if playback_route {
             Some(state.active_show.acquire_shared_blocking())
         } else {

@@ -126,7 +126,7 @@ pub(super) async fn desk_lock_boundary(
         .and_then(|token| authenticate_token(&state, token).ok());
     if session
         .as_ref()
-        .is_some_and(|_| read_desk_lock(&state).locked)
+        .is_some_and(|_| state.installation.desk_locked())
     {
         return ApiError::conflict("desk is locked").into_response();
     }

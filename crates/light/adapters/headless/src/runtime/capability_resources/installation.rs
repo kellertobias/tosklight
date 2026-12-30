@@ -170,11 +170,36 @@ impl InstallationResource {
         self.desk.lock().settings_with_prefix(prefix)
     }
 
+    /// The persisted lock also contains a potentially multi-megabyte wallpaper.
+    /// Serialize cache fills and changes under the same guard, always before
+    /// the store mutex. A failed read must never cache an unlocked desk.
+    pub(in crate::runtime) fn desk_locked(&self) -> bool {
+        let mut locked = self.desk_locked.lock();
+        if let Some(value) = *locked {
+            return value;
+        }
+        let value = match self.setting(DESK_LOCK_KEY) {
+            Ok(Some(json)) => match serde_json::from_str::<DeskLockConfiguration>(&json) {
+                Ok(config) => config.locked,
+                Err(_) => return false,
+            },
+            Ok(None) => false,
+            Err(_) => return false,
+        };
+        *locked = Some(value);
+        value
+    }
+
     pub(in crate::runtime) fn remove_setting(
         &self,
         key: &str,
     ) -> Result<(), light_show::StoreError> {
-        self.desk.lock().remove_setting(key)
+        let lock = (key == DESK_LOCK_KEY).then(|| self.desk_locked.lock());
+        self.desk.lock().remove_setting(key)?;
+        if let Some(mut cached) = lock {
+            *cached = None;
+        }
+        Ok(())
     }
 
     pub(in crate::runtime) fn set_setting(
@@ -182,7 +207,12 @@ impl InstallationResource {
         key: &str,
         value: &str,
     ) -> Result<(), light_show::StoreError> {
-        self.desk.lock().set_setting(key, value)
+        let lock = (key == DESK_LOCK_KEY).then(|| self.desk_locked.lock());
+        self.desk.lock().set_setting(key, value)?;
+        if let Some(mut cached) = lock {
+            *cached = None;
+        }
+        Ok(())
     }
 
     pub(in crate::runtime) fn defer_session_save(
