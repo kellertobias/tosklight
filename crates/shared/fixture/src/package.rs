@@ -25,3 +25,6 @@ mod tests;
 
 #[cfg(test)]
 mod auro_color_tests;
+
+#[cfg(test)]
+mod blade_tests;
