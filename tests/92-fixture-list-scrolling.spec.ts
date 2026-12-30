@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { ApiDriver } from "./bench/core/api";
 import { expect, test } from "./bench/core/fixtures";
 
 /**
@@ -48,25 +49,15 @@ test("TL-396 @ui › the fixture list stays where the wheel leaves it", async ({
 });
 
 /** Virtualization only engages above one hundred rows, which no bench show reaches on its own. */
-async function patchEnoughFixturesToVirtualize(api: {
-	request<T>(
-		method: string,
-		path: string,
-		body?: unknown,
-		authenticate?: boolean,
-		revision?: number,
-	): Promise<T>;
-}): Promise<void> {
-	const library = await api.request<{ profiles: Array<Record<string, any>> }>(
-		"GET",
-		"/api/v2/fixture-library/profiles",
-	);
-	const profile = library.profiles.find((candidate) =>
-		/dimmer/iu.test(String(candidate.name ?? "")),
-	);
-	expect(profile, "a shipped dimmer profile is loaded").toBeTruthy();
-	const mode = profile?.modes?.[0];
-	expect(mode, "the dimmer has a mode").toBeTruthy();
+async function patchEnoughFixturesToVirtualize(api: ApiDriver): Promise<void> {
+	// Use a single Generic Dimmer, independent of catalogue order and dimmer packs.
+	const [profile] = await api.fixtureProfileRevisions<{
+		id: string;
+		revision: number;
+		modes: { id: string; channels: { attribute: string }[] }[];
+	}>("9a4e73b4-c14b-ae4c-d444-d98d51dcda0f");
+	const [mode] = profile.modes;
+	expect(mode.channels.map((channel) => channel.attribute)).toEqual(["intensity"]);
 	const snapshot = await api.request<{ patch_revision: number }>(
 		"GET",
 		"/api/v2/patch",

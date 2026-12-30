@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { ApiDriver } from "./bench/core/api";
 import { expect, test } from "./bench/core/fixtures";
 
 test.describe("Channels disabled-state explanations", () => {
@@ -124,29 +125,17 @@ test.describe("Channels disabled-state explanations", () => {
  * Patches one shipped venue truss: a stage element with no intensity channel and no emitter that
  * reacts to virtual intensity.
  */
-async function patchStageElement(
-	api: {
-		patch(): Promise<{ fixtures: Array<Record<string, any>> }>;
-		request<T>(
-			method: string,
-			path: string,
-			body?: unknown,
-			authenticate?: boolean,
-			revision?: number,
-		): Promise<T>;
-	},
-	name: string,
-): Promise<void> {
-	const library = await api.request<{ profiles: Array<Record<string, any>> }>(
-		"GET",
-		"/api/v2/fixture-library/profiles",
-	);
-	const profile = library.profiles.find((candidate) =>
-		/truss/iu.test(String(candidate.name ?? "")),
-	);
-	expect(profile, "a shipped truss profile is loaded").toBeTruthy();
-	const mode = profile?.modes?.[0];
-	expect(mode, "the truss has a mode").toBeTruthy();
+async function patchStageElement(api: ApiDriver, name: string): Promise<void> {
+	// Venue / Four-Point Truss. A search for "truss" also finds DMX Trusslights.
+	const [profile] = await api.fixtureProfileRevisions<{
+		id: string;
+		revision: number;
+		patch_policy: string;
+		modes: { id: string; channels: unknown[] }[];
+	}>("562e7947-8284-5ec8-9750-3cd3fe6c1c6d");
+	expect(profile.patch_policy).toBe("visual_only");
+	const [mode] = profile.modes;
+	expect(mode.channels).toHaveLength(0);
 	const snapshot = await api.request<{ patch_revision: number }>(
 		"GET",
 		"/api/v2/patch",
