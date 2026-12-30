@@ -19,9 +19,12 @@ pub(super) fn layout(
 ) -> Option<ModelCells> {
     if fixture.profile.model_asset.is_some()
         || heads == 0
-        || !matches!(
+        || matches!(
             class,
-            OpticalClass::Wash | OpticalClass::Par | OpticalClass::Blinder
+            OpticalClass::Laser
+                | OpticalClass::Effect
+                | OpticalClass::Atmosphere
+                | OpticalClass::Venue
         )
     {
         return None;
@@ -29,11 +32,11 @@ pub(super) fn layout(
     let placed = scene.fixtures.get(fixture_index as usize)?;
     let model = scene.models.get(placed.model? as usize)?;
     let surfaces = model.emitting_surfaces();
-    if surfaces.len() < 2 || surfaces.len() < heads {
+    if surfaces.len() < 2 {
         return None;
     }
     let scale = model.scale_to(placed.body.size);
-    let face = surfaces
+    let mut face = surfaces
         .iter()
         .map(|surface| surface.size * scale)
         .reduce(glam::Vec2::min)?;
@@ -43,22 +46,48 @@ pub(super) fn layout(
         .map(|surface| inverse * (surface.anchor * scale - mount.origin))
         .collect();
     let count = cells.len();
-    let groups = if heads > 1 && model.has_head && class == OpticalClass::Wash {
-        concentric_groups(&cells, heads, face.min_element())?
+    // The chosen mesh can have separate lenses even for a generic RGB fixture.
+    // Keep all logical heads on the glass when their grouping differs from the mesh.
+    let groups = if heads > 1
+        && heads <= count
+        && model.has_head
+        && class == OpticalClass::Wash
+        && let Some(rings) = concentric_groups(&cells, heads, face.min_element())
+    {
+        rings
     } else {
         cells.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.z.total_cmp(&b.z)));
-        let mut groups = vec![Vec::new(); heads];
-        for (index, cell) in cells.into_iter().enumerate() {
-            groups[index * heads / count].push(cell);
-        }
-        groups
+        distribute_cells(cells, heads, &mut face)
     };
     Some(ModelCells {
         groups,
         face,
-        output_per_cell: 1.0 / count as f32,
+        output_per_cell: 1.0 / count.max(heads) as f32,
         source_is_declared: fixture.profile.optics.light_source.is_some(),
     })
+}
+
+fn distribute_cells(cells: Vec<Vec3>, heads: usize, face: &mut glam::Vec2) -> Vec<Vec<Vec3>> {
+    let count = cells.len();
+    let mut groups = vec![Vec::new(); heads];
+    if heads <= count {
+        for (index, cell) in cells.into_iter().enumerate() {
+            groups[index * heads / count].push(cell);
+        }
+    } else {
+        // A proxy with fewer lenses than control zones shares each lens between
+        // adjacent heads. Split each face locally, never across a gap in the housing.
+        face.x /= heads.div_ceil(count) as f32;
+        for (index, cell) in cells.into_iter().enumerate() {
+            let first = index * heads / count;
+            let end = (index + 1) * heads / count;
+            let middle = (end - first - 1) as f32 * 0.5;
+            for (slot, group) in groups[first..end].iter_mut().enumerate() {
+                group.push(cell + Vec3::X * ((slot as f32 - middle) * face.x));
+            }
+        }
+    }
+    groups
 }
 
 /// Radial zones are inferred only when the glass actually forms concentric rings. A centre

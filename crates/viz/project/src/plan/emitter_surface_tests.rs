@@ -34,13 +34,17 @@ fn packaged(filename: &str, mode: usize, scale: f32) -> PatchedFixture {
 }
 
 fn assert_sources_on_glass(plan: &ScenePlan, label: &str) {
+    let mut glass = HashMap::new();
     for emitter in &plan.scene.emitters {
         if !matches!(emitter.kind, EmitterKind::Beam | EmitterKind::Emissive) {
             continue;
         }
         let fixture = &plan.scene.fixtures[emitter.fixture_index as usize];
-        let model = &plan.scene.models[fixture.model.unwrap() as usize];
-        let surfaces = model.emitting_surfaces();
+        let index = fixture.model.unwrap() as usize;
+        let model = &plan.scene.models[index];
+        let surfaces = glass
+            .entry(index)
+            .or_insert_with(|| model.emitting_surfaces());
         if surfaces.is_empty() {
             continue;
         }
@@ -67,9 +71,50 @@ fn assert_sources_on_glass(plan: &ScenePlan, label: &str) {
             });
             assert!(
                 on_glass,
-                "{label}: {} source {position:?} misses actual emitting glass",
-                emitter.label
+                "{label}: {} source {position:?} misses actual emitting glass ({} surfaces, {} emitters)",
+                emitter.label,
+                surfaces.len(),
+                plan.scene.emitters.len()
             );
+        }
+    }
+}
+
+#[test]
+fn mismatched_zone_counts_preserve_control_ownership_and_total_output() {
+    for (file, mode, zones, apertures) in [
+        // Generic RGB body, more zones than rings, more zones than lenses.
+        ("acme--dotline180.toskfixture", 0, 6, 18),
+        ("cameo--opus-x-wash.toskfixture", 0, 5, 37),
+        ("eurolite--4x100w-blinder-cw-ww.toskfixture", 1, 10, 10),
+    ] {
+        for scale in [0.5, 2.0] {
+            let fixture = packaged(file, mode, scale);
+            let heads: Vec<_> = fixture.profile.modes[mode]
+                .heads
+                .iter()
+                .filter(|head| !head.master_shared)
+                .map(|head| head.id)
+                .collect();
+            let plan = compile(&[fixture]);
+            assert_eq!(plan.scene.emitter_ids, heads, "{file}");
+            assert_eq!(plan.bindings.len(), zones, "{file}");
+            let mut offsets = Vec::new();
+            for emitter in &plan.scene.emitters {
+                assert_eq!(emitter.cells.len(), 1);
+                assert!(!emitter.cells.aperture_offsets.is_empty(), "{file}");
+                offsets.extend_from_slice(&emitter.cells.aperture_offsets);
+            }
+            assert_eq!(offsets.len(), apertures, "{file}");
+            for (index, offset) in offsets.iter().enumerate() {
+                assert!(
+                    !offsets[..index].contains(offset),
+                    "{file}: duplicate aperture"
+                );
+            }
+            let output: f32 = plan.scene.emitters.iter().map(|e| e.optics.output).sum();
+            assert!((output - 1.0).abs() < 0.0001, "{file}: output {output}");
+            assert_sources_on_glass(&plan, file);
         }
     }
 }
@@ -162,7 +207,7 @@ fn every_shipped_noncontract_profile_mode_places_sources_on_emitting_glass() {
             continue;
         }
         let name = path.file_name().unwrap().to_str().unwrap();
-        let fixture = packaged(name, 0, 1.0);
+        let mut fixture = packaged(name, 0, 1.0);
         if fixture.profile.patch_policy == PatchPolicy::VisualOnly {
             continue;
         }
@@ -184,7 +229,11 @@ fn every_shipped_noncontract_profile_mode_places_sources_on_emitting_glass() {
                 continue;
             }
             modes += 1;
-            assert_sources_on_glass(&compile(&[packaged(name, mode, 1.0)]), name);
+            fixture.mode_id = personality.id;
+            assert_sources_on_glass(
+                &compile(std::slice::from_ref(&fixture)),
+                &format!("{name} / {}", personality.name),
+            );
         }
     }
     assert!(profiles >= 59, "audited only {profiles} control profiles");
