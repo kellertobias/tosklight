@@ -25,13 +25,27 @@ fn open_name(name: &str) -> bool {
             | "open"
             | "clear"
             | "white"
+            | "white light"
+            | "white, no prism"
+            | "open (white)"
+            | "open/hole"
+            | "nothing"
             | "none"
             | "out"
+            | "swing out"
+            | "single spot"
+            | "simple"
+            | "unused"
+            | "reserved"
             | "excluded"
             | "no effect"
             | "no function"
             | "no prism"
             | "prism off"
+            | "prism off, col 2 on"
+            | "prism effect off"
+            | "prism disabled"
+            | "prism swing out"
             | "prism out"
             | "prism excluded"
             | "prism open"
@@ -61,11 +75,25 @@ impl PrismSlots {
             .filter(|f| !matches!(f.behavior, ChannelFunctionBehavior::Control { .. }))
             .map(|f| (f, open(f)))
             .collect();
+        functions.sort_by_key(|(f, _)| f.dmx_from);
+        if functions.len() > 1 {
+            // Legacy selectors can start with an unnamed home band or a motor
+            // stop instead of an explicit open slot. A stop later in a spin
+            // range holds the inserted prism still and must not remove it.
+            let explicit_open = functions.iter().any(|(_, open)| *open);
+            let (first, parked) = &mut functions[0];
+            if first.dmx_from == 0 && channel.default_raw <= first.dmx_to {
+                *parked |= !explicit_open
+                    || matches!(
+                        first.name.trim().to_ascii_lowercase().as_str(),
+                        "no rotation" | "no spin" | "stop"
+                    );
+            }
+        }
         if !functions.iter().any(|(_, open)| *open) {
-            // Preserve proportional channels and the legacy first-slot convention.
+            // A single proportional control has no discrete slots.
             return None;
         }
-        functions.sort_by_key(|(f, _)| f.dmx_from);
         let count = 1 + functions.iter().filter(|(_, open)| !open).count();
         let motion = functions.iter().find_map(|(f, _)| f.angular_motion);
         let mut inserted = 0;
