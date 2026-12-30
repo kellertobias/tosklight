@@ -81,6 +81,7 @@ pub(super) async fn drive_control_input<I: ControlInput>(
     mut input: I,
 ) {
     let mut pending = None;
+    let mut previous: Option<(fader::Sample, tokio::time::Instant)> = None;
     loop {
         if cancel.is_cancelled() {
             break;
@@ -98,19 +99,34 @@ pub(super) async fn drive_control_input<I: ControlInput>(
                 osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone())),
             )
         };
-        // Only inspect packets already queued behind the previous worker. Never
-        // wait for another sample or reorder a button, page change or mapping.
+        // Start a gesture immediately, then sample the newest received position
+        // once per output interval. A slow worker must never replay missed ticks.
         let mut sample = fader::Sample::read(&state, &event, &admission);
         if let Some(current) = &mut sample {
-            // A stop is a real control action. Interior positions, including
-            // reversals, can be superseded before the next engine update.
+            let deadline = previous
+                .as_ref()
+                .and_then(|(last, due)| last.same_control(current).then_some(*due));
             for _ in 0..1024 {
                 if current.is_endpoint() {
                     break;
                 }
-                let Some(Some(next)) = input.next_event().now_or_never() else {
-                    break;
+                // Drain ready data even at the deadline. Never reset the deadline
+                // on a new packet. Buttons and other routes flush this slot first.
+                let next = match input.next_event().now_or_never() {
+                    Some(value) => value,
+                    None => {
+                        let Some(due) = deadline.filter(|d| *d > tokio::time::Instant::now())
+                        else {
+                            break;
+                        };
+                        tokio::select! {
+                            _ = cancel.cancelled() => return,
+                            value = input.next_event() => value,
+                            _ = tokio::time::sleep_until(due) => continue,
+                        }
+                    }
                 };
+                let Some(next) = next else { break };
                 let next_admission =
                     osc_playback::OscInputAdmission::capture(&state, Some(cancel.clone()));
                 if let Some(candidate) = fader::Sample::read(&state, &next, &next_admission)
@@ -124,6 +140,11 @@ pub(super) async fn drive_control_input<I: ControlInput>(
                 }
             }
         }
+        previous = sample.map(|value| {
+            let hz = state.output.frame_rate_hz().clamp(40, 60);
+            let period = std::time::Duration::from_secs_f64(1.0 / f64::from(hz));
+            (value, tokio::time::Instant::now() + period)
+        });
         if matches!(event, ControlEvent::Osc { .. }) {
             // Capture before offloading. Await each worker: ordered UDP ingress is never
             // parallelized, and synchronous show admission cannot block the async executor.

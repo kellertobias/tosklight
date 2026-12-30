@@ -108,6 +108,14 @@ Pages are 1–99 and sparse positions are 1–1000. Both Playback routes operate
 assignments and target runtime. The retired `page-playback` and `virtual-playback` routes are rejected.
 Changing a selected page changes the next current-page operation; explicit addresses stay exact.
 
+For either Playback address, send one normalized OSC float to `fader`. During a continuous
+move, the desk samples the newest received position at the output rate, bounded to 40–60 Hz.
+It dispatches the first available position without waiting for a tick. Exact `0.0` and `1.0`
+also bypass the wait, even when the fader immediately reverses. A button, page change, other
+control, or different sender ends the current run. Custom OSC mappings keep their individual
+events. A controller should send the final level explicitly, including an exact endpoint
+when the physical fader reaches its stop.
+
 For Flash and Swap, a press captures the exact address and configured button action. Its release
 uses that capture even after a page, layout, or button-function edit. Repeated presses of the same
 physical control are idempotent until release. Independent subscribed clients retain independent

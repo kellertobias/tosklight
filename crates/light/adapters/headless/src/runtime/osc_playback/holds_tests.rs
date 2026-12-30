@@ -545,6 +545,80 @@ async fn real_udp_fader_backlog_keeps_endpoints_and_latest_position() {
     std::fs::remove_dir_all(path).unwrap();
 }
 
+struct TimedFader(tokio::sync::mpsc::UnboundedReceiver<ControlEvent>);
+
+impl ControlInput for TimedFader {
+    fn next_event<'a, 'f>(
+        &'a mut self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<ControlEvent>> + Send + 'f>>
+    where
+        'a: 'f,
+        Self: 'f,
+    {
+        Box::pin(self.0.recv())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn paced_fader_reads_latest_at_deadline_and_preserves_fast_reversals() {
+    let (state, path, _desk) = setup();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let cancel = CancellationToken::new();
+    let driver = tokio::spawn(super::super::control_inputs::drive_control_input(
+        state.clone(),
+        cancel.clone(),
+        TimedFader(rx),
+    ));
+    let send = |level: u8| {
+        tx.send(ControlEvent::Osc {
+            source: Some("127.0.0.1:19100".into()),
+            address: "/light/main/playback/1/fader".into(),
+            arguments: vec![OscArgument::Float(f32::from(level) / 255.0)],
+        })
+        .unwrap()
+    };
+    let levels = || {
+        state
+            .events
+            .audit_events()
+            .iter()
+            .filter(|e| {
+                e.kind == "control_event" && e.payload["address"] == "/light/main/playback/1/fader"
+            })
+            .map(|e| (e.payload["arguments"][0].as_f64().unwrap() * 255.0).round() as u8)
+            .collect::<Vec<_>>()
+    };
+    let wait_for = |value| async move {
+        let started = std::time::Instant::now();
+        while levels().last() != Some(&value) {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "stuck at {:?}",
+                levels()
+            );
+            tokio::task::yield_now().await;
+        }
+    };
+    send(255);
+    wait_for(255).await;
+    for level in [230, 215, 144, 120, 132] {
+        send(level);
+        tokio::time::advance(Duration::from_millis(2)).await;
+    }
+    assert_eq!(levels(), [255]);
+    tokio::time::advance(Duration::from_millis(17)).await;
+    wait_for(132).await;
+    for level in [45, 0, 40, 255] {
+        send(level);
+    }
+    wait_for(255).await;
+    assert_eq!(levels(), [255, 132, 0, 255]);
+    cancel.cancel();
+    driver.await.unwrap();
+    drop(state);
+    std::fs::remove_dir_all(path).unwrap();
+}
+
 struct ObservedOscUdp {
     input: UdpControlInput,
     next: tokio::sync::mpsc::UnboundedSender<()>,
