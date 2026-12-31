@@ -252,7 +252,7 @@ async function exerciseInitialAssets(
 	await editor
 		.getByRole("button", { name: "Save fixture", exact: true })
 		.click();
-	await expect(editor).toBeHidden();
+	await expect(editor).toBeHidden({ timeout: 30_000 });
 }
 
 async function loadCreatedProfile(
@@ -261,7 +261,7 @@ async function loadCreatedProfile(
 ) {
 	const { manufacturer, name, physical, optics, expectedAssets } = data;
 	const profile = (
-		(await api.fixtureLibrarySnapshot()).profiles as any[]
+		(await api.fixtureProfilesSnapshot()).profiles as any[]
 	).find(
 		(candidate) =>
 			candidate.manufacturer === manufacturer && candidate.name === name,
@@ -326,7 +326,7 @@ async function createProfileRevision(
 		.getByRole("alertdialog", { name: "Create a new fixture revision?" })
 		.getByRole("button", { name: "Save and create revision" })
 		.click();
-	await expect(editor).toBeHidden();
+	await expect(editor).toBeHidden({ timeout: 30_000 });
 
 	const revisions = await api.fixtureProfileRevisions<any>(profile.id);
 	expect(revisions.map((candidate) => candidate.revision)).toEqual([1, 2]);

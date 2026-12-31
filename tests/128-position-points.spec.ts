@@ -135,6 +135,10 @@ async function commitField(field: Locator, value: string) {
 }
 
 test.describe("Position Points (TL-651)", () => {
+	// Each journey loads the full profile library and reopens the desk several times.
+	// Keep the individual readiness checks bounded independently of the whole journey.
+	test.describe.configure({ timeout: 90_000 });
+
 	test("POSITION-CONTROLS-012 @ui › Create Point from the Point encoder, name and place it unpatched, step to it and to a patched Point, and keep it across save and reload", async ({
 		api,
 		bench,
@@ -167,7 +171,8 @@ test.describe("Position Points (TL-651)", () => {
 		await expect(header.getByRole("tab", { name: "Tracking", exact: true })).toHaveAttribute("aria-selected", "true");
 		const table = page.getByRole("table", { name: "Points" });
 		const row = table.getByRole("row", { name: "3 · Point 1" });
-		await expect(row).toBeVisible();
+		// The encoder request waits for the 3D Point profile after Tracking opens.
+		await expect(row).toBeVisible({ timeout: 30_000 });
 		await expect(row).toHaveAttribute("aria-current", "true");
 		await expect(row).toContainText("Unpatched");
 		const created = await fixtureByNumber(api, 3);

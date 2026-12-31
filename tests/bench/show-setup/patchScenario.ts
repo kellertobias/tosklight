@@ -35,11 +35,23 @@ export interface PatchLibraryFixtureIntent {
 	readonly location?: { x: number; y: number; z: number };
 }
 
+interface PatchLibraryProfile {
+	id: string;
+	revision: number;
+	manufacturer: string;
+	name: string;
+	modes: Array<{ id: string; name: string }>;
+}
+
 class PatchApiSurface {
 	constructor(private readonly owner: BrowserPatch) {}
 
 	add(intent: PatchLibraryFixtureIntent): Promise<void> {
-		return this.owner.addLibraryFixtureThroughApi(intent);
+		return this.addMany([intent]);
+	}
+
+	addMany(intents: readonly PatchLibraryFixtureIntent[]): Promise<void> {
+		return this.owner.addLibraryFixturesThroughApi(intents);
 	}
 
 	remove(number: number): Promise<void> {
@@ -106,21 +118,24 @@ export class BrowserPatch {
 		return { anchor: 901, candidate: 902 };
 	}
 
-	/** Adds one shipped library fixture to the show in one authoritative Patch transaction. */
-	async addLibraryFixtureThroughApi(
+	/** Read one catalogue per rig. Separate calls still see new profile revisions. */
+	async addLibraryFixturesThroughApi(
+		intents: readonly PatchLibraryFixtureIntent[],
+	): Promise<void> {
+		const library = await this.api.request<{ profiles: PatchLibraryProfile[] }>(
+			"GET",
+			"/api/v2/fixture-library/profiles",
+		);
+		for (const intent of intents)
+			await this.applyLibraryFixture(intent, library.profiles);
+	}
+
+	private async applyLibraryFixture(
 		intent: PatchLibraryFixtureIntent,
+		profiles: readonly PatchLibraryProfile[],
 	): Promise<void> {
 		const number = validFixtureNumber(intent.number);
-		const library = await this.api.request<{
-			profiles: Array<{
-				id: string;
-				revision: number;
-				manufacturer: string;
-				name: string;
-				modes: Array<{ id: string; name: string }>;
-			}>;
-		}>("GET", "/api/v2/fixture-library/profiles");
-		const profile = library.profiles.find(
+		const profile = profiles.find(
 			(candidate) =>
 				sameName(candidate.manufacturer, intent.manufacturer) &&
 				sameName(candidate.name, intent.profile),

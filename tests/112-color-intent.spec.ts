@@ -673,15 +673,16 @@ async function createRiggedShow(
 	if (model && (await colorModel(api, show.id)) !== model)
 		await switchColorModel(api, show.id, model);
 	const patch = new BrowserPatch(api, page, desk);
-	for (const rig of RIG)
-		await patch.via.api.add({
+	await patch.via.api.addMany(
+		RIG.map((rig) => ({
 			number: rig.number,
 			name: rig.name,
 			manufacturer: "Generic",
 			profile: rig.profile,
 			mode: rig.mode,
 			address: `1.${rig.address}`,
-		});
+		})),
+	);
 	return { id: show.id, ids: await fixtureIds(api) };
 }
 
@@ -1516,15 +1517,16 @@ async function createDirectShow(api: ApiDriver, page: Page, desk: DeskDriver): P
 	await openShow(api, show.id);
 	if ((await colorModel(api, show.id)) !== "intent") await switchColorModel(api, show.id, "intent");
 	const patch = new BrowserPatch(api, page, desk);
-	for (const rig of DIRECT_RIG)
-		await patch.via.api.add({
+	await patch.via.api.addMany(
+		DIRECT_RIG.map((rig) => ({
 			number: rig.number,
 			name: rig.name,
 			manufacturer: rig.manufacturer,
 			profile: rig.profile,
 			mode: rig.mode,
 			address: `1.${rig.address}`,
-		});
+		})),
+	);
 	return { id: show.id, ids: await fixtureIds(api) };
 }
 

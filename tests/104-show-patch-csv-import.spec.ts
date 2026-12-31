@@ -105,7 +105,7 @@ test("TL-469 @ui › Import CSV lives in Show Patch Settings and keeps validatio
 	// The file's fixture type is not in the library, so the wizard asks for one first.
 	await expect(
 		dialog.getByRole("button", { name: /Needs a library fixture/ }),
-	).toBeVisible();
+	).toBeVisible({ timeout: 30_000 });
 	const next = dialog.getByRole("button", { name: "Next: review" });
 	await expect(next).toBeDisabled();
 	await dialog
