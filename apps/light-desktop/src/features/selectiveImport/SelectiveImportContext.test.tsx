@@ -34,6 +34,40 @@ function source(): SelectiveImportSource {
 afterEach(cleanup);
 
 describe("SelectiveImportProvider", () => {
+	it("keeps merge previews stable across desk refreshes and calls the latest source", async () => {
+		const connected = () => ({
+			...source(),
+			takeOfflineCopy: vi.fn(),
+			previewMerge: vi.fn(),
+			applyMerge: vi.fn().mockResolvedValue({ changed: true }),
+		});
+		let capability!: SelectiveImportCapability;
+		function Probe() {
+			capability = useSelectiveImport();
+			return null;
+		}
+		const view = (value: SelectiveImportSource) => (
+			<SelectiveImportProvider source={value}>
+				<Probe />
+			</SelectiveImportProvider>
+		);
+		const { rerender } = render(view(connected()));
+		const initial = capability;
+		const next = connected();
+		rerender(view(next));
+		expect(capability).toBe(initial);
+		await initial.previewMerge?.("target", "copy", []);
+		await initial.applyMerge?.("target", "copy", 9, []);
+		expect(next.previewMerge).toHaveBeenCalledWith("target", "copy", []);
+		expect(next.applyMerge).toHaveBeenCalledWith("target", "copy", 9, []);
+		expect(next.refreshCompatibilityState).toHaveBeenCalledOnce();
+
+		rerender(view(source()));
+		expect(capability.takeOfflineCopy).toBeUndefined();
+		expect(capability.previewMerge).toBeUndefined();
+		expect(capability.applyMerge).toBeUndefined();
+	});
+
 	it("owns apply refresh and error behavior behind the narrow capability", async () => {
 		const capabilitySource = source();
 		let capability!: SelectiveImportCapability;

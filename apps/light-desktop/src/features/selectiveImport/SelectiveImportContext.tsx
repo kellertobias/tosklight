@@ -74,6 +74,18 @@ const SelectiveImportContext = createContext<SelectiveImportCapability | null>(
 	null,
 );
 
+// Polling rebinds the client methods. Only a change in availability should
+// invalidate the open merge preview and the operator's conflict choices.
+function useOptionalMergeAction<Args extends unknown[], Result>(
+	action: ((...args: Args) => Promise<Result>) | undefined,
+) {
+	const invoke = useStableCallback(async (...args: Args) => {
+		if (!action) throw new Error("Show merge is unavailable.");
+		return action(...args);
+	});
+	return action ? invoke : undefined;
+}
+
 export function SelectiveImportProvider({
 	source,
 	children,
@@ -99,9 +111,9 @@ export function SelectiveImportProvider({
 		},
 		[applyCommand, refresh, reportError],
 	);
-	const takeOfflineCopy = source.takeOfflineCopy;
-	const previewMerge = source.previewMerge;
-	const applyMergeCommand = source.applyMerge;
+	const takeOfflineCopy = useOptionalMergeAction(source.takeOfflineCopy);
+	const previewMerge = useOptionalMergeAction(source.previewMerge);
+	const applyMergeCommand = useOptionalMergeAction(source.applyMerge);
 	const applyMerge = useMemo(
 		() =>
 			applyMergeCommand &&
