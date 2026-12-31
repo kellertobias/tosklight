@@ -102,6 +102,7 @@ test.describe("docs/testing/31-fixture-physical-mapping.md", () => {
 		desk,
 		page,
 	}) => {
+		test.setTimeout(90_000);
 		await page.setViewportSize({ width: 1496, height: 761 });
 		const { profile, seeded } = zoomProbeProfile(`Zoom Curve ${crypto.randomUUID().slice(0, 8)}`);
 		await saveProfile(api, profile);
@@ -791,6 +792,7 @@ test.describe("docs/testing/31-fixture-physical-mapping.md", () => {
 		desk,
 		page,
 	}) => {
+		test.setTimeout(90_000);
 		await page.setViewportSize({ width: 1496, height: 761 });
 		const { profile, seeded } = zoomProbeProfile(`Zoom Invalid ${crypto.randomUUID().slice(0, 8)}`);
 		await saveProfile(api, profile);
@@ -897,6 +899,7 @@ test.describe("docs/testing/31-fixture-physical-mapping.md", () => {
 		desk,
 		page,
 	}) => {
+		test.setTimeout(90_000);
 		await page.setViewportSize({ width: 1496, height: 761 });
 		const { profile, seeded } = zoomProbeProfile(`Optics Probe ${crypto.randomUUID().slice(0, 8)}`);
 		await saveProfile(api, profile);

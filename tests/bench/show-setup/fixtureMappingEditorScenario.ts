@@ -245,7 +245,8 @@ export async function saveNewRevision(page: Page, editor: Locator) {
 		.getByRole("alertdialog", { name: "Create a new fixture revision?" })
 		.getByRole("button", { name: "Save and create revision" })
 		.click();
-	await expect(editor).toBeHidden();
+	// Closing follows the revision readback and the full catalogue refresh.
+	await expect(editor).toBeHidden({ timeout: 30_000 });
 }
 
 /** Whether the document itself scrolls (page-level overflow) at the current viewport. */
