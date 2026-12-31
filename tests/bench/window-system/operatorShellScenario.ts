@@ -110,6 +110,10 @@ export class BrowserOperatorShell {
 		await expect(
 			browser.getByRole("textbox", { name: "Search", exact: true }),
 		).toBeVisible();
+		// The title bar is available before the cold catalogue replaces the loading status.
+		await expect(
+			browser.getByRole("button", { name: "All manufacturers", exact: true }),
+		).toBeVisible({ timeout: 30_000 });
 		await expect(
 			browser
 				.locator(".fixture-picker-columns > section")

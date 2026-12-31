@@ -24,10 +24,12 @@ export class BrowserSystemIntegrations {
 		await editor.getByLabel(/^Manufacturer/).fill(manufacturer);
 		await editor.getByLabel(/^Fixture name/).fill(name);
 		await editor.getByRole("button", { name: "Save fixture" }).click();
-		await expect(editor).toBeHidden();
+		// Save waits for the authoritative revision and the full catalogue refresh.
+		// A cold library can still be loading when the operator opens the editor.
+		await expect(editor).toBeHidden({ timeout: 30_000 });
 		await expect
 			.poll(async () =>
-				(await this.api.fixtureLibrarySnapshot()).profiles.some(
+				(await this.api.fixtureProfilesSnapshot()).profiles.some(
 					(profile: any) =>
 						profile.manufacturer === manufacturer && profile.name === name,
 				),
