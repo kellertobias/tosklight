@@ -136,7 +136,7 @@ fn restore_selection(
     })
 }
 
-fn static_selection(selected: Vec<FixtureId>) -> HighlightSelectionWrite {
+pub(super) fn static_selection(selected: Vec<FixtureId>) -> HighlightSelectionWrite {
     HighlightSelectionWrite {
         selected,
         expression: Some(SelectionExpression::Static),

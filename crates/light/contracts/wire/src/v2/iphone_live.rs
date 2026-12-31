@@ -30,6 +30,7 @@ pub enum PhoneAction {
         #[serde(default)]
         remove: bool,
     },
+    AddressHighlight(AddressHighlightRequest),
     Group {
         id: u32,
         #[serde(default)]
@@ -108,6 +109,20 @@ pub struct PhonePlayback {
     pub actions: Vec<PhonePlaybackAction>,
 }
 
+/// Identify the logical fixture only if its displayed DMX block still matches.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct AddressHighlightRequest {
+    pub row: PhonePatchRow,
+    pub active: bool,
+}
+
+/// Only an exact, whole-fixture HIGH selection can be released from its address page.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct PhoneAddressHighlight {
+    pub fixture: Option<u32>,
+    pub suppressed: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PhoneServerMessage {
@@ -120,6 +135,7 @@ pub enum PhoneServerMessage {
         presets: Vec<PhonePreset>,
         playbacks: Vec<PhonePlayback>,
         selected: Vec<u32>,
+        address_highlight: PhoneAddressHighlight,
         command: String,
         values: BTreeMap<String, Option<f32>>,
         ranges: BTreeMap<String, [f32; 2]>,
@@ -130,6 +146,7 @@ pub enum PhoneServerMessage {
     State {
         show_id: Uuid,
         selected: Vec<u32>,
+        address_highlight: PhoneAddressHighlight,
         command: String,
         values: BTreeMap<String, Option<f32>>,
         ranges: BTreeMap<String, [f32; 2]>,

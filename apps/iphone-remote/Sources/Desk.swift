@@ -110,6 +110,11 @@ struct Playback: Decodable {
     var buttons: [String] { ["off", "go", "on"].filter(actions.contains) }
 }
 
+struct AddressHighlight: Decodable {
+    let fixture: Int?
+    let suppressed: Bool
+}
+
 struct Snapshot: Decodable {
     let show_id: UUID
     let show_name: String
@@ -124,6 +129,7 @@ struct Snapshot: Decodable {
     let ranges: [String: [Double]]
     let locked: Bool
     let preload: Bool
+    var address_highlight: AddressHighlight?
 
     func limits(_ attribute: String) -> ClosedRange<Double>? {
         guard let pair = ranges[attribute], pair.count == 2, pair[0] < pair[1] else { return nil }
@@ -154,6 +160,8 @@ struct Action: Encodable {
     var page: Int?
     var slot: Int?
     var action: String?
+    var row: PatchRow?
+    var active: Bool?
 }
 
 struct ControlState: Decodable {
@@ -164,11 +172,12 @@ struct ControlState: Decodable {
     let ranges: [String: [Double]]
     let locked: Bool
     let preload: Bool
+    var address_highlight: AddressHighlight?
 
     func applying(to base: Snapshot?) throws -> Snapshot {
         guard let base, base.show_id == show_id else { throw ConnectionError.interrupted }
         return Snapshot(show_id: show_id, show_name: base.show_name, fixtures: base.fixtures, patch: base.patch, groups: base.groups,
                         presets: base.presets, playbacks: base.playbacks, selected: selected, command: command,
-                        values: values, ranges: ranges, locked: locked, preload: preload)
+                        values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight)
     }
 }

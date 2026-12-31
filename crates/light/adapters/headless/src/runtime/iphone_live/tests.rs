@@ -396,3 +396,144 @@ async fn demo_offers_numbered_fixtures_and_only_supported_playback_triggers() {
         assert_eq!(dynamic["active"], action == "on");
     }
 }
+
+#[tokio::test]
+async fn address_highlight_retargets_the_real_high_without_editing_values() {
+    let desk = Desk::new();
+    let mut projection = snapshot::Projection::default();
+    let live =
+        serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap()).unwrap();
+    let row = |id| {
+        live["patch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == json!(id))
+            .unwrap()
+            .clone()
+    };
+    let action = |id, active| json!({"type":"address_highlight","row":row(id),"active":active});
+    assert!(live["address_highlight"]["fixture"].is_null());
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":35}))
+        .await;
+    let values = || desk.state.programming.get(desk.session.id).unwrap().values;
+    let before = values();
+    assert!(!before.is_empty());
+    desk.apply(json!({"type":"key","key":"highlight"})).await;
+    assert_eq!(desk.live().await["address_highlight"]["fixture"], 7);
+    desk.apply(action(3, true)).await;
+    let state =
+        serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap()).unwrap();
+    assert_eq!(state["type"], "state");
+    assert_eq!(state["address_highlight"]["fixture"], 3);
+    assert_eq!(state["selected"], json!([3]));
+    assert_eq!(values(), before);
+    let snapshot = desk.state.output.snapshot();
+    let target = command_parse::fixture_by_number(&snapshot.fixtures, 3).unwrap();
+    assert_eq!(
+        desk.state.highlight.output_fixtures(),
+        HashSet::from([target.fixture_id])
+    );
+
+    // Browsing or selecting another fixture does not change HIGH's frozen target.
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    assert_eq!(desk.live().await["address_highlight"]["fixture"], 3);
+    desk.apply(action(7, true)).await;
+    assert!(desk.dispatch(action(3, false)).await.is_err());
+    assert_eq!(desk.live().await["address_highlight"]["fixture"], 7);
+    desk.apply(action(7, false)).await;
+    assert!(desk.state.highlight.output_fixtures().is_empty());
+    assert_eq!(desk.live().await["selected"], json!([7]));
+    assert!(desk.live().await["address_highlight"]["fixture"].is_null());
+    assert_eq!(values(), before);
+}
+
+#[tokio::test]
+async fn address_highlight_rejects_stale_addresses_suppressed_output_and_lock() {
+    let desk = Desk::new();
+    let live = desk.live().await;
+    let action = json!({"type":"address_highlight","row":live["patch"][0],"active":true});
+    for address in [json!(511), Value::Null] {
+        let mut stale = action.clone();
+        stale["row"]["address"] = address;
+        assert!(desk.dispatch(stale).await.is_err());
+    }
+    let mut snapshot = (*desk.state.output.snapshot()).clone();
+    let spot = &mut Arc::make_mut(&mut snapshot.fixtures)[0];
+    spot.universe = None;
+    spot.address = None;
+    desk.state.output.replace_snapshot(snapshot).unwrap();
+    let unpatched = desk.live().await["patch"][1].clone();
+    assert!(unpatched["address"].is_null());
+    let request = json!({"type":"address_highlight","row":unpatched,"active":true});
+    assert!(
+        desk.dispatch(request)
+            .await
+            .unwrap_err()
+            .contains("unpatched")
+    );
+    for (blind, preview) in [(true, false), (false, true)] {
+        desk.state
+            .programming
+            .set_modes(desk.session.id, Some(blind), Some(preview), None, None);
+        assert_eq!(desk.live().await["address_highlight"]["suppressed"], true);
+        assert!(desk.dispatch(action.clone()).await.is_err());
+    }
+    desk.state
+        .programming
+        .set_modes(desk.session.id, Some(false), Some(false), None, None);
+    let mut lock = read_desk_lock(&desk.state);
+    lock.locked = true;
+    write_desk_lock(&desk.state, &lock).unwrap();
+    assert!(desk.dispatch(action).await.is_err());
+    assert!(desk.state.highlight.output_fixtures().is_empty());
+    assert_eq!(desk.live().await["selected"], live["selected"]);
+}
+
+#[tokio::test]
+async fn address_highlight_http_and_phone_share_one_guarded_desk_target() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let desk = Desk::new();
+    let app = http_router::build(desk.state.clone());
+    let row = desk.live().await["patch"][0].clone();
+    let post = |token: &str, show: Uuid, active| {
+        let request = Request::post("/api/v2/output/highlight/address")
+            .header("Authorization", format!("Bearer {token}"))
+            .header("X-Tosk-Show", show.to_string())
+            .header("Content-Type", "application/json")
+            .body(Body::from(json!({"row":row,"active":active}).to_string()))
+            .unwrap();
+        app.clone().oneshot(request)
+    };
+    let token = &desk.session.token;
+    assert_eq!(
+        post("wrong", desk.show, true).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        post(token, Uuid::new_v4(), true).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    assert!(desk.state.highlight.output_fixtures().is_empty());
+    assert_eq!(
+        post(token, desk.show, true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(desk.live().await["address_highlight"]["fixture"], row["id"]);
+    desk.apply(json!({"type":"address_highlight","row":row,"active":false}))
+        .await;
+    assert!(desk.state.highlight.output_fixtures().is_empty());
+    desk.apply(json!({"type":"address_highlight","row":row,"active":true}))
+        .await;
+    assert_eq!(
+        post(token, desk.show, false).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert!(desk.live().await["address_highlight"]["fixture"].is_null());
+}

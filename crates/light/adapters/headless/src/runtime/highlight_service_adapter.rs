@@ -141,6 +141,9 @@ impl HighlightPorts for HeadlessHighlightPorts<'_> {
             } => {
                 serde_json::json!({"session_id":self.session.id,"source":"highlight","action":action})
             }
+            HighlightCommand::Target { .. } => {
+                serde_json::json!({"session_id":self.session.id,"source":"highlight","action":"on"})
+            }
             HighlightCommand::Reconcile { source } => {
                 serde_json::json!({"session_id":self.session.id,"source":source,"action":"highlight_selection_reconcile"})
             }
@@ -195,6 +198,11 @@ impl HighlightPorts for HeadlessHighlightPorts<'_> {
                 "desk_id":self.session.desk.id,
                 "state":state,
             }),
+            HighlightCommand::Target { active, .. } => serde_json::json!({
+                "desk_id":self.session.desk.id,
+                "action":if *active { "on" } else { "off" },
+                "state":state,
+            }),
             HighlightCommand::Reconcile { source } => serde_json::json!({
                 "desk_id":self.session.desk.id,
                 "source":source,
@@ -206,6 +214,9 @@ impl HighlightPorts for HeadlessHighlightPorts<'_> {
             HighlightCommand::Action { action, .. } => serde_json::to_value(action)
                 .ok()
                 .and_then(|value| value.as_str().map(str::to_owned)),
+            HighlightCommand::Target { active, .. } => {
+                Some(if *active { "on" } else { "off" }.into())
+            }
             HighlightCommand::Reconcile { .. } | HighlightCommand::Status => None,
         };
         let source = match command {
@@ -216,7 +227,9 @@ impl HighlightPorts for HeadlessHighlightPorts<'_> {
                 Some("extension".to_owned())
             }
             HighlightCommand::Reconcile { source } => Some(source.clone()),
-            HighlightCommand::Action { .. } | HighlightCommand::Status => None,
+            HighlightCommand::Action { .. }
+            | HighlightCommand::Target { .. }
+            | HighlightCommand::Status => None,
         };
         let revision = emit(self.state, "highlight_changed", payload);
         self.state

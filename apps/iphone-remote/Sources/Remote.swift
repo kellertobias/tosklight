@@ -218,6 +218,10 @@ final class Remote: ObservableObject {
             problem = "Desk unavailable or busy. Check the desk before continuing."
             return
         }
+        guard input.show_id == nil || input.show_id == state.show_id else {
+            problem = "The show changed. Check the live patch."
+            return
+        }
         var action = input
         action.show_id = state.show_id
         guard let payload = try? JSONEncoder().encode(action) else { return }

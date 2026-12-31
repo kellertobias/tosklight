@@ -35,6 +35,34 @@ struct OfflinePatch: Codable, Equatable, Sendable {
     let showName: String
     let savedAt: Date
     let rows: [PatchRow]
+    // Older saved copies remain readable, but cannot address the live desk by number alone.
+    var showID: UUID?
+}
+
+enum HighlightButton {
+    case unavailable(String)
+    case ready(Action)
+
+    init(row: PatchRow, showID: UUID?, desk: Snapshot?) {
+        guard let desk else { self = .unavailable("Connect to the desk to highlight."); return }
+        guard !desk.locked else { self = .unavailable("Desk locked."); return }
+        guard let highlight = desk.address_highlight else {
+            self = .unavailable("Update Control to highlight from the patch.")
+            return
+        }
+        guard showID == desk.show_id, desk.patch?.contains(row) == true else {
+            self = .unavailable("Open the live patch to verify this address.")
+            return
+        }
+        let activate = highlight.fixture != row.id
+        if activate && (row.universe == nil || row.address == nil) {
+            self = .unavailable("No DMX address to highlight.")
+        } else if activate && highlight.suppressed {
+            self = .unavailable("Leave Blind or Preview to highlight.")
+        } else {
+            self = .ready(Action(type: "address_highlight", show_id: desk.show_id, row: row, active: activate))
+        }
+    }
 }
 
 // A single explicit, local copy. Never store desk credentials, commands or the original show.

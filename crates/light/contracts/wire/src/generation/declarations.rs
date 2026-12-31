@@ -971,6 +971,8 @@ fn iphone(config: &Config) -> Vec<String> {
         PhoneAttribute::decl(config),
         PhoneNumberedItem::decl(config),
         PhonePatchRow::decl(config),
+        AddressHighlightRequest::decl(config),
+        PhoneAddressHighlight::decl(config),
         PhonePreset::decl(config),
         PhonePlayback::decl(config),
         PhoneServerMessage::decl(config),

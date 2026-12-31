@@ -64,6 +64,7 @@ final class PatchImportTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory), [url.lastPathComponent])
         let data = try Data(contentsOf: url)
         let patch = try PatchImport.read(from: url)
+        XCTAssertNotNil(patch.showID)
         XCTAssertEqual(patch.showName, "Tour #2 & guests")
         XCTAssertEqual(patch.rows.map(\.id), [10, 10, 10, 10])
         XCTAssertEqual(patch.rows.map(\.instance), [0, 0, 1, 1])

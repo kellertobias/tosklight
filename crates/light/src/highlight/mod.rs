@@ -20,6 +20,10 @@ pub enum HighlightCommand {
         action: HighlightAction,
         publication: HighlightActionPublication,
     },
+    Target {
+        fixtures: Vec<FixtureId>,
+        active: bool,
+    },
     Status,
     Reconcile {
         source: String,
@@ -136,7 +140,7 @@ impl HighlightService {
     ) -> Result<HighlightResult, ActionError> {
         required_session(&envelope.context)?;
         let environment = ports.environment(&envelope.context)?;
-        let transition = self.transition(&envelope.context, &environment, &envelope.command);
+        let transition = self.transition(&envelope.context, &environment, &envelope.command)?;
         let selection_changed = if let Some(write) = transition.working_selection.as_ref() {
             let selection = ports.apply_selection(&envelope.context, write)?;
             self.registry
@@ -191,8 +195,27 @@ impl HighlightService {
         context: &ActionContext,
         environment: &HighlightEnvironment,
         command: &HighlightCommand,
-    ) -> HighlightTransition {
-        match command {
+    ) -> Result<HighlightTransition, ActionError> {
+        Ok(match command {
+            HighlightCommand::Target { fixtures, active } => self
+                .registry
+                .target(
+                    fixtures,
+                    *active,
+                    &environment.fixtures,
+                    &environment.groups,
+                    environment.output_suppressed,
+                )
+                .ok_or_else(|| {
+                    ActionError::new(
+                        ActionErrorKind::Conflict,
+                        if *active && environment.output_suppressed {
+                            "Leave Blind or Preview to highlight a fixture."
+                        } else {
+                            "Highlight or the fixture changed. Check the desk and try again."
+                        },
+                    )
+                })?,
             HighlightCommand::Action { action, .. } => self.registry.action_guarded(
                 context.desk_id,
                 *action,
@@ -207,7 +230,7 @@ impl HighlightService {
                 &environment.groups,
                 environment.output_suppressed,
             ),
-        }
+        })
     }
 }
 
@@ -243,7 +266,8 @@ const fn publishes_feedback(command: &HighlightCommand) -> bool {
         HighlightCommand::Action {
             publication: HighlightActionPublication::Standard,
             ..
-        } | HighlightCommand::Reconcile { .. }
+        } | HighlightCommand::Target { .. }
+            | HighlightCommand::Reconcile { .. }
     )
 }
 

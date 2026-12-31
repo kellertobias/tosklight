@@ -1,8 +1,12 @@
-//! DMX paperwork for a paired phone, independent of the current selection or output state.
+//! DMX paperwork and live fixture identification for a paired phone.
 use light_fixture::{PatchPolicy, PatchedFixture, SplitPatch};
 use light_wire::v2::iphone_live::PhonePatchRow;
 
-pub(super) fn append_rows(rows: &mut Vec<PhonePatchRow>, id: u32, fixture: &PatchedFixture) {
+pub(in crate::runtime) fn append_rows(
+    rows: &mut Vec<PhonePatchRow>,
+    id: u32,
+    fixture: &PatchedFixture,
+) {
     let definition = &fixture.definition;
     if fixture.virtual_fixture_number.is_some() || definition.patch_policy() != PatchPolicy::Dmx {
         return;

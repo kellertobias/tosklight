@@ -32,24 +32,25 @@ enum PatchImport {
         guard sqlite3_exec(database, "PRAGMA trusted_schema=OFF", nil, nil, nil) == SQLITE_OK
         else { throw Failure.unreadable }
         do {
-            try validate(database)
+            let showID = try validate(database)
             let rows = try rows(in: database)
             guard !rows.isEmpty else { throw Failure.empty }
             return OfflinePatch(showName: url.deletingPathExtension().lastPathComponent,
-                                savedAt: Date(), rows: rows)
+                                savedAt: Date(), rows: rows, showID: showID)
         } catch is DecodingError {
             throw Failure.invalid
         }
     }
 
-    private static func validate(_ db: OpaquePointer) throws {
+    private static func validate(_ db: OpaquePointer) throws -> UUID {
         let version = try Query(db, "SELECT version FROM schema_info")
         guard try version.next() else { throw Failure.unreadable }
         let format = sqlite3_column_int(version.statement, 0)
         guard (1...14).contains(format), try !version.next() else { throw Failure.unsupported }
         let identity = try Query(db, "SELECT value FROM metadata WHERE key='show_id' AND EXISTS (SELECT 1 FROM metadata WHERE key='name')")
-        guard try identity.next(), UUID(uuidString: String(decoding: try identity.data(), as: UTF8.self)) != nil
+        guard try identity.next(), let id = UUID(uuidString: String(decoding: try identity.data(), as: UTF8.self))
         else { throw Failure.unreadable }
+        return id
     }
 
     private static func rows(in db: OpaquePointer) throws -> [PatchRow] {

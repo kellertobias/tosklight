@@ -53,7 +53,8 @@ final class RemoteTests: XCTestCase {
 
     func testControlUpdatesRequireMatchingSnapshotAndRetainLists() throws {
         let state = ControlState(show_id: identity, selected: [4], command: "4", values: ["pan": -22],
-                                 ranges: ["pan": [-270, 270]], locked: false, preload: true)
+                                 ranges: ["pan": [-270, 270]], locked: false, preload: true,
+                                 address_highlight: AddressHighlight(fixture: 7, suppressed: true))
         XCTAssertThrowsError(try state.applying(to: nil))
         func snapshot(_ id: UUID) -> Snapshot {
             Snapshot(show_id: id, show_name: "Test", fixtures: [NumberedItem(id: 4, name: "Spot")], patch: [],
@@ -67,5 +68,45 @@ final class RemoteTests: XCTestCase {
         XCTAssertEqual(updated.fixtures.first?.name, "Spot")
         XCTAssertEqual(updated.limits("pan"), -270...270)
         XCTAssertTrue(updated.preload)
+        XCTAssertEqual(updated.address_highlight?.fixture, 7)
+        XCTAssertEqual(updated.address_highlight?.suppressed, true)
+    }
+
+    func testAddressHighlightUsesLiveTargetAndExactShowAndPatch() throws {
+        func row(_ address: Int?) -> PatchRow {
+            PatchRow(id: 7, name: "Spot", fixture_type: "Mover", mode: "Standard",
+                     instance: 1, split: 2, universe: 3, address: address, footprint: 16)
+        }
+        let spot = row(13)
+        func desk(_ fixture: Int? = nil, locked: Bool = false, suppressed: Bool = false,
+                  address: Int? = 13) -> Snapshot {
+            Snapshot(show_id: identity, show_name: "Test", fixtures: [], patch: [row(address)],
+                     groups: [], presets: [], playbacks: [], selected: [7], command: "", values: [:],
+                     ranges: [:], locked: locked, preload: suppressed,
+                     address_highlight: AddressHighlight(fixture: fixture, suppressed: suppressed))
+        }
+        func request(_ state: Snapshot?, _ entry: PatchRow, _ id: UUID?) -> Action? {
+            guard case let .ready(action) = HighlightButton(row: entry, showID: id, desk: state) else { return nil }
+            return action
+        }
+        let action = try XCTUnwrap(request(desk(3), spot, identity))
+        let frame = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(action)) as? [String: Any])
+        XCTAssertEqual(frame["type"] as? String, "address_highlight")
+        XCTAssertEqual(frame["show_id"] as? String, identity.uuidString)
+        XCTAssertEqual(frame["active"] as? Bool, true)
+        XCTAssertEqual((frame["row"] as? [String: Any])?["instance"] as? Int, 1)
+        XCTAssertEqual(action.row, spot)
+        XCTAssertEqual(request(desk(7), spot, identity)?.active, false)
+        XCTAssertEqual(request(desk(7, suppressed: true), spot, identity)?.active, false)
+        XCTAssertNil(request(nil, spot, identity))
+        XCTAssertNil(request(desk(), spot, nil))
+        XCTAssertNil(request(desk(), spot, UUID()))
+        XCTAssertNil(request(desk(), row(23), identity))
+        XCTAssertNil(request(desk(address: nil), row(nil), identity))
+        XCTAssertNil(request(desk(locked: true), spot, identity))
+        XCTAssertNil(request(desk(suppressed: true), spot, identity))
+        var older = desk()
+        older.address_highlight = nil
+        XCTAssertNil(request(older, spot, identity))
     }
 }

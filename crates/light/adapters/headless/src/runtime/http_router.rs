@@ -134,6 +134,7 @@ fn media_and_output_routes() -> Router<AppState> {
         )
         .route("/api/v2/output/highlight", get(highlight_status))
         .route("/api/v2/output/highlight/actions", post(highlight_action))
+        .route("/api/v2/output/highlight/address", post(address_highlight))
         .route(
             "/api/v2/output/patch-preview-highlight",
             post(patch_preview_highlight),

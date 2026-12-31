@@ -53,6 +53,75 @@ pub(super) async fn highlight_action(
     Ok(Json(highlight))
 }
 
+pub(super) async fn address_highlight(
+    State(state): State<AppState>,
+    show: ShowContext,
+    desk: DeskContext,
+    headers: HeaderMap,
+    TolerantJson(request): TolerantJson<light_wire::v2::iphone_live::AddressHighlightRequest>,
+) -> Result<Json<HighlightState>, ApiError> {
+    let session = session_for_desk(&state, &headers, &desk)?;
+    run_highlight_http_interaction(
+        &state,
+        &session,
+        ProgrammingLockPolicy::RequireUnlocked,
+        move |state, session| {
+            show.resolve_writable(state)?;
+            apply_address_highlight(
+                state,
+                session,
+                &programming_context(session, ActionSource::Http, None),
+                request,
+            )
+        },
+    )
+    .await
+    .map(Json)
+}
+
+/// Resolve the exact block under the same interaction gate as HIGH. Copies and
+/// splits share the selection and look of their logical fixture.
+pub(super) fn apply_address_highlight(
+    state: &AppState,
+    session: &Session,
+    context: &light_application::ActionContext,
+    request: light_wire::v2::iphone_live::AddressHighlightRequest,
+) -> Result<HighlightState, ApiError> {
+    let row = request.row;
+    if row.id == 0 {
+        return Err(ApiError::bad_request("row.id must be positive"));
+    }
+    let snapshot = state.output.snapshot();
+    let fixture = command_parse::fixture_by_number(&snapshot.fixtures, row.id)
+        .ok_or_else(|| ApiError::not_found("fixture"))?;
+    let mut rows = Vec::new();
+    iphone_live::patch::append_rows(&mut rows, row.id, fixture);
+    if !rows.contains(&row) {
+        return Err(ApiError::conflict(
+            "The patch has changed. Check the live address.",
+        ));
+    }
+    if request.active && (row.universe.is_none() || row.address.is_none()) {
+        return Err(ApiError::conflict("This fixture address is unpatched."));
+    }
+    let command = HighlightCommand::Target {
+        fixtures: command_parse::selectable_fixture_ids(fixture),
+        active: request.active,
+    };
+    let ports = highlight_service_adapter::HeadlessHighlightPorts::new(state, session);
+    state
+        .highlight
+        .handle(
+            ActionEnvelope {
+                context: context.clone(),
+                command,
+            },
+            &ports,
+        )
+        .map(|result| result.state)
+        .map_err(highlight_service_adapter::api_error)
+}
+
 pub(super) fn highlight_action_from_wire(
     action: light_wire::v2::output_control::HighlightAction,
 ) -> HighlightAction {

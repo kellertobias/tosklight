@@ -204,6 +204,10 @@ impl HighlightResource {
         self.include_patch_previews(self.registry.output_fixtures())
     }
 
+    pub(in crate::runtime) fn whole_target(&self) -> Vec<light_core::FixtureId> {
+        self.registry.whole_target()
+    }
+
     pub(in crate::runtime) fn output_layers(&self) -> Vec<light_programmer::HighlightOutputLayer> {
         self.include_patch_preview_layers(self.registry.output_layers())
     }

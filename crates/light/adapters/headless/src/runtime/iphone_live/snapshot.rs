@@ -35,7 +35,8 @@ impl Projection {
                     self.presets = None;
                 }
             }
-            ProgrammingInteractionChanged { .. }
+            HighlightChanged { .. }
+            | ProgrammingInteractionChanged { .. }
             | ProgrammingValuesChanged { .. }
             | ProgrammingCaptureModeChanged { .. }
             | ProgrammingPreloadValuesChanged { .. }
@@ -121,10 +122,24 @@ impl Projection {
         let (values, ranges) = readouts(state, &snapshot, &programmer, &mut catalog.limits);
         let locked = read_desk_lock(state).locked;
         let preload = programmer.blind;
+        let target = state.highlight.whole_target();
+        let fixture = target
+            .first()
+            .and_then(|id| catalog.numbers.get(id))
+            .copied()
+            .filter(|id| {
+                command_parse::fixture_by_number(&snapshot.fixtures, *id)
+                    .is_some_and(|fixture| command_parse::selectable_fixture_ids(fixture) == target)
+            });
+        let address_highlight = PhoneAddressHighlight {
+            fixture,
+            suppressed: programmer.blind || programmer.preview,
+        };
         if !full {
             return Ok(PhoneServerMessage::State {
                 show_id: show.id.0,
                 selected,
+                address_highlight,
                 command,
                 values,
                 ranges,
@@ -145,6 +160,7 @@ impl Projection {
                 .unwrap_or_default(),
             playbacks: self.playbacks.clone(),
             selected,
+            address_highlight,
             command,
             values,
             ranges,

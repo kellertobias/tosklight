@@ -24,7 +24,35 @@ pub(super) async fn dispatch(
     }
     check_session(state, session)?;
     let value_edit = matches!(frame.action, PhoneAction::Value { .. });
-    let action = to_live_action(state, session, frame.action, &frame.request_id)?;
+    let action = match resolve(state, session, frame.action, &frame.request_id)? {
+        Gesture::AddressHighlight(request) => {
+            let state = state.clone();
+            let session = session.clone();
+            return tokio::task::spawn_blocking(move || {
+                let _permit = _active;
+                check_session(&state, &session)?;
+                let context = programming_context(
+                    &session,
+                    light_application::ActionSource::UserInterface,
+                    Some(&frame.request_id),
+                );
+                run_programming_interaction(
+                    &state,
+                    &session,
+                    &context,
+                    "iphone",
+                    ProgrammingLockPolicy::RequireUnlocked,
+                    || apply_address_highlight(&state, &session, &context, request),
+                )
+                .and_then(|result| result.output)
+                .map(|_| ())
+                .map_err(|error| error.message)
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        }
+        Gesture::Live(action) => action,
+    };
     let response = ws_dispatch::dispatch_live_action_live(
         state,
         session,
@@ -73,13 +101,21 @@ fn execute(value: String) -> Result<LiveAction, String> {
     ))
 }
 
-fn to_live_action(
+enum Gesture {
+    Live(LiveAction),
+    AddressHighlight(AddressHighlightRequest),
+}
+
+fn resolve(
     state: &AppState,
     session: &Session,
     action: PhoneAction,
     request_id: &str,
-) -> Result<LiveAction, String> {
+) -> Result<Gesture, String> {
     match action {
+        PhoneAction::AddressHighlight(request) => {
+            return Ok(Gesture::AddressHighlight(request));
+        }
         PhoneAction::Command { text } => execute(text),
         PhoneAction::Key { key } if key == "full" => {
             let line = state
@@ -115,7 +151,8 @@ fn to_live_action(
                     format!("+ {id}")
                 } else {
                     format!("FIXTURE {id}")
-                });
+                })
+                .map(Gesture::Live);
             }
             let selection = state
                 .programming
@@ -170,7 +207,9 @@ fn to_live_action(
                 PhoneAttribute::Dimmer => "AT",
                 PhoneAttribute::Pan => "AT POSITION",
                 PhoneAttribute::Tilt => "AT POSITION DIV",
-                PhoneAttribute::Zoom => return zoom(state, session, request_id, value, relative),
+                PhoneAttribute::Zoom => {
+                    return zoom(state, session, request_id, value, relative).map(Gesture::Live);
+                }
                 PhoneAttribute::Focus => "AT FOCUS",
             };
             // A single minus is relative in the desk grammar.
@@ -212,6 +251,7 @@ fn to_live_action(
             }))
         }
     }
+    .map(Gesture::Live)
 }
 
 fn keypad(key: &str) -> Result<CommandKey, String> {

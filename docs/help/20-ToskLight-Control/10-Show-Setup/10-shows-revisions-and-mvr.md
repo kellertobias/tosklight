@@ -96,14 +96,18 @@ To disconnect a phone and prevent it reconnecting, open **Show > iPhone Remote**
 
 If discovery fails, check **Local Network** access in iPhone Settings, Wi-Fi client isolation and Bonjour (mDNS). The QR code also carries the desk’s private network addresses. On a standard installation allow TCP port 25000 between the phone and the desk on the lighting network.
 
-## Address fixtures offline with an iPhone
+## Address fixtures with an iPhone
 
-Tap **DMX** on the phone. The patch and DIP calculator work without a desk connection. Neither tool changes the show or sends DMX.
+Tap **DMX** on the phone. The patch and DIP calculator work without a desk connection. Browsing addresses and calculating switch positions leave the desk unchanged.
 
 - **Save offline** copies the connected desk’s patch onto the phone. Open **Saved on phone** to check the show name and save time. Save again after patch changes.
 - **Open .show** reads an exported ToskLight show from Files. Download it to the phone before leaving Wi-Fi. Only the address list is saved. A successful import replaces the previous offline copy.
 - Search by fixture number, name, model or address (for example `2.013`), or filter by universe. Copies and separately addressed splits have their own entries. Unpatched fixtures have no switch setting.
 - Tap an entry to see the universe, start address, channel range and DIP switches. **Previous** and **Next** follow the filtered list. The trash button removes the copy from the phone. Revoking the phone at the desk cannot erase an offline copy.
+
+When connected, tap **Highlight** on a fixture’s address page to select it on the desk and turn on its temporary Highlight look. This can change live DMX. Copies and splits share the same logical fixture. **Previous** and **Next** only browse. Tap **Highlight** on another fixture to move the look, or **Highlight off** on the highlighted fixture to release it. The fixture stays selected. Closing the page leaves Highlight under desk control.
+
+A saved address can control the desk only when the show and patch entry match. Use **Live desk** if the saved copy is out of date. To start Highlight, use a patched address with the desk unlocked and outside Blind or Preview.
 
 For a loose fixture, choose **DIP calculator** and enter its start address. **+** and **−** step one address at a time. Follow the fixture’s ON marking. The top numbers identify switches 1–9 and the lower numbers show their weights. For address 13, turn on switches 1, 3 and 4 (1 + 4 + 8).
 

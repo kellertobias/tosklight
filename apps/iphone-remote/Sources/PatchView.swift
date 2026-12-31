@@ -102,11 +102,11 @@ struct AddressTools: View {
             }
             if source == .desk, let current, let rows = current.patch {
                 patchHeader(current.show_name, subtitle: "Live desk · \(rows.count) entries", live: true)
-                PatchList(rows: rows, query: $query, convention: $convention)
+                PatchList(rows: rows, showID: current.show_id, query: $query, convention: $convention)
                     .id(current.show_id)
             } else if let saved {
                 patchHeader(saved.showName, subtitle: "Offline copy · " + saved.savedAt.formatted(date: .abbreviated, time: .shortened), live: false)
-                PatchList(rows: saved.rows, query: $query, convention: $convention)
+                PatchList(rows: saved.rows, showID: saved.showID, query: $query, convention: $convention)
                     .id(saved.savedAt)
             } else {
                 ContentUnavailableView {
@@ -155,7 +155,7 @@ struct AddressTools: View {
         case .open: importing = true
         case .save:
             guard let current, let rows = current.patch else { return }
-            let copy = OfflinePatch(showName: current.show_name, savedAt: Date(), rows: rows)
+            let copy = OfflinePatch(showName: current.show_name, savedAt: Date(), rows: rows, showID: current.show_id)
             Task {
                 await modify("Saving patch…", selectSaved: true) {
                     try PatchStore.local.save(copy)
@@ -188,6 +188,7 @@ struct AddressTools: View {
 
 private struct PatchList: View {
     let rows: [PatchRow]
+    let showID: UUID?
     @Binding var query: String
     @Binding var convention: DIPConvention
     @State private var universe: Int?
@@ -229,7 +230,7 @@ private struct PatchList: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationDestination(isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) {
             if let detail {
-                PatchDetail(rows: visible, initial: detail, convention: $convention)
+                PatchDetail(rows: visible, showID: showID, initial: detail, convention: $convention)
             }
         }
     }
@@ -237,11 +238,13 @@ private struct PatchList: View {
 
 struct PatchDetail: View {
     let rows: [PatchRow]
+    let showID: UUID?
     @State private var key: String
     @Binding var convention: DIPConvention
 
-    init(rows: [PatchRow], initial: PatchRow, convention: Binding<DIPConvention>) {
+    init(rows: [PatchRow], showID: UUID?, initial: PatchRow, convention: Binding<DIPConvention>) {
         self.rows = rows
+        self.showID = showID
         _key = State(initialValue: initial.key)
         _convention = convention
     }
@@ -279,6 +282,7 @@ struct PatchDetail: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
+                AddressHighlightButton(row: row, showID: showID)
                 HStack {
                     Button("Previous") { if index > 0 { key = rows[index-1].key } }.buttonStyle(DeskButton()).disabled(index == 0)
                     Text("\(index+1) / \(rows.count)").font(.caption.monospacedDigit()).fixedSize()
@@ -289,5 +293,30 @@ struct PatchDetail: View {
         }
         .navigationTitle("Fixture address").navigationBarTitleDisplayMode(.inline)
         .padding(15).background(Color.base.ignoresSafeArea())
+    }
+}
+
+private struct AddressHighlightButton: View {
+    @EnvironmentObject private var remote: Remote
+    let row: PatchRow
+    let showID: UUID?
+
+    var body: some View {
+        switch HighlightButton(row: row, showID: showID, desk: remote.snapshot) {
+        case .unavailable(let reason):
+            Label(reason, systemImage: "lightbulb.slash")
+                .font(.footnote).foregroundStyle(Color.soft)
+        case .ready(let action):
+            let on = action.active == false
+            if let error = remote.problem {
+                Text(error).font(.footnote).foregroundStyle(Color.amber)
+            }
+            Button { remote.send(action) } label: {
+                Label(on ? "Highlight off" : "Highlight", systemImage: on ? "lightbulb.fill" : "lightbulb")
+            }
+            .buttonStyle(DeskButton(fill: on ? .amber : .raised, ink: on ? .black : .white))
+            .disabled(!remote.enabled)
+            .accessibilityHint(on ? "Turn off desk Highlight" : "Select and highlight fixture \(row.id) on the desk")
+        }
     }
 }

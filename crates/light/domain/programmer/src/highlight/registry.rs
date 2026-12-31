@@ -105,6 +105,67 @@ impl HighlightRegistry {
         transition
     }
 
+    /// The full frozen HIGH basis, independent of Programmer changes, temporary output
+    /// suppression and Patch Preview. A stepped look cannot be released as a single lamp.
+    pub fn whole_target(&self) -> Vec<FixtureId> {
+        let runtime = self.runtime.lock();
+        let operator = &runtime.operator;
+        if operator.active && !operator.stepping {
+            operator.remembered.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Retarget HIGH directly, without projecting an intermediate Off or operating on
+    /// the previous Programmer selection. Explicit targets are not repeated key presses.
+    pub fn target(
+        &self,
+        fixtures: &[FixtureId],
+        active: bool,
+        valid_fixtures: &[HighlightFixture],
+        groups: &HashMap<String, GroupDefinition>,
+        capture_only: bool,
+    ) -> Option<HighlightTransition> {
+        if fixtures.is_empty()
+            || (active && capture_only)
+            || !fixtures
+                .iter()
+                .all(|id| valid_fixtures.iter().any(|item| item.fixture_id == *id))
+        {
+            return None;
+        }
+        let mut runtime = self.runtime.lock();
+        let operator = &mut runtime.operator;
+        let context = ActionContext {
+            valid_fixtures,
+            groups,
+            capture_only,
+        };
+        let write = if active {
+            let write = super::operations::static_selection(fixtures.to_vec());
+            *operator = OperatorState {
+                remembered: write.selected.clone(),
+                remembered_expression: write.expression.clone(),
+                ..Default::default()
+            };
+            apply_action(operator, HighlightAction::On, &context);
+            Some(write)
+        } else {
+            if !operator.active || operator.stepping || operator.remembered != fixtures {
+                return None;
+            }
+            apply_action(operator, HighlightAction::Off, &context);
+            None
+        };
+        Some(build_transition(
+            operator,
+            valid_fixtures,
+            capture_only,
+            write,
+        ))
+    }
+
     pub fn status(
         &self,
         current_selection: &ProgrammerSelection,
