@@ -65,17 +65,18 @@ export async function createDirectShow(
 	await useIntentColor(api, show.id, Boolean(options.overflow));
 	if (options.overflow) await saveOverflowProfile(api);
 	const patch = new BrowserPatch(api, page, desk);
-	for (const rig of DIRECT_RIG) await patch.via.api.add({ ...rig });
-	if (options.overflow)
-		for (const number of [201, 202])
-			await patch.via.api.add({
-				number,
-				name: `Overflow X${number - 200}`,
-				manufacturer: OVERFLOW_PROFILE.manufacturer,
-				profile: OVERFLOW_PROFILE.name,
-				mode: OVERFLOW_PROFILE.mode,
-				address: `2.${(number - 201) * 20 + 1}`,
-			});
+	const overflow = options.overflow ? [201, 202] : [];
+	await patch.via.api.addMany([
+		...DIRECT_RIG,
+		...overflow.map((number) => ({
+			number,
+			name: `Overflow X${number - 200}`,
+			manufacturer: OVERFLOW_PROFILE.manufacturer,
+			profile: OVERFLOW_PROFILE.name,
+			mode: OVERFLOW_PROFILE.mode,
+			address: `2.${(number - 201) * 20 + 1}`,
+		})),
+	]);
 	const ids = Object.fromEntries(
 		(await api.patch()).fixtures.map((fixture) => [fixture.fixture_number, fixture.fixture_id]),
 	);

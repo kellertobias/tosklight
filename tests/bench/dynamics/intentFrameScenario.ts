@@ -59,9 +59,10 @@ export async function arrangeRig(
 	});
 	await api.openShow(show.id, { transition: "hold_current" });
 	await expect.poll(() => activeShow(api).then((active) => active?.id)).toBe(show.id);
+	const library = await readLibrary(api);
 	await patchFixtures(
 		api,
-		await Promise.all(fixtures.map((fixture) => fixtureInput(api, crypto.randomUUID(), fixture))),
+		fixtures.map((fixture) => libraryFixture(library, crypto.randomUUID(), fixture)),
 	);
 	const ids = Object.fromEntries(
 		(await api.patch()).fixtures.map((fixture) => [fixture.fixture_number, fixture.fixture_id]),
@@ -92,7 +93,11 @@ export async function activeShow(api: ApiDriver) {
 
 /** The Patch row of one library fixture; reusing `fixtureId` replaces that fixture's type. */
 export async function fixtureInput(api: ApiDriver, fixtureId: string, fixture: RigFixture) {
-	const library = await api.request<{
+	return libraryFixture(await readLibrary(api), fixtureId, fixture);
+}
+
+function readLibrary(api: ApiDriver) {
+	return api.request<{
 		profiles: Array<{
 			id: string;
 			revision: number;
@@ -101,6 +106,13 @@ export async function fixtureInput(api: ApiDriver, fixtureId: string, fixture: R
 			modes: Array<{ id: string; name: string }>;
 		}>;
 	}>("GET", "/api/v2/fixture-library/profiles");
+}
+
+function libraryFixture(
+	library: Awaited<ReturnType<typeof readLibrary>>,
+	fixtureId: string,
+	fixture: RigFixture,
+) {
 	const profile = library.profiles.find(
 		(candidate) =>
 			candidate.manufacturer === fixture.manufacturer && candidate.name === fixture.profile,

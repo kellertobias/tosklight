@@ -42,9 +42,15 @@ async function arrange(
 	const show = await api.createShow<{ id: string }>({ name: `TYPED-FAMILY ${label} ${crypto.randomUUID()}` });
 	await api.openShow(show.id, { transition: "hold_current" });
 	const patch = new BrowserPatch(api, page, desk);
-	for (const [index, address] of RGB_ADDRESSES.entries())
-		await patch.via.api.add({ number: index + 1, name: `RGB ${index + 1}`, ...RGB, address: `1.${address}` });
-	await patch.via.api.add({ number: 4, name: "Spot", ...SPOT, address: "1.31" });
+	await patch.via.api.addMany([
+		...RGB_ADDRESSES.map((address, index) => ({
+			number: index + 1,
+			name: `RGB ${index + 1}`,
+			...RGB,
+			address: `1.${address}`,
+		})),
+		{ number: 4, name: "Spot", ...SPOT, address: "1.31" },
+	]);
 	const ids = Object.fromEntries(
 		(await api.patch()).fixtures.map((fixture) => [fixture.fixture_number, fixture.fixture_id]),
 	);
