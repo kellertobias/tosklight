@@ -22,6 +22,7 @@ fn automation_page(family: &str, id: Uuid) -> serde_json::Value {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

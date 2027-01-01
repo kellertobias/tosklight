@@ -352,6 +352,7 @@ fn install_timecode_playbacks(state: &AppState, timecode_id: light_playback::Tim
         color: "#8f3541".into(),
         flash_release: light_playback::FlashReleaseMode::default(),
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };
@@ -409,6 +410,7 @@ fn install_timecode_playbacks(state: &AppState, timecode_id: light_playback::Tim
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::default(),
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

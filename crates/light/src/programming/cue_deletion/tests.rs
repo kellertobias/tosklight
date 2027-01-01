@@ -304,6 +304,7 @@ fn seed_show(store: &ShowStore, cue_list_id: CueListId, cue_count: usize) {
         color: "#20c997".into(),
         flash_release: FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

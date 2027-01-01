@@ -449,6 +449,7 @@ fn playback(fixture_footprint: u16) -> (CueList, PlaybackDefinition) {
         color: "#20c997".into(),
         flash_release: FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

@@ -108,6 +108,7 @@ export function decodePlaybackBody(
 			path,
 			false,
 		),
+		ignore_preload_fade: optionalBoolean(playback, "ignore_preload_fade", path, false),
 		presentation_icon: optionalNullableString(
 			playback,
 			"presentation_icon",

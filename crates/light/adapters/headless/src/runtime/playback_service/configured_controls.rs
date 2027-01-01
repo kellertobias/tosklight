@@ -271,6 +271,7 @@ mod tests {
             color: "#fff".into(),
             flash_release: light_playback::FlashReleaseMode::ReleaseAll,
             protect_from_swap: false,
+            ignore_preload_fade: false,
             presentation_icon: None,
             presentation_image: None,
         }

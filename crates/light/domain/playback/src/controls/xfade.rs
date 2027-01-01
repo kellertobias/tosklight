@@ -214,13 +214,13 @@ impl PlaybackEngine {
         fallback_millis: u64,
         previous: Option<PlaybackPreloadTimingState>,
     ) -> Result<PlaybackMutation<()>, String> {
-        if !matches!(
-            self.definition(identity)
-                .map(|definition| &definition.target),
-            Some(PlaybackTarget::CueList { .. })
-        ) {
-            return Err("preload timing is available only for Cuelist playbacks".into());
-        }
+        let definition = self
+            .definition(identity)
+            .filter(|definition| matches!(definition.target, PlaybackTarget::CueList { .. }))
+            .ok_or("preload timing is available only for Cuelist playbacks")?;
+        // Some(0) suppresses both Programmer Fade and the ordinary Cue Fade
+        // fallback. Explicit Cue and per-value times still win in resolution.
+        let fallback_millis = definition.preload_fade_fallback(fallback_millis);
         let key = self.runtime_key(identity)?;
         let durable = self.active.get_mut(&key).is_some_and(|playback| {
             apply_active_preload_timing(playback, action, started_at, fallback_millis, previous)

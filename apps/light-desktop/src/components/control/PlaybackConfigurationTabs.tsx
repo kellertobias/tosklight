@@ -416,6 +416,7 @@ export function PlaybackBehaviorTab({
 	draft,
 	dynamics,
 	cueListBehavior,
+	onIgnorePreloadFadeChange,
 	onCueListBehaviorChange,
 	onDraftChange,
 }: {
@@ -425,6 +426,7 @@ export function PlaybackBehaviorTab({
 		auto_off_at_zero: boolean;
 		auto_off_flash_release: boolean;
 	} | null;
+	onIgnorePreloadFadeChange: (ignore: boolean) => void;
 	onCueListBehaviorChange: (
 		value: {
 			auto_off_at_zero: boolean;
@@ -446,6 +448,14 @@ export function PlaybackBehaviorTab({
 		<FormLayout labelPlacement="side">
 			{cueList ? (
 				<>
+					<SwitchField
+						label="Ignore Preload GO fade"
+						offLabel="Use Programmer Fade"
+						onLabel="Snap on GO"
+						description="On this playback, cues without an explicit fade snap on Preload GO. Stored times still apply."
+						checked={Boolean(draft.ignore_preload_fade)}
+						onChange={(event) => onIgnorePreloadFadeChange(event.target.checked)}
+					/>
 					{cueListBehavior && (
 						<>
 							<PlaybackAutoOffSettings

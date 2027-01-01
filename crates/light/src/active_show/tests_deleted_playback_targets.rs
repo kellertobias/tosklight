@@ -71,6 +71,7 @@ fn seed_assignment(rig: &TestRig, target: PlaybackTarget) {
         color: "#20c997".into(),
         flash_release: Default::default(),
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

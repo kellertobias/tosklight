@@ -32,6 +32,7 @@ fn preload_test_playback(
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     }
@@ -76,6 +77,7 @@ fn preload_atomicity_test_snapshot() -> EngineSnapshot {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };
@@ -164,6 +166,7 @@ fn matter_test_snapshot() -> EngineSnapshot {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };
@@ -473,7 +476,7 @@ fn staged_preload_applies_solo_without_mutating_the_source_engine() {
     }];
     let commands = preload_batch_commands(&pending).unwrap();
     let prepared = state.output.prepare_playback_batch(&commands, chrono::Utc::now(), 0).unwrap();
-    let actions = staged_preload_actions(&pending, &prepared);
+    let actions = staged_preload_actions(&pending, &prepared, 0);
     let unchanged = state.output.playback_runtime();
     assert!(unchanged.iter().any(|runtime| runtime.playback_address == Some(second) && runtime.enabled));
     assert!(unchanged.iter().all(|runtime| runtime.playback_address != Some(first)));

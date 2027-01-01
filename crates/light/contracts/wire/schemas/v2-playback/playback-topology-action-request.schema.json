@@ -2477,6 +2477,12 @@
         "has_fader": {
           "type": "boolean"
         },
+        "ignore_preload_fade": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "name": {
           "type": "string",
           "maxLength": 80,

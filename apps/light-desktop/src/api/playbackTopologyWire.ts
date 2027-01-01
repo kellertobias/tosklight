@@ -185,6 +185,7 @@ function encodePlayback(playback: PlaybackDefinition) {
 		color: playback.color ?? "#20c997",
 		flash_release: playback.flash_release ?? "release_all",
 		protect_from_swap: playback.protect_from_swap ?? false,
+		...(playback.ignore_preload_fade == null ? {} : { ignore_preload_fade: playback.ignore_preload_fade }),
 		presentation_icon: playback.presentation_icon ?? null,
 		presentation_image: playback.presentation_image ?? null,
 	};

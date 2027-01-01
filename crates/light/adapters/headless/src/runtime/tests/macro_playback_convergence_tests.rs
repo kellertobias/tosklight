@@ -251,6 +251,7 @@ fn install_macro_playback(state: &AppState, macro_id: Uuid) {
                         color: "#8f3541".into(),
                         flash_release: light_playback::FlashReleaseMode::default(),
                         protect_from_swap: false,
+                        ignore_preload_fade: false,
                         presentation_icon: None,
                         presentation_image: None,
                     },

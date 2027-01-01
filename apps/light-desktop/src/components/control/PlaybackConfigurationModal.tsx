@@ -247,6 +247,7 @@ export function PlaybackConfigurationDialog({
 			onSpecialChange={chooseSpecial}
 			onPresentationChange={setPresentation}
 			onDraftChange={next => setDraft(tab === "function" ? next : followTab(next,tab,false))}
+			onIgnorePreloadFadeChange={ignore_preload_fade => setDraft({ ...draft, ignore_preload_fade })}
 			onCueListBehaviorChange={value => {
 				setDraft(followTab(draft,"behavior",false));
 				setCueListBehavior(value);
@@ -296,6 +297,7 @@ type DialogViewProps = {
 	) => void;
 	onPresentationChange: (value: "label" | "icon" | "image") => void;
 	onDraftChange: (draft: PlaybackDefinition) => void;
+	onIgnorePreloadFadeChange: (ignore: boolean) => void;
 	onCueListBehaviorChange: (value: CueListBehavior) => void;
 };
 
@@ -426,6 +428,7 @@ function PlaybackConfigurationDialogView(props: DialogViewProps) {
 											draft={draft}
 											dynamics={dynamics}
 											cueListBehavior={cueListBehavior}
+											onIgnorePreloadFadeChange={props.onIgnorePreloadFadeChange}
 											onCueListBehaviorChange={onCueListBehaviorChange}
 											onDraftChange={onDraftChange}
 										/>
@@ -635,6 +638,7 @@ export function normalizePlaybackTopology(
 		color: playback.color ?? "#20c997",
 		flash_release: playback.flash_release ?? "release_all",
 		protect_from_swap: Boolean(playback.protect_from_swap),
+		ignore_preload_fade: playback.target.type === "cue_list" && Boolean(playback.ignore_preload_fade),
 	};
 }
 

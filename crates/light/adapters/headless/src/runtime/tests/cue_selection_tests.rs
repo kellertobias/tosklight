@@ -51,6 +51,7 @@ fn cue_selection_snapshot(list_id: light_core::CueListId) -> EngineSnapshot {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

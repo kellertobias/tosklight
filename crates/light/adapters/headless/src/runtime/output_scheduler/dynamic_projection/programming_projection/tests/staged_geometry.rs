@@ -749,6 +749,7 @@ pub(super) fn test_playback(
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     }
@@ -1018,6 +1019,7 @@ fn hybrid_retains_final_move_in_black_underlay_when_scalar_intensity_changes_pos
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

@@ -38,7 +38,8 @@ pub(super) fn prepare_preload_commit<'a>(
     )?;
     let identities = changed_identities(&prepared_playback);
     let before = read_projections(state, &context, &identities)?;
-    let staged_actions = staged_preload_actions(&pending, &prepared_playback);
+    let staged_actions =
+        staged_preload_actions(&pending, &prepared_playback, programmer_fade_millis);
     Ok(PreparedPreloadCommit {
         timecodes,
         pending,

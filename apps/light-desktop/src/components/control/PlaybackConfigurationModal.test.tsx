@@ -1168,6 +1168,43 @@ it.each(["macro", "timecode"] as const)(
 
 describe("per-function playback defaults", () => {
 	const press = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
+	it("keeps the Preload GO override on this playback without unlinking or changing defaults", async () => {
+		const follow_defaults = { behavior: true, layout: true };
+		show({ ...base, follow_defaults });
+		press("Behavior");
+		const toggle = screen.getByRole("switch", { name: "Ignore Preload GO fade" });
+		expect(toggle).not.toBeChecked();
+		fireEvent.click(toggle);
+		expect(toggle).toBeChecked();
+		fireEvent.click(toggle);
+		expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+		fireEvent.click(toggle);
+		press("Set default");
+		press("Save default");
+		await waitFor(() => expect(mocks.saveDefault).toHaveBeenCalledOnce());
+		expect(mocks.saveDefault.mock.calls[0][0]).not.toHaveProperty("ignore_preload_fade");
+		press("Revert to default");
+		expect(toggle).toBeChecked();
+		press("Apply");
+		await waitFor(() => expect(mocks.savePlaybackSlot).toHaveBeenCalledWith(
+			2, 4, expect.objectContaining({ ignore_preload_fade: true, follow_defaults }),
+		));
+		expect(mocks.saveCueList).not.toHaveBeenCalled();
+	});
+	it("drops the Preload GO override when reassigning to a Group Master", async () => {
+		show({ ...base, ignore_preload_fade: true });
+		press("Behavior");
+		expect(screen.getByRole("switch", { name: "Ignore Preload GO fade" })).toBeChecked();
+		press("Function");
+		fireEvent.click(screen.getByRole("radio", { name: "Group Master" }));
+		fireEvent.click(screen.getByRole("radio", { name: "1 Front Wash" }));
+		press("Behavior");
+		expect(screen.queryByRole("switch", { name: "Ignore Preload GO fade" })).toBeNull();
+		press("Apply");
+		await waitFor(() => expect(mocks.savePlaybackSlot).toHaveBeenCalledWith(
+			2, 4, expect.objectContaining({ ignore_preload_fade: false }),
+		));
+	});
 	it("saves only the chosen tab's draft to desk settings after confirmation", async () => {
 		show();
 		expect(screen.queryByRole("button",{name:"Set default"})).toBeNull();

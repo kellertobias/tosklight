@@ -62,7 +62,7 @@ pub(super) fn commit_preload_transaction(
     }
     events::emit_exclusions(state, session, &changes);
     let executed_projection = executed_preload_projection(&staged_actions);
-    let executed = executed_preload_actions(staged_actions, committed_at, programmer_fade_millis);
+    let executed = executed_preload_actions(staged_actions, committed_at);
     let warnings = persist_preload_commit(
         state,
         session,
@@ -158,20 +158,18 @@ fn install_preload_commit<T>(
 fn executed_preload_actions(
     actions: Vec<StagedPreloadPlaybackAction>,
     committed_at: chrono::DateTime<chrono::Utc>,
-    programmer_fade_millis: u64,
 ) -> Vec<serde_json::Value> {
     actions
         .into_iter()
-        .map(|action| executed_preload_action(action, committed_at, programmer_fade_millis))
+        .map(|action| executed_preload_action(action, committed_at))
         .collect()
 }
 
 fn executed_preload_action(
     action: StagedPreloadPlaybackAction,
     committed_at: chrono::DateTime<chrono::Utc>,
-    programmer_fade_millis: u64,
 ) -> serde_json::Value {
-    serde_json::json!({"address":action.address,"action":action.action.legacy_name(),"control_source":action.control_source,"started_at":committed_at,"fallback_millis":programmer_fade_millis})
+    serde_json::json!({"address":action.address,"action":action.action.legacy_name(),"control_source":action.control_source,"started_at":committed_at,"fallback_millis":action.fallback_millis})
 }
 
 fn persist_preload_commit(

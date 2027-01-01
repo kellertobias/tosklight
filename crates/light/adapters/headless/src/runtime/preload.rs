@@ -34,6 +34,7 @@ pub(super) struct StagedPreloadPlaybackAction {
     pub(super) action: light_programmer::PreloadPlaybackQueueAction,
     pub(super) control_source: light_playback::PlaybackControlSource,
     pub(super) addressed_effect_changed: bool,
+    pub(super) fallback_millis: u64,
     pub(super) released_playbacks: Vec<light_playback::PlaybackAddress>,
 }
 
@@ -84,17 +85,25 @@ pub(super) fn preload_batch_commands(
 pub(super) fn staged_preload_actions(
     pending: &[light_programmer::PreloadPlaybackAction],
     prepared: &PreparedPlaybackBatch,
+    programmer_fade_millis: u64,
 ) -> Vec<StagedPreloadPlaybackAction> {
     pending
         .iter()
         .zip(prepared.outcomes())
-        .map(|(pending, outcome)| staged_preload_action(pending, outcome))
+        .map(|(pending, outcome)| {
+            staged_preload_action(
+                pending,
+                outcome,
+                prepared.preload_fallback(pending.address, programmer_fade_millis),
+            )
+        })
         .collect()
 }
 
 fn staged_preload_action(
     pending: &light_programmer::PreloadPlaybackAction,
     outcome: &PlaybackBatchOutcome,
+    fallback_millis: u64,
 ) -> StagedPreloadPlaybackAction {
     debug_assert_eq!(pending.address, outcome.address);
     StagedPreloadPlaybackAction {
@@ -102,6 +111,7 @@ fn staged_preload_action(
         action: pending.action,
         control_source: pending.control_source.clone(),
         addressed_effect_changed: outcome.addressed_effect.changed(),
+        fallback_millis,
         released_playbacks: outcome.released_playbacks.clone(),
     }
 }

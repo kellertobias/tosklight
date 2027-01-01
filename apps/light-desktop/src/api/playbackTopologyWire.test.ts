@@ -104,6 +104,27 @@ describe("Unified page topology wire", () => {
 			action: { definition: { target: playback().target } },
 		});
 	});
+	it("round-trips the Preload GO override and rejects a response that lost it", () => {
+		const q = request();
+		if (!("definition" in q.action)) throw Error("fixture");
+		q.action.definition.ignore_preload_fade = true;
+		expect(encodePlaybackTopologyRequest(q)).toMatchObject({
+			action: { definition: { ignore_preload_fade: true } },
+		});
+		expect(() => decodePlaybackTopologyOutcome(outcome(), q, 11)).toThrow("the submitted Playback definition");
+		const object = pageObject();
+		object.body.assignments[680].ignore_preload_fade = true;
+		expect(decodePlaybackTopologyOutcome(outcome({ objects: [object] }), q, 11)).toMatchObject({
+			objects: [{ body: { assignments: { 680: { ignore_preload_fade: true } } } }],
+		});
+		q.action.definition.ignore_preload_fade = false;
+		expect(encodePlaybackTopologyRequest(q)).toMatchObject({
+			action: { definition: { ignore_preload_fade: false } },
+		});
+		expect(decodePlaybackTopologyOutcome(outcome(), q, 11)).toMatchObject({
+			objects: [{ body: { assignments: { 680: { ignore_preload_fade: false } } } }],
+		});
+	});
 	it("preserves independent wider controls", () => {
 		const q = request();
 		if (!("definition" in q.action)) throw Error("fixture");

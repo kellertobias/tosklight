@@ -33,7 +33,6 @@
     "apps/viz-renderer/src/physics.rs::rust:function:run:962689db0059:1": 203,
     "apps/viz-renderer/src/ui/quick_settings.rs::rust:function:adjust:4bba6c4637c2:1": 194,
     "apps/viz-renderer/src/ui/quick_settings.rs::rust:function:build_quick_settings:141defb9c9b7:1": 183,
-    "crates/light/adapters/headless/src/runtime/set_commands.rs::rust:function:assignment_playback:18981ad4ac3a:1": 163,
     "crates/light/domain/programmer/src/command_line.rs::rust:function:edit_text:673d96af3ba3:1": 159,
     "crates/viz/desk/src/scene_build.rs::rust:function:build_media:37efb85c7c5c:1": 169,
     "crates/viz/document/src/media.rs::rust:function:validate:b72f0c353398:1": 174,

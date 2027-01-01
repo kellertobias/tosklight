@@ -251,6 +251,7 @@ export interface PlaybackDefinition {
 	color?: string;
 	flash_release?: "release_all" | "release_intensity_only";
 	protect_from_swap?: boolean;
+	ignore_preload_fade?: boolean;
 	presentation_icon?: string;
 	presentation_image?: string;
 }

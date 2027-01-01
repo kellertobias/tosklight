@@ -405,6 +405,9 @@ pub struct PlaybackDefinition {
     pub flash_release: FlashReleaseMode,
     #[serde(default)]
     pub protect_from_swap: bool,
+    /// Keep Preload capture but suppress the GO-time fallback on this assignment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ignore_preload_fade: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presentation_icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -422,6 +425,14 @@ fn default_playback_color() -> String {
 }
 
 impl PlaybackDefinition {
+    pub fn preload_fade_fallback(&self, programmer_fade_millis: u64) -> u64 {
+        if self.ignore_preload_fade && matches!(self.target, PlaybackTarget::CueList { .. }) {
+            0
+        } else {
+            programmer_fade_millis
+        }
+    }
+
     pub fn default_buttons(target: &PlaybackTarget) -> [PlaybackButtonAction; 3] {
         match target {
             PlaybackTarget::CueList { .. } => [
@@ -774,6 +785,8 @@ impl<'de> Deserialize<'de> for PlaybackDefinition {
             #[serde(default)]
             protect_from_swap: bool,
             #[serde(default)]
+            ignore_preload_fade: bool,
+            #[serde(default)]
             presentation_icon: Option<String>,
             #[serde(default)]
             presentation_image: Option<String>,
@@ -807,6 +820,7 @@ impl<'de> Deserialize<'de> for PlaybackDefinition {
             color: stored.color,
             flash_release: stored.flash_release,
             protect_from_swap: stored.protect_from_swap,
+            ignore_preload_fade: stored.ignore_preload_fade,
             presentation_icon: stored.presentation_icon,
             presentation_image: stored.presentation_image,
         })

@@ -276,6 +276,7 @@ fn advancing_from_an_occupied_last_playback_page_creates_one_empty_page() {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };
@@ -680,6 +681,7 @@ fn restored_exclusion_playback(
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     }

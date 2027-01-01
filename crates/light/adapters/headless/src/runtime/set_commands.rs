@@ -297,31 +297,43 @@ fn assignment_playback(
             ));
         }
     };
-    let mut playback = existing_assignment(state, context, target_address)?.unwrap_or_else(|| {
-        light_playback::PlaybackDefinition {
-            name: name.clone(),
-            buttons: light_playback::PlaybackDefinition::default_buttons(&target),
-            button_count: 3,
-            fader: light_playback::PlaybackFaderMode::Master,
-            has_fader: true,
-            footprint: light_playback::PlaybackFootprint::Normal,
-            go_activates: true,
-            auto_off: true,
-            xfade_millis: 0,
-            color: color.clone(),
-            flash_release: light_playback::FlashReleaseMode::default(),
-            protect_from_swap: false,
-            presentation_icon: icon.clone(),
-            presentation_image: None,
-            target: target.clone(),
-        }
-    });
+    let mut playback = existing_assignment(state, context, target_address)?
+        .unwrap_or_else(|| new_assignment(&name, &color, icon.clone(), &target));
+    if !matches!(target, light_playback::PlaybackTarget::CueList { .. }) {
+        playback.ignore_preload_fade = false;
+    }
     playback.name = name;
     playback.color = color;
     playback.presentation_icon = icon;
     playback.target = target;
     playback.reset_incompatible_layout();
     Ok(playback)
+}
+
+fn new_assignment(
+    name: &str,
+    color: &str,
+    icon: Option<String>,
+    target: &light_playback::PlaybackTarget,
+) -> light_playback::PlaybackDefinition {
+    light_playback::PlaybackDefinition {
+        name: name.to_owned(),
+        buttons: light_playback::PlaybackDefinition::default_buttons(target),
+        button_count: 3,
+        fader: light_playback::PlaybackFaderMode::Master,
+        has_fader: true,
+        footprint: light_playback::PlaybackFootprint::Normal,
+        go_activates: true,
+        auto_off: true,
+        xfade_millis: 0,
+        color: color.to_owned(),
+        flash_release: light_playback::FlashReleaseMode::default(),
+        protect_from_swap: false,
+        ignore_preload_fade: false,
+        presentation_icon: icon,
+        presentation_image: None,
+        target: target.clone(),
+    }
 }
 
 fn resolved_target(

@@ -161,6 +161,9 @@ pub struct PlaybackTopologyPlaybackDefinition {
     pub flash_release: PlaybackTopologyFlashReleaseMode,
     pub protect_from_swap: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ignore_preload_fade: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional = nullable)]
     pub presentation_icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

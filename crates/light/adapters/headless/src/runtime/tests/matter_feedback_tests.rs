@@ -18,6 +18,7 @@ fn matter_feedback_tracks_faderless_temp_and_manual_xfade_positions() {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };
@@ -219,6 +220,7 @@ fn matter_values_include_only_cuelist_dynamic_and_group_targets() {
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
     };

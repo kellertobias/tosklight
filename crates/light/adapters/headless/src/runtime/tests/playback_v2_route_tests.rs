@@ -3209,6 +3209,7 @@ fn playback_test_definition(
         color: "#20c997".into(),
         flash_release: light_playback::FlashReleaseMode::default(),
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
         target,

@@ -420,6 +420,7 @@ fn assign_cuelist_uses_pool_identity_for_explicit_page_targets() {
         color: "#123456".into(),
         flash_release: light_playback::FlashReleaseMode::default(),
         protect_from_swap: false,
+        ignore_preload_fade: false,
         presentation_icon: None,
         presentation_image: None,
         target,

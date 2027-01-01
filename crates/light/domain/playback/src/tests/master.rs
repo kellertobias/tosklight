@@ -101,6 +101,63 @@ fn preload_transition_uses_one_timestamp_and_programmer_fade_only_as_fallback() 
 }
 
 #[test]
+fn preload_snap_is_stored_per_assignment_and_respects_explicit_cue_times() {
+    for (ignore, explicit, expected) in [(true, 0, 1.0), (false, 0, 0.125), (true, 500, 0.5)] {
+        let fixture = FixtureId::new();
+        let mut a = Cue::new(1_u16.into());
+        a.changes.push(value(fixture, "intensity", 0.));
+        let mut b = Cue::new(2_u16.into());
+        b.fade_millis = explicit;
+        b.changes.push(value(fixture, "intensity", 1.));
+        let list = list(vec![a, b]);
+        let id = list.id;
+        let started = Utc::now();
+        let mut engine =
+            PlaybackEngine::with_clock(Arc::new(light_core::ManualClock::new(started)));
+        engine.set_control_timing([120.; 5], 7000, 0);
+        engine.register(list).unwrap();
+        let mut def = definition(1, id);
+        def.ignore_preload_fade = ignore;
+        let stored = serde_json::to_value(def).unwrap();
+        assert_eq!(stored.get("ignore_preload_fade").is_some(), ignore);
+        engine
+            .register_definition(address(1), serde_json::from_value(stored).unwrap())
+            .unwrap();
+        engine
+            .register_definition(address(2), definition(2, id))
+            .unwrap();
+        engine.go_playback(address(2)).unwrap();
+        let previous = engine.preload_timing_state(address(1));
+        engine.go_playback(address(1)).unwrap();
+        engine
+            .apply_preload_timing(address(1), "go", started, 2000, previous)
+            .unwrap();
+        assert_eq!(
+            engine.runtime()[0].transition_fade_fallback_millis,
+            Some(if ignore { 0 } else { 2000 })
+        );
+        let level = contribution_level(
+            &engine,
+            started + ChronoDuration::milliseconds(250),
+            fixture,
+        );
+        assert!(
+            (level - expected).abs() < 0.001,
+            "expected {expected}, got {level}"
+        );
+        let previous = engine.preload_timing_state(address(2));
+        engine.go_playback(address(2)).unwrap();
+        engine
+            .apply_preload_timing(address(2), "go", started, 2000, previous)
+            .unwrap();
+        assert_eq!(
+            engine.runtime()[0].transition_fade_fallback_millis,
+            Some(2000)
+        );
+    }
+}
+
+#[test]
 fn explicit_cue_time_remains_authoritative_for_a_preload_transition() {
     let fixture = FixtureId::new();
     let mut first = Cue::new(crate::CueNumber::try_from_legacy_f64(1.0).unwrap());

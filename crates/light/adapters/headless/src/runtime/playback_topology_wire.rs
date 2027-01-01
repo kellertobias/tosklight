@@ -82,6 +82,7 @@ fn application_playback(
             }
         },
         protect_from_swap: value.protect_from_swap,
+        ignore_preload_fade: value.ignore_preload_fade.unwrap_or_default(),
         presentation_icon: value.presentation_icon,
         presentation_image: value.presentation_image,
     })
@@ -473,6 +474,7 @@ mod tests {
             color: "#20c997".into(),
             flash_release: wire::PlaybackTopologyFlashReleaseMode::ReleaseAll,
             protect_from_swap: false,
+            ignore_preload_fade: None,
             presentation_icon: None,
             presentation_image: None,
         };

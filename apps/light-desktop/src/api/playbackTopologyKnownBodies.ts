@@ -98,6 +98,7 @@ function knownPlayback(playback: PlaybackDefinition) {
 		color: playback.color ?? "#20c997",
 		flash_release: playback.flash_release ?? "release_all",
 		protect_from_swap: playback.protect_from_swap ?? false,
+		...(playback.ignore_preload_fade ? { ignore_preload_fade: true } : {}),
 		presentation_icon: playback.presentation_icon ?? null,
 		presentation_image: playback.presentation_image ?? null,
 	};

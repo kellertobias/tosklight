@@ -50,6 +50,15 @@ pub struct PreparedPlaybackBatch {
 }
 
 impl PreparedPlaybackBatch {
+    /// Report the same per-address timing that was applied inside this candidate.
+    pub fn preload_fallback(&self, address: PlaybackAddress, programmer_fade_millis: u64) -> u64 {
+        self.playback
+            .definition(address)
+            .map_or(programmer_fade_millis, |def| {
+                def.preload_fade_fallback(programmer_fade_millis)
+            })
+    }
+
     pub fn matches_snapshot(&self, snapshot: &Arc<crate::EngineSnapshot>) -> bool {
         Arc::ptr_eq(&self.generation.snapshot_arc(), snapshot)
     }

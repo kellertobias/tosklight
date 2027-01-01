@@ -816,6 +816,7 @@ async fn group_master_runtime_restores_and_persists_only_assigned_targets() {
                         color: "#20c997".into(),
                         flash_release: light_playback::FlashReleaseMode::ReleaseAll,
                         protect_from_swap: false,
+                        ignore_preload_fade: false,
                         presentation_icon: None,
                         presentation_image: None,
                         target,
