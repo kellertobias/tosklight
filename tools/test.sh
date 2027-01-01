@@ -100,6 +100,7 @@ architecture(){
   architecture_check "Semantic performance workloads" node --test "$ROOT/tools/semantic-performance-workload.test.mjs" "$ROOT/tools/semantic-performance-report.test.mjs" "$ROOT/tools/semantic-source-manifest.test.mjs" "$ROOT/tools/run-semantic-output-benchmark.test.mjs"
   architecture_check "Semantic test documentation" node --test "$ROOT/tools/semantic-test-docs/"*.test.mjs
   architecture_check "Dependency directions" node "$ROOT/tools/check-architecture.mjs"
+  architecture_check "Mobile icons" node "$ROOT/tools/mobile-icons.mjs" --check
   architecture_check "Application icons" node "$ROOT/tools/test-app-icons.mjs"
   architecture_check "Source-size scanner" node --test "$ROOT/tools/source-size/source-size.test.mjs"
   architecture_check "Test command boundaries" node --test "$ROOT/tools/test-command-boundaries.test.mjs"
@@ -197,7 +198,7 @@ media_app(){ npm run test:media-app --prefix "$ROOT"; }
 storybook(){ npm run test:storybook --prefix "$ROOT"; }
 command="${1:-}"; shift || true
 case "$command" in
-  app-icons) node "$ROOT/tools/test-app-icons.mjs" ;;
+  app-icons) node "$ROOT/tools/test-app-icons.mjs"; node "$ROOT/tools/mobile-icons.mjs" --check ;;
   architecture) architecture ;;
   artifact-paths) "$ROOT/tools/test-artifact-paths.sh" ;;
   unit) unit ;;

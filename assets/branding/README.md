@@ -84,3 +84,7 @@ python3 tools/generate_brand_doc_assets.py
 The Tauri icon generator refuses anything that is not, and it is what produces both the Architect
 platform set and the Pixel `.icns` the Media bundle is built with — so a source that is a pixel out
 does not degrade the icon, it stops the build. Export at 1024x1024.
+
+## Mobile Remote icons
+
+Run `node tools/mobile-icons.mjs` after updating the approved Control PNG. This produces the opaque iPhone artwork and Android adaptive icon layer with a matching dark background. Use `node tools/mobile-icons.mjs --check` to check dimensions, opacity and corners.
