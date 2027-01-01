@@ -31,6 +31,7 @@ class Connection(context: Context) {
     private var discovered by mutableStateOf<List<NearbyDesk>>(emptyList())
     private var revoked by mutableStateOf(false)
     val paired get() = desk != null
+    val canRetry get() = paired && !revoked && !closed && snapshot == null
     val nearby get() = discovered.map { it.name }
     val deskName get() = snapshot?.optString("desk_name")?.takeIf { it.isNotBlank() } ?: match()?.name ?: desk?.name ?: "No desk"
     val status get() = when {
@@ -152,12 +153,15 @@ class Connection(context: Context) {
     fun forget() {
         if (!paired || closed) return
         disconnect()
-        client?.connectionPool?.evictAll()
+        val pool = client?.connectionPool
         client = null
         desk = null
         revoked = false
         clearError()
         worker.execute {
+            // Evicting a pooled TLS connection can write a close alert to the network.
+            // A cleanup error must not prevent removal of the saved credential.
+            runCatching { pool?.evictAll() }
             runCatching { vault.erase() }.onFailure {
                 main.post { error = "Couldn’t remove the saved connection. Revoke access on the desk." }
             }
@@ -192,8 +196,10 @@ class Connection(context: Context) {
     private fun disconnect() {
         main.removeCallbacks(reconnect)
         main.removeCallbacks(watchdog)
-        socket?.cancel()
+        // Detach immediately so stale callbacks cannot affect a new connection.
+        val previous = socket
         socket = null
+        if (previous != null) worker.execute { runCatching { previous.cancel() } }
         snapshot = null
         trying = null
         if (pending.isNotEmpty()) {

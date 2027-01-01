@@ -172,7 +172,7 @@ private fun SettingsScreen(connection: Connection, patch: () -> Unit, calculator
         Text(connection.deskName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(connection.status, color = if (connection.snapshot == null) amber else deskColors.secondary)
         connection.snapshot?.let { Text(it.optString("show_name")) }
-        if (connection.snapshot == null) TextButton(onClick = connection::retry) { Text("Retry now") }
+        if (connection.snapshot == null) TextButton(onClick = connection::retry, enabled = connection.canRetry) { Text("Retry now") }
         if (connection.snapshot?.optBoolean("locked") == true) Text("Unlock Control to resume.")
         HorizontalDivider()
         Text("DMX addressing", style = MaterialTheme.typography.titleMedium)
