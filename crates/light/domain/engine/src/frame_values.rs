@@ -78,6 +78,23 @@ impl FrameValues {
         self.shared.frame.as_ref()
     }
 
+    /// The parameter before a Dynamic displaced it. Never substitutes the moving sample.
+    pub fn edit_base(
+        &self,
+        fixture: FixtureId,
+        owner: light_core::programming::ProgrammingOwner,
+    ) -> Option<&AttributeValue> {
+        self.frame()?.edit_bases.get(&(fixture, owner))
+    }
+
+    /// The common solved Current pose used to compose a Dynamic about a Target.
+    pub fn position_center(
+        &self,
+        fixture: FixtureId,
+    ) -> Option<light_core::programming::JointAngles> {
+        self.frame()?.position_centers.get(&fixture).copied()
+    }
+
     /// Available only on an explicitly traced observer frame. Equal payloads do not imply the
     /// same source; overrides and Freeze deliberately clear their underlying source identity.
     pub fn contribution_origin(

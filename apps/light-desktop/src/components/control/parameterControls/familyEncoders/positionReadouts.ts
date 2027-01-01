@@ -5,14 +5,15 @@ import type {
 } from "../../../../api/familyEncoderModels";
 import type { DynamicCenters } from "../dynamicCenters";
 import { presentNumber } from "../familyValuePresentation";
+import { positionMemberValue } from "../positionTargets";
 import type { ProgrammerValueEntry } from "./familyEncoderDisplay";
 
 /**
  * Position readout inputs shared by the Position encoders and the Position Special Dialog
  * (TL-652).
  *
- * - **Group values.** With a group selected the Programmer holds Position as one group value, not
- *   per fixture. The selected group's value is projected onto every member, newest (LTP) first,
+ * - **Group values.** A group can hold a shared Position or a separate pose for each member.
+ *   The selected group's value is projected onto every member, newest (LTP) first,
  *   so Point/X/Y/Z read the active Target and the next X/Y/Z edit keeps its reference instead of
  *   re-activating Target at the Origin.
  * - **Frame request.** A fixture without a Programmer Position value reads the typed request of
@@ -65,7 +66,11 @@ export function selectionPositionEntries(input: {
 	});
 	const projected = input.fixtureIds
 		.filter((id) => !covered.has(id))
-		.map((fixtureId) => ({ fixtureId, attribute: POSITION, value: group.value }));
+		.map((fixtureId) => ({
+			fixtureId,
+			attribute: POSITION,
+			value: positionMemberValue(group.value, fixtureId),
+		}));
 	return [...kept, ...projected];
 }
 

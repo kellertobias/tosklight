@@ -26,6 +26,10 @@ pub(crate) struct CapturedPositionOwner {
     /// Requested intent and achieved commands come from the same accepted frame. A native
     /// source can have no typed Position request; its complete common commands are a seed.
     pub(crate) requested: Option<AttributeValue>,
+    /// Independent of the physical output readout. A moving Target may have
+    /// no common center across its copies, in which case takeover must hold.
+    pub(crate) edit_base: Option<AttributeValue>,
+    pub(crate) center: Option<JointAngles>,
     /// Distinct copies/emitter joints stay distinct. Unavailable is passive, not root fallback.
     pub(crate) readout: PositionCommandedOwnerReadout,
     /// TL-637 follow-up: the first-edit Zoom seed of the SAME accepted frame. Its typed Zoom
@@ -90,8 +94,14 @@ fn requested_owners(
         .map(|(readout, measured)| CapturedPositionOwner {
             owner: readout.owner,
             requested: values.value(readout.owner, &attribute).cloned(),
+            edit_base: values
+                .edit_base(readout.owner, ProgrammingOwner::Position)
+                .cloned(),
+            center: values.position_center(readout.owner),
             zoom: zoom_seed(
-                values.value(readout.owner, &ProgrammingOwner::Zoom.key()),
+                values
+                    .edit_base(readout.owner, ProgrammingOwner::Zoom)
+                    .or_else(|| values.value(readout.owner, ProgrammingOwner::Zoom.key_ref())),
                 measured,
             ),
             color: values

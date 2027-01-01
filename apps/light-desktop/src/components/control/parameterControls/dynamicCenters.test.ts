@@ -61,6 +61,19 @@ function pulse(
 }
 
 describe("selected fixture Dynamic centers", () => {
+	it("resolves each member's static Position underneath a Dynamic", () => {
+		const value = {
+			kind: "group_family",
+			value: { owner: "position", template: angles(-20), members: { [FIXTURE_B]: angles(40) } },
+		} as const;
+		const centers = dynamicCenters(
+			ids.map((fixture_id) => ({ ...row, fixture_id, attribute: "position", value })),
+			new Set(ids),
+		);
+		expect(centers.get(FIXTURE_A)?.get("position")?.value).toEqual(angles(-20));
+		expect(centers.get(FIXTURE_B)?.get("position")?.value).toEqual(angles(40));
+	});
+
 	it("reads the static intensity on every phase and preserves real differences after release", () => {
 		const { result, rerender } = renderHook(
 			(snapshot) => useResolvedValues(snapshot, ids, []),

@@ -160,7 +160,7 @@ export function useResolvedValues(
 			apply(entry);
 		}
 		for (const [fixture_id, row] of centers)
-			for (const [attribute, value] of row)
+			for (const [attribute, { value }] of row)
 				if (value) apply({ fixture_id, attribute, value });
 		for (const fixtureId of selectedFixtureIds)
 			for (const [attribute, value] of normalizedByFixture.get(fixtureId) ?? [])

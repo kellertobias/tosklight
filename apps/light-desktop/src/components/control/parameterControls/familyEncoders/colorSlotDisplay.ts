@@ -142,7 +142,7 @@ export function colorSlotDisplay(
 		: undefined;
 	const held = heldColor(slot.fixture_ids, input.programmerValues, group);
 	for (const id of slot.fixture_ids) {
-		const base = input.centers?.get(id)?.get(COLOR);
+		const base = input.centers?.get(id)?.get(COLOR)?.value;
 		if (base && !held.has(id)) held.set(id, base);
 	}
 	for (const entry of frameColors(input.readouts, slot.fixture_ids, (id) => held.has(id) || Boolean(input.centers?.get(id)?.has(COLOR))))

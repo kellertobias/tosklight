@@ -22,6 +22,7 @@ pub(in crate::runtime) struct PositionFrameObserver<'a> {
     pub(super) lane: &'a PhysicalAdapterLane<PositionAdapter>,
     pub(super) pending: Vec<PendingPosition>,
     pub(super) current: current_cohort::CapturedCurrentCohorts,
+    centers: Vec<(FixtureId, Option<light_core::programming::JointAngles>)>,
     pub(super) programs: Vec<CapturedPositionPeer>,
     /// TL-639 round 2: each program's position in `programs` (targets are unique).
     pub(super) program_index: rustc_hash::FxHashMap<FixtureId, usize>,
@@ -45,6 +46,7 @@ impl<'a> PositionFrameObserver<'a> {
             lane,
             pending: Vec::new(),
             current: Default::default(),
+            centers: Vec::new(),
             programs: Vec::new(),
             program_index: Default::default(),
             active_programs: Default::default(),
@@ -130,10 +132,12 @@ impl HybridFrameObserver<PhysicalHeadResult<PositionAdapter>> for PositionFrameO
         token: &mut light_engine::PreparedStaticFamilyFrame,
         sidecars: &[PhysicalHeadResult<PositionAdapter>],
     ) -> Result<(), TransitionError> {
+        self.retain_centers(token);
         native_rows::project_position_native_rows(capture, frame_token, token, sidecars.iter())
     }
 
     fn begin_frame(&mut self, _token: &CapturedFrameToken) -> Result<(), TransitionError> {
+        self.centers.clear();
         self.pending.clear();
         self.current.clear();
         self.programs.clear();
@@ -388,6 +392,10 @@ impl HybridFrameObserver<PhysicalHeadResult<PositionAdapter>> for PositionFrameO
                 resolution,
             )?;
             row.metadata = metadata;
+            if sidecar.provenance.has_dynamic() {
+                self.centers
+                    .push((row.target, self.current.solved_center(row.target)));
+            }
             row.sidecar = sidecar;
         }
         self.retire(false);
@@ -396,6 +404,18 @@ impl HybridFrameObserver<PhysicalHeadResult<PositionAdapter>> for PositionFrameO
 }
 
 impl PositionFrameObserver<'_> {
+    pub(in crate::runtime) fn retain_centers(
+        &self,
+        token: &mut light_engine::PreparedStaticFamilyFrame,
+    ) {
+        for &(target, pose) in &self.centers {
+            token.retain_edit_base(target, ProgrammingOwner::Position);
+            if let Some(pose) = pose {
+                token.retain_position_center(target, pose);
+            }
+        }
+    }
+
     /// Free this frame's pending cohort members and Current cohorts (and, at the end of the
     /// frame, its captured programs) on the pool when there is one (TL-639 round 6).
     pub(in crate::runtime) fn retire(&mut self, programs: bool) {

@@ -983,3 +983,108 @@ test.describe("docs/testing/34-position-operator-controls.md", () => {
 		expect(Math.abs(released.tilt - after.tilt), `released Tilt ${released.tilt} vs centre ${after.tilt}`).toBeLessThan(0.05);
 	});
 });
+
+for (const animated of [false, true]) {
+	const scenario = animated ? "015" : "014";
+	test(`POSITION-CONTROLS-${scenario} @ui › Tilt offsets each Stage Center aim${animated ? " under a circle" : ""}`, async ({ api, bench, desk, page }) => {
+		const rig = await arrangeRig(api, "Stage Center encoder", [
+			{ number: 1, address: "1.1", location: { x: -3000, y: 6000, z: 3500 }, ...SPOT },
+			{ number: 2, address: "1.21", location: { x: 1000, y: 6000, z: 5500 }, ...SPOT },
+		]);
+		const movers = [rig.ids[1], rig.ids[2]];
+		await api.request("PUT", "/api/v2/configuration", { programmer_fade_millis: 0 });
+		await api.seedShowObject(rig.showId, "group", AIM_GROUP, {
+			id: AIM_GROUP, name: "Spot Stage", fixtures: movers, color: null, icon: "◇",
+			derived_from: null, frozen_from: null, programming: {},
+		});
+		await desk.open(api.baseUrl);
+		await page.getByRole("button", { name: "Desktops / Built-ins", exact: true }).click();
+		await page.locator(".dock-entry").filter({ hasText: "Presets" }).click();
+		const pool = page.locator(".preset-pool-window:visible");
+		await pool.getByRole("tab", { name: "Position", exact: true }).click();
+		await pool.getByRole("button", { name: "Auto-create presets" }).click();
+		const modal = page.getByRole("dialog", { name: "Auto-create Position presets" });
+		await modal.getByRole("button", { name: "Create presets" }).click();
+		await expect(modal).toContainText("Created 15 Position presets");
+		await modal.getByRole("button", { name: "Close", exact: true }).click();
+		await selectProgrammingGroup(api, {
+			surface: "api", showId: rig.showId, groupId: AIM_GROUP, frozen: false, rule: { type: "all" },
+		});
+		await bench.tick(25);
+		// An older group position must not hide a newer per-fixture preset.
+		const first = await encoderNamed(page, "Tilt");
+		await first.hover();
+		await page.mouse.wheel(0, -100);
+		await expect.poll(() => groupPosition(api)).toBeTruthy();
+		await bench.tick(300);
+		await pool.getByText("Stage Center", { exact: true }).click();
+		await expect.poll(async () => (await normalValues(api, "position")).length).toBe(2);
+		await bench.tick(2000);
+		const poses = async () => (await positionReadouts(api, movers)).poses;
+		const before = await poses();
+		expect(Math.abs(before[movers[0]].tilt - before[movers[1]].tilt)).toBeGreaterThan(1);
+		const cycle = 2000;
+		let dynamic: string | undefined;
+		if (animated) {
+			const created = await api.request<{ object: { body: { id: string } } }>(
+				"POST", "/api/v2/dynamics/create",
+				{ request_id: crypto.randomUUID(), definition: circleAboutCurrent(3, cycle, 20, 10) },
+				true, undefined, { showId: rig.showId },
+			);
+			dynamic = created.object.body.id;
+			expect((await dynamicAction(api, rig, dynamic, "start")).started).toBe(true);
+			await bench.tick(730);
+			expect(Math.abs((await poses())[movers[0]].tilt - before[movers[0]].tilt)).toBeGreaterThan(1);
+		}
+
+		const tilt = await encoderNamed(page, "Tilt");
+		const checkRange = async (delta: number) => {
+			const angles = movers.map((id) => before[id].tilt + delta);
+			await expect.poll(async () => {
+				// The bench clock is manual. Keep the stream publishing through the stack refresh.
+				await bench.tick(50);
+				return degreeRange(await encoderText(tilt));
+			}).toEqual({
+				min: expect.closeTo(Math.min(...angles), 1),
+				max: expect.closeTo(Math.max(...angles), 1),
+			});
+		};
+		await checkRange(0);
+		for (const delta of [1, 2]) {
+			const revision = await programmerRevision(api);
+			await tilt.hover();
+			await page.mouse.wheel(0, -100);
+			await expect.poll(() => programmerRevision(api)).toBeGreaterThan(revision);
+			await bench.tick(300);
+			await checkRange(delta);
+			for (const mover of movers) {
+				const aim = dynamic ? await circleCentre(api, bench, mover, cycle) : (await poses())[mover];
+				if ("swing" in aim) expect(aim.swing).toBeGreaterThan(10);
+				expect(aim.pan).toBeCloseTo(before[mover].pan, 1);
+				expect(aim.tilt).toBeCloseTo(before[mover].tilt + delta, 1);
+			}
+		}
+		if (dynamic) {
+			await dynamicAction(api, rig, dynamic, "toggle");
+			await bench.tick(50);
+			const stopped = await poses();
+			for (const mover of movers) {
+				expect(stopped[mover].pan).toBeCloseTo(before[mover].pan, 1);
+				expect(stopped[mover].tilt).toBeCloseTo(before[mover].tilt + 2, 1);
+			}
+		}
+
+		const revision = await programmerRevision(api);
+		await tilt.getByRole("button", { name: /^Set Enc \d+ · Tilt/ }).click();
+		await expect(page.getByRole("dialog", { name: /^Enc \d+ · Tilt.* value$/ })).toBeVisible();
+		await page.keyboard.type("20");
+		await page.keyboard.press("Enter");
+		await expect.poll(() => programmerRevision(api)).toBeGreaterThan(revision);
+		await bench.tick(300);
+		const absolute = await poses();
+		for (const mover of movers) {
+			expect(absolute[mover].pan).toBeCloseTo(before[mover].pan, 1);
+			expect(absolute[mover].tilt).toBeCloseTo(20, 1);
+		}
+	});
+}

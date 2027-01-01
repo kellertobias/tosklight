@@ -1,4 +1,12 @@
+import type { AttributeValue } from "../../../api/types/playback";
 import type { ParameterProjection } from "./useParameterProjection";
+
+/** A group's future-member template is only the fallback for a head without its own pose. */
+export function positionMemberValue(value: AttributeValue, fixtureId: string) {
+	return value.kind === "group_family" && value.value.owner === "position"
+		? value.value.members?.[fixtureId] ?? value.value.template
+		: value;
+}
 
 export function isPositionAttribute(attribute: string) {
 	return attribute === "position" || attribute === "pan" || attribute === "tilt";

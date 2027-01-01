@@ -23,6 +23,13 @@ const desk = vi.hoisted(() => ({
 	ready: true,
 	groupId: null as string | null,
 	values: [] as unknown[],
+	groupValues: [] as unknown[],
+	stack: [] as unknown[],
+}));
+vi.mock("../../../../features/visualizationRuntime/VisualizationRuntimeView", async (original) => ({
+	...(await original<object>()),
+	useVisualizationRuntimeSnapshot: ({ enabled }: { enabled: boolean }) =>
+		enabled ? { dynamic_stack: desk.stack } : null,
 }));
 vi.mock("../../../../features/programmerValues/ProgrammerValuesView", () => ({
 	useProgrammerValuesActions: () => desk.normal,
@@ -41,11 +48,11 @@ vi.mock("../../../../features/programmingInteraction/contracts", () => ({
 }));
 vi.mock("../../../control/parameterControls/useParameterProgrammerValues", () => ({
 	useParameterProgrammerValues: (_ids: unknown, _group: unknown, enabled: boolean) =>
-		enabled ? { ready: desk.ready, fixtureValues: desk.values, groupValues: [], dynamicValues: [] } : null,
+		enabled ? { ready: desk.ready, fixtureValues: desk.values, groupValues: desk.groupValues, dynamicValues: [] } : null,
 }));
 vi.mock("../../../control/parameterControls/useParameterPreloadValues", () => ({
 	useParameterPreloadValues: (_ids: unknown, _group: unknown, enabled: boolean) =>
-		enabled ? { ready: desk.ready, fixtureValues: desk.values, groupValues: [], dynamicValues: [] } : null,
+		enabled ? { ready: desk.ready, fixtureValues: desk.values, groupValues: desk.groupValues, dynamicValues: [] } : null,
 }));
 vi.mock("../../../../features/configuration/ConfigurationState", async (original) => ({
 	...(await original<object>()),
@@ -110,6 +117,8 @@ beforeEach(() => {
 	desk.preloadMode = false;
 	desk.ready = true;
 	desk.groupId = null;
+	desk.groupValues = [];
+	desk.stack = [];
 	desk.values = [targetValue(FIXTURE_A), targetValue(FIXTURE_B)];
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -248,6 +257,47 @@ describe("production Position Special Dialog", () => {
 		expect(pan).toHaveAttribute("aria-valuenow", "0");
 		fireEvent.click(screen.getByRole("button", { name: "Decrease pan by 90 degrees" }));
 		expect(edits(normal())).toEqual([[{ kind: "scalar", component: { kind: "pan" }, operation: { kind: "relative", value: -90 } }]]);
+	});
+
+	it.each(["normal", "preload"] as const)("keeps grouped Tilt relative across different member angles in %s", async (lane) => {
+		desk.preloadMode = lane === "preload";
+		desk.groupId = "7";
+		desk.values = [{ ...targetValue(FIXTURE_A), programmerOrder: 1 }];
+		desk.groupValues = [{
+			groupId: "7", attribute: "position", programmerOrder: 2,
+			value: {
+				kind: "group_family",
+				value: {
+					owner: "position",
+					template: angleValue(FIXTURE_A, 18, -60).value,
+					members: { [FIXTURE_B]: angleValue(FIXTURE_B, -18, -48).value },
+				},
+			},
+		}];
+		// The output can still reflect an older, shared pose.
+		await mount({ snapshot: readout(lane, [0, 0], [1, 1]) });
+		expect(screen.getByTestId("tilt-value-caption")).toHaveTextContent("Relative");
+		fireEvent.keyDown(screen.getByRole("slider", { name: "Tilt angle" }), { key: "ArrowUp" });
+		const writer = desk.preloadMode ? preload() : normal();
+		expect(writer.applyIntent.mock.calls[0]?.[0]).toMatchObject({
+			groupId: "7", fixtureIds: [],
+			operation: { edits: [{ kind: "scalar", component: { kind: "tilt" }, operation: { kind: "relative", value: 1 } }] },
+		});
+	});
+
+	it("shows the solved Target beneath a Dynamic and keeps different centers relative", async () => {
+		desk.stack = [angleValue(FIXTURE_A, 30, -61), angleValue(FIXTURE_B, 30, -49)].map((entry) => ({
+			entry_type: "ordinary_static", fixture_id: entry.fixtureId, attribute: entry.attribute,
+			value: targetValue(entry.fixtureId).value, resolved_value: entry.value,
+		}));
+		const { pan } = await mount({ snapshot: readout("normal", [40, 50], [10, 10]) });
+		expect(pan).toHaveAttribute("aria-valuenow", "30");
+		expect(screen.getByTestId("tilt-value-caption")).toHaveTextContent("Relative · From XYZ");
+		fireEvent.keyDown(screen.getByRole("slider", { name: "Tilt angle" }), { key: "ArrowUp" });
+		expect(edits(normal())).toEqual([[
+			{ kind: "activate_angles" },
+			{ kind: "scalar", component: { kind: "tilt" }, operation: { kind: "relative", value: 1 } },
+		]]);
 	});
 
 	it("writes Preload through the Preload writer with the Programmer fade and its own lease", async () => {

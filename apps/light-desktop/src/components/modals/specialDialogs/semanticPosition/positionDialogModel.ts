@@ -9,6 +9,7 @@ import {
 	type ProgrammerValueEntry,
 } from "../../../control/parameterControls/familyEncoders/familyEncoderDisplay";
 import type { PositionRepresentation } from "../../../../features/programmerValues/positionGestureSession";
+import type { DynamicCenters } from "../../../control/parameterControls/dynamicCenters";
 import type {
 	PositionJoystickRates,
 	PositionPanValue,
@@ -104,6 +105,7 @@ export function positionAxisModel(
 	input: {
 		programmerValues: readonly ProgrammerValueEntry[];
 		readouts: OutputReadoutSnapshot | null;
+		centers?: DynamicCenters;
 		representation: PositionRepresentation | undefined;
 	},
 ): PositionAxisModel {
@@ -119,6 +121,7 @@ export function positionAxisModel(
 	const display = familySlotDisplay(slot, {
 		programmerValues: input.programmerValues,
 		readouts: input.representation === "angles" ? null : input.readouts,
+		centers: input.centers,
 	});
 	const limits = finiteLimits(slot, axis);
 	const step = slot.descriptor.fine_step > 0 ? slot.descriptor.fine_step : slot.descriptor.step;

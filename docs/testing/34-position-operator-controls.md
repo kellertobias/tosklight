@@ -15,7 +15,7 @@ Executable coverage:
 - The Storybook mockup spec `fixture-abstraction-mockup.spec.ts` covers geometry and held-joystick
   behaviour on the shared `PositionDialog`.
 - The root Playwright spec `tests/117-position-operator-controls.spec.ts` covers POSITION-CONTROLS-001,
-  002, 003, 004, 006, 007, 008, 009, 010 and 011. Production reports programming contract 1, so it runs under
+  002, 003, 004, 006, 007, 008, 009, 010, 011, 014 and 015. Production reports programming contract 1, so it runs under
   `npm run test:e2e` as well as `npm run test:e2e-semantic`, where a missing semantic publication
   fails instead of skipping.
 - POSITION-CONTROLS-002 drags the Pan circle to +450° and back to −450° and checks ±90° and
@@ -281,6 +281,22 @@ hardware encoder modal); Vitest in `familyEncoders/FamilyEncoderSlotSurface.spre
    undoes it.
 3. Repeat with a group selected. Verify that the group is addressed and its members follow their
    stored order.
+
+## POSITION-CONTROLS-014 — Turn Tilt after recalling Stage Center
+
+1. Select the Spot Stage group with two differently mounted spots. Turn Tilt one step,
+   then recall the auto-created **Stage Center** Position preset on the same group.
+2. Check that the encoder range spans the two different solved Tilt angles. Turn Tilt
+   up twice. Each turn adds 1° to each current angle and keeps each original Pan.
+3. Tap Tilt and enter 20°. Both fixtures reach 20° and retain their individual Pan.
+
+## POSITION-CONTROLS-015 — Adjust a preset while a circle runs
+
+1. Repeat the setup in 014. Start a Pan/Tilt circle about **Current** and move off center.
+2. Check that the Tilt encoder still reads the preset range. After each of two turns,
+   compare opposite phases of the circle. Its center moves by 1° in Tilt per turn,
+   its Pan center stays fixed and both fixtures keep moving.
+3. Stop the circle. Both spots hold the adjusted angles. Check the absolute entry as in 014.
 
 ## Physical evidence (manual)
 

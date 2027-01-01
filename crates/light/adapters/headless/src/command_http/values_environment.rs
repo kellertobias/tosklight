@@ -485,12 +485,17 @@ fn install_captured_position(
         // Requested seed and achieved context share the exact accepted source used by the
         // readout builder. Distinct copy commands cannot become a guessed common seed.
         environment.current_values.remove(&address);
-        if let Some(value) = &entry.requested {
+        if let Some(value) = entry.edit_base.as_ref().or(entry.requested.as_ref()) {
             environment
                 .current_values
                 .insert(address.clone(), value.clone());
         }
-        let Some(pose) = entry.common_angles() else {
+        let pose = if entry.edit_base.is_some() {
+            entry.center
+        } else {
+            entry.common_angles()
+        };
+        let Some(pose) = pose else {
             continue;
         };
         environment

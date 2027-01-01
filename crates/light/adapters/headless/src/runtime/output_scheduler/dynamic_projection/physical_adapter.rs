@@ -324,6 +324,16 @@ pub(in crate::runtime) struct PhysicalProvenance {
     pub controls: Option<Vec<FamilyControlContribution>>,
 }
 
+impl PhysicalProvenance {
+    fn has_dynamic(&self) -> bool {
+        self.controls.as_ref().is_some_and(|controls| {
+            controls
+                .iter()
+                .any(|entry| entry.rank.dynamic_identity().is_some())
+        })
+    }
+}
+
 /// One owned per-head result: complete native writes, requested vs achieved physical values,
 /// passive quality, provenance and the captured token. This is the sidecar type `T` of
 /// `PreparedHybridFrame<T>` / `PendingHybridBranch<T>`.

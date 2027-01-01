@@ -35,6 +35,7 @@ pub(super) fn append(
     if !Arc::ptr_eq(&source.source_snapshot, &engine.snapshot()) {
         return;
     }
+    let start = stack.len();
     append_centers(stack, |fixture, attribute| {
         let key = AttributeKey(attribute.into());
         captured
@@ -59,6 +60,24 @@ pub(super) fn append(
                 engine.declared_default_family(&source.source_snapshot, fixture, owner)
             })
     });
+    for entry in &mut stack[start..] {
+        if entry.attribute != "position" {
+            continue;
+        }
+        let owner = FixtureId(entry.fixture_id);
+        if let Some(base) = source.values.edit_base(owner, ProgrammingOwner::Position) {
+            entry.value = Some(preload_attribute_value_wire(base));
+        }
+        if let Some(pose) = source.values.position_center(owner) {
+            let angles = light_core::programming::PositionIntent::angles(
+                pose.pan_degrees,
+                pose.tilt_degrees,
+            );
+            entry.resolved_value = Some(preload_attribute_value_wire(&AttributeValue::Position(
+                Arc::new(angles),
+            )));
+        }
+    }
 }
 
 pub(super) fn append_centers(

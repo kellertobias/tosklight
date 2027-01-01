@@ -1,18 +1,22 @@
 import type { VisualizationSnapshot } from "../../../api/types";
 import type { AttributeValue } from "../../../api/types/playback";
 import type { ProgrammerValueEntry } from "./familyEncoders/familyEncoderDisplay";
+import { positionMemberValue } from "./positionTargets";
 
-export type DynamicCenters = ReadonlyMap<
-	string,
-	ReadonlyMap<string, AttributeValue | null>
->;
+interface DynamicCenter {
+	value: AttributeValue | null;
+	/** Solved angles for a static Target, independent of the current Dynamic phase. */
+	resolved?: AttributeValue | null;
+}
+
+export type DynamicCenters = ReadonlyMap<string, ReadonlyMap<string, DynamicCenter>>;
 
 /** One ordinary value per selected owner. Null means use the fixture's own default. */
 export function dynamicCenters(
 	stack: VisualizationSnapshot["dynamic_stack"],
 	selected: ReadonlySet<string>,
 ): DynamicCenters {
-	const centers = new Map<string, Map<string, AttributeValue | null>>();
+	const centers = new Map<string, Map<string, DynamicCenter>>();
 	for (const entry of stack ?? []) {
 		if (!selected.has(entry.fixture_id)) continue;
 		if (
@@ -20,10 +24,16 @@ export function dynamicCenters(
 			entry.entry_type !== "dynamic"
 		)
 			continue;
-		const row = centers.get(entry.fixture_id) ?? new Map();
-		if (entry.entry_type === "ordinary_static")
-			row.set(entry.attribute, entry.value ?? null);
-		else if (!row.has(entry.attribute)) row.set(entry.attribute, null);
+		const row = centers.get(entry.fixture_id) ?? new Map<string, DynamicCenter>();
+		if (entry.entry_type === "ordinary_static") {
+			const value = entry.value ?? null;
+			row.set(entry.attribute, {
+				value: value && entry.attribute === "position"
+					? positionMemberValue(value, entry.fixture_id)
+					: value,
+				resolved: entry.resolved_value,
+			});
+		} else if (!row.has(entry.attribute)) row.set(entry.attribute, { value: null });
 		centers.set(entry.fixture_id, row);
 	}
 	return centers;
@@ -43,7 +53,7 @@ export function withDynamicCenters(
 	}
 	const added: ProgrammerValueEntry[] = [];
 	for (const [fixtureId, row] of centers)
-		for (const [attribute, value] of row)
+		for (const [attribute, { value }] of row)
 			if (value && !held.get(fixtureId)?.has(attribute))
 				added.push({ fixtureId, attribute, value });
 	return added.length ? [...values, ...added] : values;

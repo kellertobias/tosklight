@@ -6,6 +6,7 @@ import type {
 	ProgrammingTargetReference,
 } from "../../../../api/familyEncoderModels";
 import type { PositionRepresentation } from "../../../../features/programmerValues/positionGestureSession";
+import { sameAttributeValue } from "../../../../features/programmerValues/projectionValue";
 import type { DynamicCenters } from "../dynamicCenters";
 import {
 	MIXED_LABEL,
@@ -140,7 +141,7 @@ function resolvedAngles(
 		const owner = readouts.owners.find((entry) => entry.fixture_id === id);
 		return owner?.position.available ? [owner.position] : [];
 	});
-	if (!owners.length) return null;
+	if (!owners.length && !animated.length) return null;
 	const pick = (angles: { pan_degrees: number; tilt_degrees: number }) =>
 		axis === "pan" ? angles.pan_degrees : angles.tilt_degrees;
 	// A divergent owner contributes every copy's commanded angle to the range.
@@ -149,13 +150,31 @@ function resolvedAngles(
 	);
 	// In a mixed selection the unmodulated fixtures still contribute their commanded
 	// pose, including divergent copies. Animated fixtures contribute their centers.
+	let source: FamilySlotDisplay["source"] = "resolved";
 	if (animated.length) {
-		const intents = requestedSlotIntents({ ...slot, fixture_ids: animated }, programmerValues);
-		const numbers = scalarValues(intents);
-		if (!numbers || numbers.length !== animated.length) return null;
-		values.push(...numbers);
+		const positions = new Map(
+			programmerValues.filter((entry) => entry.attribute === "position")
+				.map((entry) => [entry.fixtureId, entry.value]),
+		);
+		for (const fixtureId of animated) {
+			const center = centers?.get(fixtureId)?.get("position");
+			const value = positions.get(fixtureId) ?? center?.value;
+			if (value?.kind !== "position") return null;
+			// The static solve belongs only to its matching Target. An encoder step
+			// can already have replaced it while the stack still shows the old pose.
+			let angle: ProgrammingScalarIntent | null;
+			if (value.value.kind === "target") {
+				if (!center?.value || !center.resolved || !sameAttributeValue(value, center.value))
+					return NONE;
+				angle = requestedComponentIntent(slot, center.resolved);
+			} else {
+				angle = requestedComponentIntent(slot, value);
+				source = "requested";
+			}
+			if (angle?.kind !== "value") return null;
+			values.push(angle.value);
+		}
 	}
-	const source = animated.length ? "requested" : "resolved";
 	const provenance = positionTargetProvenance(
 		withFrameRequests(programmerValues, readouts, slot.fixture_ids, centers),
 		slot.fixture_ids,

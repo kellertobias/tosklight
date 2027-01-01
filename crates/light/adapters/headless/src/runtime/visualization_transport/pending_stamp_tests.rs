@@ -77,6 +77,8 @@ impl PendingPositionReadoutSource for TicketSource {
             owners: vec![CapturedPositionOwner {
                 owner: self.owner,
                 requested: None,
+                edit_base: None,
+                center: None,
                 zoom: None,
                 color: None,
                 readout,

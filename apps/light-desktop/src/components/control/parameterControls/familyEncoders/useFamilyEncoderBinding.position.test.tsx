@@ -53,7 +53,9 @@ const groupTarget = {
 	value: { kind: "position", value: { kind: "target", reference: { kind: "point", point_id: POINT_ID }, offset_metres: [{ kind: "value", value: 0.5 }, { kind: "value", value: 0 }, { kind: "value", value: -1 }] } },
 };
 
-function projection(route: "normal" | "preload", programmerValues: unknown[], group?: typeof groupTarget): ParameterProjection {
+type TestGroup = Omit<typeof groupTarget, "value"> & { value: unknown };
+
+function projection(route: "normal" | "preload", programmerValues: unknown[], group?: TestGroup): ParameterProjection {
 	return {
 		active: true,
 		selectedFixtureIds: [FIXTURE_A, FIXTURE_B],
@@ -77,7 +79,7 @@ function projection(route: "normal" | "preload", programmerValues: unknown[], gr
 	} as unknown as ParameterProjection;
 }
 
-function context(lane: "normal" | "preload", available = true): FamilyEncodersContextValue {
+function context(lane: "normal" | "preload", available = true, tilt = [-30, -30]): FamilyEncodersContextValue {
 	return {
 		loadPages: async () => pagesSnapshot(true),
 		readouts: new DisplayedSourceReadouts({
@@ -86,10 +88,10 @@ function context(lane: "normal" | "preload", available = true): FamilyEncodersCo
 				scope: {},
 				revision: 1,
 				lease: LEASE,
-				owners: [FIXTURE_A, FIXTURE_B].map((fixture_id) => ({
+				owners: [FIXTURE_A, FIXTURE_B].map((fixture_id, index) => ({
 					fixture_id,
 					position: available
-						? { available: true, commands: [], common: { pan_degrees: 45, tilt_degrees: -30 } }
+						? { available: true, commands: [], common: { pan_degrees: 45, tilt_degrees: tilt[index] } }
 						: { available: false, commands: [], common: null },
 				})),
 			}),
@@ -98,9 +100,9 @@ function context(lane: "normal" | "preload", available = true): FamilyEncodersCo
 	};
 }
 
-async function mount(route: "normal" | "preload", values: unknown[], available = true, group?: typeof groupTarget, cells = false) {
+async function mount(route: "normal" | "preload", values: unknown[], available = true, group?: TestGroup, cells = false, tilt?: number[]) {
 	const legacy = vi.fn(async () => null as unknown);
-	const value = context(route, available);
+	const value = context(route, available, tilt);
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<FamilyEncodersContextProvider value={value}>{children}</FamilyEncodersContextProvider>
 	);
@@ -205,6 +207,33 @@ describe("Position encoders under the semantic contract", () => {
 			displayedSource: { lane: "normal", lease: LEASE },
 			operation: { edits: [{ kind: "activate_angles" }, { kind: "scalar", component: { kind: "pan" }, operation: { kind: "relative", value: 1 } }] },
 		});
+	});
+
+	it.each(["wheel", "hardware/OSC"])("takes over newer per-fixture Targets on a group Tilt turn by %s", async (surface) => {
+		const normal = fakeWriter();
+		writers.normal = normal;
+		const previous = { ...groupTarget, programmerOrder: 1, value: angles(FIXTURE_A).value };
+		const targets = [FIXTURE_A, FIXTURE_B].map((id, index) => ({ ...target(id), programmerOrder: index + 2 }));
+		const { hook, legacy } = await mount("normal", targets, true, previous, false, [-61, -49]);
+		expect(hook.result.current.display(1)).toMatchObject({ text: "-61°...-49°", provenance: "From XYZ" });
+		if (surface === "wheel") {
+			const controller = {
+				canWriteValues: true,
+				hasProgrammerValue: () => true,
+				familyEncoders: hook.result.current,
+			} as unknown as ParameterController;
+			render(<FamilyEncoderSlotSurface controller={controller} index={1} />);
+			fireEvent.wheel(screen.getByRole("group", { name: /Enc 2/ }), { deltaY: -100 });
+		} else hardware("encode/2", "up");
+		expect(legacy).not.toHaveBeenCalled();
+		expect(sent(normal)).toMatchObject([{
+			groupId: "7", fixtureIds: [], attribute: "position",
+			displayedSource: { lane: "normal", lease: LEASE },
+			operation: { edits: [
+				{ kind: "activate_angles" },
+				{ kind: "scalar", component: { kind: "tilt" }, operation: { kind: "relative", value: 1 } },
+			] },
+		}]);
 	});
 
 	it("visiting page 2 sends nothing; the first X detent while Angles sends Target Origin and the offset in one edit", async () => {

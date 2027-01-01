@@ -53,6 +53,12 @@ impl HybridFrameObserver<FamilySidecar> for FamilyFrameObserver<'_> {
         token: &mut light_engine::PreparedStaticFamilyFrame,
         sidecars: &[FamilySidecar],
     ) -> Result<(), TransitionError> {
+        for row in sidecars {
+            if row.owner() == ProgrammingOwner::Zoom && row.provenance().has_dynamic() {
+                token.retain_edit_base(row.target(), row.owner());
+            }
+        }
+        self.position.retain_centers(token);
         // TL-639 round 7: a fresh installation is checked and placed on the frame's pool.
         project_family_native_rows(
             capture,

@@ -19,6 +19,9 @@ use std::{
 use super::values_replay_fingerprint::{RequestFingerprint, values_request_fingerprint};
 use super::values_validation::{validate_request_id, validate_value_mutations};
 
+#[path = "encoder_seeds.rs"]
+mod encoder_seeds;
+
 impl ProgrammingService {
     pub fn handle_values(
         &self,
@@ -103,12 +106,13 @@ impl ProgrammingService {
         let mut hold = None;
         let semantic = semantic_intent(action.command.command.intent(), environment.as_ref())?;
         let mutations = if let Some(intent) = semantic.as_deref() {
-            let (active_values, active_group_values) = self.active_value_maps(session);
             let values_environment = environment
                 .as_mut()
                 .expect("non-clear actions load a values environment");
             // Validate before touching Align or gesture state, including empty-target actions.
             validate_value_intent(intent, values_environment)?;
+            let (active_values, active_group_values) =
+                self.active_value_maps(session, false, intent, values_environment)?;
             family_gesture = self.prepare_family_gesture(
                 &action.context,
                 ports,
@@ -233,39 +237,24 @@ impl ProgrammingService {
     }
 
     #[allow(clippy::type_complexity)]
-    fn active_value_maps(
+    pub(super) fn active_value_maps(
         &self,
         session: SessionId,
-    ) -> (
-        HashMap<(light_core::FixtureId, light_core::AttributeKey), AttributeValue>,
-        HashMap<(String, light_core::AttributeKey), AttributeValue>,
-    ) {
-        let active_content = self
+        preload: bool,
+        intent: &ProgrammingValueIntent,
+        environment: &ProgrammingValuesEnvironment,
+    ) -> Result<
+        (
+            HashMap<(light_core::FixtureId, light_core::AttributeKey), AttributeValue>,
+            HashMap<(String, light_core::AttributeKey), AttributeValue>,
+        ),
+        ActionError,
+    > {
+        let state = self
             .programmers
             .get(session)
-            .map(|state| state.update_content())
-            .unwrap_or_default();
-        let active_values = active_content
-            .fixture_values
-            .iter()
-            .map(|value| {
-                (
-                    (value.fixture_id, value.attribute.clone()),
-                    value.value.clone(),
-                )
-            })
-            .collect();
-        let active_group_values = active_content
-            .group_values
-            .iter()
-            .map(|value| {
-                (
-                    (value.group_id.clone(), value.attribute.clone()),
-                    value.value.clone(),
-                )
-            })
-            .collect();
-        (active_values, active_group_values)
+            .ok_or_else(super::support::unknown_programmer)?;
+        encoder_seeds::active_value_maps(&state, preload, intent, environment)
     }
 
     fn plan_aligned_value_intent(
@@ -675,7 +664,7 @@ fn plan_group_value_intent(
                 .cloned()
                 .or_else(|| {
                     environment.group_members.get(group_id).and_then(|members| {
-                        group_current_value(environment, members, &intent.attribute)
+                        group_current_value(environment, &active_values, members, &intent.attribute)
                     })
                 })
                 .ok_or_else(|| {
@@ -853,15 +842,17 @@ fn plan_fixture_value_intent(
 
 fn group_current_value(
     environment: &ProgrammingValuesEnvironment,
+    active: &HashMap<(light_core::FixtureId, light_core::AttributeKey), AttributeValue>,
     members: &[light_core::FixtureId],
     attribute: &light_core::AttributeKey,
 ) -> Option<AttributeValue> {
     let values = members
         .iter()
         .map(|fixture_id| {
-            environment
-                .current_values
-                .get(&(*fixture_id, attribute.clone()))
+            let address = (*fixture_id, attribute.clone());
+            active
+                .get(&address)
+                .or_else(|| environment.current_values.get(&address))
                 .or_else(|| {
                     environment
                         .default_values

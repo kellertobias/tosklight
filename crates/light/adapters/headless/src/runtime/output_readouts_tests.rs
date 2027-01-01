@@ -157,6 +157,8 @@ fn pending(
                     |owner| super::super::position_readout::CapturedPositionOwner {
                         owner: *owner,
                         requested: None,
+                        edit_base: None,
+                        center: None,
                         zoom: None,
                         color: None,
                         readout: PositionCommandedOwnerReadout {

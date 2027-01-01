@@ -988,8 +988,8 @@ fn trim_lane_snapshot(
         for entry in &mut snapshot.dynamic_stack {
             if entry.entry_type != VisualizationStackEntryType::OrdinaryStatic {
                 entry.value = None;
+                entry.resolved_value = None;
             }
-            entry.resolved_value = None;
             entry.activation_mix = None;
         }
     }

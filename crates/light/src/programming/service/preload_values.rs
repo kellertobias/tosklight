@@ -109,36 +109,12 @@ impl ProgrammingService {
         let mut family_alignment_plan = None;
         let semantic = semantic_intent(action.command.command.intent(), environment.as_ref())?;
         let mutations = if let Some(intent) = semantic.as_deref() {
-            let active = self
-                .programmers
-                .preload_pending_values(session)
-                .ok_or_else(|| {
-                    ActionError::new(ActionErrorKind::NotFound, "Preload values are unavailable")
-                })?;
-            let active_values = active
-                .fixture_values
-                .iter()
-                .map(|value| {
-                    (
-                        (value.fixture_id, value.attribute.clone()),
-                        value.value.clone(),
-                    )
-                })
-                .collect();
             let environment = environment
                 .as_mut()
                 .expect("Preload intents load a values environment");
             super::values::validate_value_intent(intent, environment)?;
-            let groups = active
-                .group_values
-                .iter()
-                .map(|value| {
-                    (
-                        (value.group_id.clone(), value.attribute.clone()),
-                        value.value.clone(),
-                    )
-                })
-                .collect();
+            let (active_values, groups) =
+                self.active_value_maps(session, true, intent, environment)?;
             family_gesture = self.prepare_family_gesture(
                 &action.context,
                 ports,

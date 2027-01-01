@@ -276,6 +276,26 @@ impl PreparedStaticFamilyFrame {
         Ok(())
     }
 
+    /// Keep a displaced ordinary input only when a Dynamic contributes to the final
+    /// owner. A fixed override is itself the edit base, even on a projected frame.
+    pub fn retain_edit_base(&mut self, target: FixtureId, owner: ProgrammingOwner) {
+        if let Some(frame) = self.resolved.frame.as_mut()
+            && let Some(base) = frame
+                .winner(target, owner.key_ref())
+                .map(|winner| winner.value.clone())
+        {
+            frame.edit_bases.insert((target, owner), base);
+        }
+    }
+
+    /// Attach already fitted Current joints to the frame that owns them. This is
+    /// readout evidence only and cannot affect the physical writes or continuity.
+    pub fn retain_position_center(&mut self, target: FixtureId, angles: JointAngles) {
+        if let Some(frame) = self.resolved.frame.as_mut() {
+            frame.position_centers.insert(target, angles);
+        }
+    }
+
     pub(crate) fn into_projected(
         mut self,
         capture: &PreparedOutputFrame,

@@ -241,6 +241,28 @@ impl CapturedCurrentCohorts {
         ))))
     }
 
+    /// Reuse only the static fit already consumed by this frame. No refit or
+    /// averaging of distinct emitters or physical copies on the output thread.
+    pub fn solved_center(&self, target: FixtureId) -> Option<light_core::programming::JointAngles> {
+        let &(group, index) = self.owners.get(&target)?;
+        let cohort = &self.groups[group];
+        let resolved = cohort.resolved.lock();
+        let outcomes = &resolved.as_ref()?[index].achieved.outcomes;
+        let [pan, tilt] = outcomes.first()?.result.achieved?;
+        if outcomes.iter().any(|o| {
+            o.missing_mount
+                || o.input_requirement
+                || o.result.status != PositionFitStatus::Fitted
+                || o.result.achieved != Some([pan, tilt])
+        }) {
+            return None;
+        }
+        Some(light_core::programming::JointAngles {
+            pan_degrees: pan as f32,
+            tilt_degrees: tilt as f32,
+        })
+    }
+
     /// Called only by the deferred Angle-pair's original Current callback. None means this
     /// is not the captured cut; the existing destination resolver retains its usual policy.
     pub fn adopt(

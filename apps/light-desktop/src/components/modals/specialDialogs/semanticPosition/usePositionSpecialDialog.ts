@@ -5,13 +5,15 @@ import {
 	useFamilyEncoderPages,
 	useFamilyEncodersContext,
 } from "../../../../features/familyEncoders/FamilyEncodersProvider";
-import { useFamilyReadouts } from "../../../../features/familyEncoders/useFamilyReadouts";
+import { useDocumentVisible, useFamilyReadouts } from "../../../../features/familyEncoders/useFamilyReadouts";
 import { capturesProgrammerWrites } from "../../../../features/programmerCaptureMode/contracts";
 import { useProgrammerCaptureModeView } from "../../../../features/programmerCaptureMode/ProgrammerCaptureModeView";
 import { useProgrammerPreloadValuesActions } from "../../../../features/programmerPreloadValues/ProgrammerPreloadValuesView";
 import { useProgrammerValuesActions } from "../../../../features/programmerValues/ProgrammerValuesView";
 import { selectedGroupId } from "../../../../features/programmingInteraction/contracts";
 import { useProgrammingSelectionView } from "../../../../features/programmingInteraction/ProgrammingInteractionView";
+import { useVisualizationRuntimeSnapshot } from "../../../../features/visualizationRuntime/VisualizationRuntimeView";
+import { dynamicCenters, withDynamicCenters } from "../../../control/parameterControls/dynamicCenters";
 import {
 	positionSelectionState,
 	type ProgrammerValueEntry,
@@ -116,7 +118,27 @@ export function usePositionSpecialDialog(
 		() => positionSelectionState(values, fixtureIds),
 		[values, fixtureIds],
 	);
-	const input = { programmerValues: values, readouts: readouts.snapshot, representation };
+	// Match the encoders' static readout under a Dynamic. Only the displayed source
+	// and actual programmed values determine takeover, never an animation sample.
+	const visible = useDocumentVisible();
+	const showCenters = visible && lane === "normal" && fixtureIds.length > 0 && representation !== "angles";
+	const stack = useVisualizationRuntimeSnapshot({
+		enabled: showCenters,
+		intervalMillis: 400,
+		consumerId: "position-special-dialog",
+		includeDynamicStack: true,
+		snapshotEqual: (left, right) => left?.dynamic_stack === right?.dynamic_stack,
+	})?.dynamic_stack;
+	const centers = useMemo(
+		() => showCenters ? dynamicCenters(stack, new Set(fixtureIds)) : undefined,
+		[showCenters, stack, fixtureIds],
+	);
+	const input = {
+		programmerValues: withDynamicCenters(values, centers),
+		readouts: readouts.snapshot,
+		centers,
+		representation,
+	};
 	const pan = positionAxisModel(panSlot, "pan", input);
 	const tilt = positionAxisModel(tiltSlot, "tilt", input);
 	const keys = { pan: positionAxisKey(pan), tilt: positionAxisKey(tilt) };

@@ -364,6 +364,10 @@ impl ResolvedAttributes {
 /// pool when dropped. Reclaiming by hand would be one forgotten call away from a desk that
 /// allocates a fresh frame every tick.
 pub(crate) struct ResolvedFrame {
+    /// Ordinary inputs displaced by animated family projections, on this exact frame.
+    pub(crate) edit_bases:
+        FxHashMap<(FixtureId, light_core::programming::ProgrammingOwner), AttributeValue>,
+    pub(crate) position_centers: FxHashMap<FixtureId, light_core::programming::JointAngles>,
     slots: std::sync::Arc<crate::SlotTable>,
     state: Option<crate::FrameState>,
     pool: Option<std::sync::Arc<crate::FramePool>>,
@@ -1006,6 +1010,8 @@ impl<'a> EngineContributionResolver<'a> {
         }
         ResolvedAttributes {
             frame: Some(ResolvedFrame {
+                edit_bases: Default::default(),
+                position_centers: Default::default(),
                 slots: std::sync::Arc::clone(self.slots),
                 state: Some(self.frame),
                 pool: self.pool.take(),

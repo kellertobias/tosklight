@@ -11,7 +11,7 @@ Status meanings:
   are themselves part of the acceptance contract.
 - `generated-boundary`: intentionally excluded from the default catalog and kept serial.
 
-Default catalog: **491 root cases across 159 files**.
+Default catalog: **493 root cases across 159 files**.
 
 | Source | Scenario and intent | Contract | Surfaces | Helper family | Artifacts | Constraint | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -106,6 +106,8 @@ Default catalog: **491 root cases across 159 files**.
 | 117-control-architect-show-sync.spec.ts | ARCHITECT-SYNC-05 @api damaged journal, mirror and binding index recover without losing the document | repository contract | @api | control-architect-show-sync | standard failure evidence | parallel | reviewed-low-level-boundary |
 | 117-control-architect-show-sync.spec.ts | ARCHITECT-SYNC-06 @api a standalone document sends nothing anywhere | repository contract | @api | control-architect-show-sync | standard failure evidence | parallel | reviewed-low-level-boundary |
 | 117-control-architect-show-sync.spec.ts | ARCHITECT-SYNC-07 @api a thousand Architect edits a minute keep the desk outputting without reloading | repository contract | @api | control-architect-show-sync | standard failure evidence | parallel | reviewed-low-level-boundary |
+| 117-position-operator-controls.spec.ts | POSITION-CONTROLS-014 @ui › Tilt offsets each Stage Center aim | repository contract | @ui | position-operator-controls | standard failure evidence | parallel | pending-semantic-migration |
+| 117-position-operator-controls.spec.ts | POSITION-CONTROLS-015 @ui › Tilt offsets each Stage Center aim under a circle | repository contract | @ui | position-operator-controls | standard failure evidence | parallel | pending-semantic-migration |
 | 117-position-operator-controls.spec.ts | POSITION-CONTROLS-001 @ui › pages, modal geometry and inert navigation | docs/testing/34-position-operator-controls.md | @ui | position-operator-controls | standard failure evidence | parallel | pending-semantic-migration |
 | 117-position-operator-controls.spec.ts | POSITION-CONTROLS-004 @ui › the held joystick moves without pointer moves and stops on centre, release, blur and close | docs/testing/34-position-operator-controls.md | @ui | position-operator-controls | standard failure evidence | parallel | pending-semantic-migration |
 | 117-position-operator-controls.spec.ts | POSITION-CONTROLS-003 @ui › hardware encode/N edits Pan in degrees and the first X offset activates Target atomically | docs/testing/34-position-operator-controls.md | @ui | position-operator-controls | standard failure evidence | parallel | pending-semantic-migration |
