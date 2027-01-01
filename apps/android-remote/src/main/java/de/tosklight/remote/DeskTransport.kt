@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType

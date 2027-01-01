@@ -34,6 +34,9 @@ xcodebuild -quiet -project "$app/ToskLightRemote.xcodeproj" -scheme ToskLightRem
     -destination 'generic/platform=iOS' -configuration Release \
     -derivedDataPath "$LIGHT_ARTIFACTS_DIR/build/iphone/Release" CODE_SIGNING_ALLOWED=NO build
 
+plist="$LIGHT_ARTIFACTS_DIR/build/iphone/Release/Build/Products/Release-iphoneos/ToskLightRemote.app/Info.plist"
+test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "de.tosklight.remote"
+
 # Test the same non-UI sources without depending on an installed simulator runtime.
 core="$stage/core"
 mkdir -p "$core/Sources/ToskLightRemote" "$core/Tests/RemoteTests"

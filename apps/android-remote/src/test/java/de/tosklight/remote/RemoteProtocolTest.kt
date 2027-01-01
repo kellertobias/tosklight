@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import okhttp3.tls.HeldCertificate
 import org.json.JSONArray

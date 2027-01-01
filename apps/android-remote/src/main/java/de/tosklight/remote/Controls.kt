@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke

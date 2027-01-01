@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import org.json.JSONObject
 import java.util.UUID

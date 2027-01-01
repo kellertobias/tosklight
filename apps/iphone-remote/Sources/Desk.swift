@@ -58,7 +58,7 @@ enum ConnectionError: LocalizedError {
 enum Vault {
     private static let key: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "de.tokenet.tosklight.remote",
+        kSecAttrService as String: "de.tosklight.remote",
         kSecAttrAccount as String: "paired-desk"
     ]
 

@@ -2,6 +2,8 @@
 
 ToskLight Remote is a portrait SwiftUI control surface for iOS 17 and later. It connects to a running Control desk with remote support. It does not host a show or send DMX independently.
 
+The app identifier is `de.tosklight.remote`. If you installed an earlier test build under a different identifier, pair the new app and save your offline patch again. Revoke the old pairing in Control.
+
 ## Build and run
 
 Download [ToskLight Control and the iPhone project](https://tosklight.de/downloads/). Unzip the iPhone download on a Mac and open `ToskLightRemote.xcodeproj` in Xcode. Select your Apple development team in Signing & Capabilities, choose the device, and run the ToskLightRemote scheme. The ZIP includes the sources and icon. It requires no XcodeGen installation. Use Product → Test for the unit tests.

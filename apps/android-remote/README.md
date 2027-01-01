@@ -10,6 +10,8 @@ On **Command** and **Focus**, step with **Prev** and **Next**, then tap **All** 
 
 **Patch** and **DIP calculator** are available under Settings or on the pairing screen. Use **Save offline** or open an exported `.show` before leaving the network. The saved copy stays on this device until replaced or deleted, even after revocation.
 
+The app identifier is `de.tosklight.remote`. If you installed an earlier test build under a different identifier, pair the new app and save your offline patch again. Revoke the old pairing in Control.
+
 ## Development
 
 Use JDK 17 and set `ANDROID_HOME` to an Android SDK containing platform 36 and build tools 35.0.0 and 36.0.0. From the repository root run `bash apps/android-remote/build.sh`. This runs release unit tests, lint and the unsigned release build with the pinned Gradle wrapper. Android Studio can also open this directory.

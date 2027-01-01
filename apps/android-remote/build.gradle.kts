@@ -12,10 +12,10 @@ val versionParts = version.split('.').map { it.toInt() }
 require(versionParts.size == 3 && versionParts[0] in 0..2099 && versionParts.drop(1).all { it in 0..999 })
 
 android {
-    namespace = "de.tokenet.tosklight.remote"
+    namespace = "de.tosklight.remote"
     compileSdk = 36
     defaultConfig {
-        applicationId = "de.tokenet.tosklight.remote"
+        applicationId = "de.tosklight.remote"
         minSdk = 29
         targetSdk = 36
         versionName = version

@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase

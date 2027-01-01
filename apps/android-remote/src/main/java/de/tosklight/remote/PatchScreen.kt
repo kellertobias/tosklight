@@ -1,4 +1,4 @@
-package de.tokenet.tosklight.remote
+package de.tosklight.remote
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler

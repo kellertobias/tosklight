@@ -27,7 +27,7 @@ unset ANDROID_KEYSTORE_PASSWORD
 "$tools/apksigner" verify --verbose --print-certs "$output" > "$work/cert"
 grep -Fx 'Signer #1 certificate SHA-256 digest: fd04fe2e20d535d02c3d191860faf16fb3e7258942edee1def64895866eb946c' "$work/cert"
 "$tools/aapt" dump badging "$output" > "$work/manifest"
-grep -F "package: name='de.tokenet.tosklight.remote'" "$work/manifest" | grep -F "versionName='$LIGHT_RELEASE_VERSION'"
-grep -F "launchable-activity: name='de.tokenet.tosklight.remote.MainActivity'" "$work/manifest"
+grep -F "package: name='de.tosklight.remote'" "$work/manifest" | grep -F "versionName='$LIGHT_RELEASE_VERSION'"
+grep -F "launchable-activity: name='de.tosklight.remote.MainActivity'" "$work/manifest"
 if grep -q '^application-debuggable' "$work/manifest"; then exit 1; fi
 mv "$output" "$LIGHT_RELEASE_DIR/"
