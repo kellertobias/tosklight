@@ -182,7 +182,7 @@ export type PhonePatchRow = { id: number, name: string, fixture_type: string, mo
 instance: number, split: number, universe: number | null, address: number | null, footprint: number, };
 export type AddressHighlightRequest = { row: PhonePatchRow, active: boolean, };
 export type AddressUpdateRequest = { row: PhonePatchRow, expected_patch_revision: number, universe: number | null, address: number | null, };
-export type PhoneAddressHighlight = { fixture: number | null, suppressed: boolean, };
+export type PhoneAddressHighlight = { active?: boolean, fixture: number | null, suppressed: boolean, };
 export type PhonePreset = { id: number, name: string, family: PresetRecordingFamily, };
 export type PhoneButton = { number: number, label: string, momentary: boolean, };
 export type PhoneFader = { number: number, label: string, value: number, };

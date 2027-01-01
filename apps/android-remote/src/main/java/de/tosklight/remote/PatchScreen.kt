@@ -228,8 +228,14 @@ private fun ColumnScope.PatchBrowser(
             val control = highlightControl(row, patch.showId, live, snapshot)
             val action = control.action
             if (action == null) Text(control.problem.orEmpty(), style = MaterialTheme.typography.bodySmall)
-            else Button(onClick = { send(action) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (action.getBoolean("active")) "Highlight" else "Highlight off")
+            else {
+                val on = !action.getBoolean("active")
+                val colors = MaterialTheme.colorScheme
+                DeskButton(
+                    if (on) "Highlight off" else "Highlight", Modifier.fillMaxWidth(),
+                    fill = if (on) colors.primary else colors.surfaceVariant,
+                    ink = if (on) colors.onPrimary else colors.onSurface
+                ) { send(action) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selected = browse[index - 1].key }, modifier = Modifier.weight(1f), enabled = index > 0) { Text("Previous") }

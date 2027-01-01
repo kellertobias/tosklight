@@ -149,7 +149,7 @@ impl Projection {
             .programming
             .selection(session.id)
             .is_some_and(|selection| state.highlight.can_restore_selection(selection.revision));
-        let target = state.highlight.whole_target();
+        let (active, target) = state.highlight.highlight_target();
         let fixture = target
             .first()
             .and_then(|id| catalog.numbers.get(id))
@@ -159,6 +159,7 @@ impl Projection {
                     .is_some_and(|fixture| command_parse::selectable_fixture_ids(fixture) == target)
             });
         let address_highlight = PhoneAddressHighlight {
+            active: Some(active),
             fixture,
             suppressed: programmer.blind || programmer.preview,
         };

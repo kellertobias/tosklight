@@ -116,13 +116,19 @@ impl HighlightRegistry {
     /// The full frozen HIGH basis, independent of Programmer changes, temporary output
     /// suppression and Patch Preview. A stepped look cannot be released as a single lamp.
     pub fn whole_target(&self) -> Vec<FixtureId> {
+        self.highlight_target().1
+    }
+
+    /// Read the toggle and addressable target under the same lock.
+    pub fn highlight_target(&self) -> (bool, Vec<FixtureId>) {
         let runtime = self.runtime.lock();
         let operator = &runtime.operator;
-        if operator.active && !operator.stepping {
+        let target = if operator.active && !operator.stepping {
             operator.remembered.clone()
         } else {
             Vec::new()
-        }
+        };
+        (operator.active, target)
     }
 
     /// Retarget HIGH directly, without projecting an intermediate Off or operating on

@@ -97,13 +97,16 @@ internal fun StepFixtures(snapshot: JSONObject, send: (JSONObject) -> Unit) {
         val colors = MaterialTheme.colorScheme
         val canRestore = snapshot.optBoolean("can_restore_selection")
         val keys = CommandState(snapshot.optString("command"), (snapshot.optJSONArray("selected")?.length() ?: 0) > 0)
+        val highlight = snapshot.optJSONObject("address_highlight")
+        val active = highlight?.optBoolean("active", !highlight.isNull("fixture")) == true
         for (label in listOf("Prev", "Highlight", "Next", "All")) {
+            val highlighted = label == "Highlight" && active
             val restore = label == "All"
             DeskButton(
                 label, Modifier.weight(1f).height(48.dp), singleLine = true,
-                enabled = if (restore) canRestore else keys.enabled(label),
-                fill = if (restore && canRestore) colors.primary else colors.surfaceVariant,
-                ink = if (restore) colors.onPrimary else colors.onSurface
+                enabled = if (restore) canRestore else highlighted || keys.enabled(label),
+                fill = if (highlighted) colors.primary else colors.surfaceVariant,
+                ink = if (highlighted) colors.onPrimary else colors.onSurface
             ) {
                 send(deskKey(label))
             }

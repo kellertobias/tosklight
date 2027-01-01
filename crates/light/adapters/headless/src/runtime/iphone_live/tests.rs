@@ -202,17 +202,20 @@ async fn all_restores_the_ordered_selection_with_or_without_highlight() {
         let initial =
             serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap())
                 .unwrap();
+        assert_eq!(initial["address_highlight"]["active"], lit);
         assert_eq!(initial["can_restore_selection"], false);
         desk.apply(json!({"type":"key","key":direction})).await;
         let step = serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap())
             .unwrap();
         assert_eq!(step["type"], "state");
         assert_eq!(step["selected"], json!([first]));
+        assert_eq!(step["address_highlight"]["active"], lit);
         assert_eq!(step["can_restore_selection"], true);
         assert_eq!(desk.live().await["can_restore_selection"], true);
         desk.apply(json!({"type":"key","key":"all"})).await;
         let restored = desk.live().await;
         assert_eq!(restored["selected"], json!([7, 3]));
+        assert_eq!(restored["address_highlight"]["active"], lit);
         assert_eq!(restored["can_restore_selection"], false);
         assert_eq!(
             desk.state.highlight.output_fixtures().len(),

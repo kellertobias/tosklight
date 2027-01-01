@@ -335,7 +335,7 @@ private struct AddressHighlightButton: View {
             Button { remote.send(action) } label: {
                 Label(on ? "Highlight off" : "Highlight", systemImage: on ? "lightbulb.fill" : "lightbulb")
             }
-            .buttonStyle(DeskButton(fill: on ? .amber : .raised, ink: on ? .black : .white))
+            .buttonStyle(DeskButton(fill: on ? .signal : .raised, ink: on ? .black : .white))
             .disabled(!remote.enabled)
             .accessibilityHint(on ? "Turn off desk Highlight" : "Select and highlight fixture \(row.id) on the desk")
         }

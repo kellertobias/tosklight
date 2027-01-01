@@ -208,8 +208,8 @@ impl HighlightResource {
         self.registry.can_restore_selection(selection_revision)
     }
 
-    pub(in crate::runtime) fn whole_target(&self) -> Vec<light_core::FixtureId> {
-        self.registry.whole_target()
+    pub(in crate::runtime) fn highlight_target(&self) -> (bool, Vec<light_core::FixtureId>) {
+        self.registry.highlight_target()
     }
 
     pub(in crate::runtime) fn output_layers(&self) -> Vec<light_programmer::HighlightOutputLayer> {

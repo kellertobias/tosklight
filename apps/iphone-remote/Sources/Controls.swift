@@ -27,13 +27,14 @@ struct StepFixtures: View {
         HStack(spacing: 8) {
             ForEach(["Prev", "Highlight", "Next", "All"], id: \.self) { key in
                 let restore = key == "All"
+                let highlighted = key == "Highlight" && state.address_highlight?.isActive == true
                 Button { remote.key(key.lowercased()) } label: {
                     Text(key).frame(minWidth: 0, maxWidth: .infinity, minHeight: 48)
                 }
-                    .buttonStyle(DeskButton(fill: restore && canRestore ? .signal : .raised,
-                                           ink: restore && canRestore ? .black : .white))
+                    .buttonStyle(DeskButton(fill: highlighted ? .signal : .raised,
+                                           ink: highlighted ? .black : .white))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .disabled(restore ? !canRestore : state.selected.isEmpty && !(key == "Highlight" && state.address_highlight?.fixture != nil))
+                    .disabled(restore ? !canRestore : state.selected.isEmpty && !highlighted)
             }
         }
     }

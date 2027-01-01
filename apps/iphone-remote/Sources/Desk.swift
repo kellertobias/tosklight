@@ -130,6 +130,9 @@ struct Playback: Decodable {
 struct AddressHighlight: Decodable {
     let fixture: Int?
     let suppressed: Bool
+    var active: Bool? = nil
+
+    var isActive: Bool { active ?? (fixture != nil) }
 }
 
 struct Snapshot: Decodable {

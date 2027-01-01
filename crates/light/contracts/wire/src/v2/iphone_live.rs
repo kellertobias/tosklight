@@ -179,6 +179,9 @@ pub struct AddressHighlightRequest {
 /// Only an exact, whole-fixture HIGH selection can be released from its address page.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PhoneAddressHighlight {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub active: Option<bool>,
     pub fixture: Option<u32>,
     pub suppressed: bool,
 }
