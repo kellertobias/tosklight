@@ -308,16 +308,19 @@ fn a_show_with_an_unreasonable_name_still_makes_a_reasonable_folder() {
         show: "Summer/Tour \u{2014} \"Main\" Rig: 1ac6d107-089c-4e43-b782-480dd44c40a7".into(),
         ..context()
     };
-    let entry = store
-        .write(&capture(&scene, &values, &context))
-        .expect("written");
+    let captured = capture(&scene, &values, &context);
+    let stamp = captured.document.captured_at.replace(':', "-");
+    let entry = store.write(&captured).expect("written");
     let name = entry
         .directory
         .file_name()
         .and_then(|name| name.to_str())
         .expect("a folder name");
     assert!(name.len() < 80, "{name}");
-    assert!(name.starts_with("2026-"), "the time still leads: {name}");
+    assert!(
+        name.starts_with(&format!("{stamp} ")),
+        "the time still leads: {name}"
+    );
     assert!(name.contains("Summer Tour"), "{name}");
     assert!(!name.ends_with(' '), "{name}");
 }
