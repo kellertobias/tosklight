@@ -6,6 +6,14 @@ Keep the native `.show` file as the production source. It contains the patch, in
 
 Select **Current show** in the Show menu to open **Show Information**. It shows the current color programming model, available Attributes, fixture counts by type, and patch statistics. **Patched DMX universes** comes from the fixture patch. **Configured output universes** comes from the output routes, including disabled routes. **Parameters sent** counts the slots assigned by the patch across its splits and multi-patch copies.
 
+The **Current show** card separates the software versions from the two revision numbers.
+
+- **Created with** identifies the version that generated the file. **Show file version** changes when a newer release migrates the file.
+- **Last saved with** identifies the latest writer. Open **Show Information** for the list of distinct releases that saved this file, in order of first save. Opening a file without changing it adds nothing. An automatic migration that writes changes counts as a save. Older files may show **Not recorded** where a version is unknown.
+- **File revision** tracks changes to the portable show. **Last named revision** identifies the latest snapshot you explicitly named. An autosave can advance the file revision without creating a named revision.
+
+**Current desk** shows the running Control software version and build, connection status, desk IP address, universes and parameters. Check this card when comparing a phone and desk release.
+
 ## Create a show
 
 Open the Show menu and choose **New Show**. Start with an empty show, a clean Demo Show, a template, or [an MVR import](18-mvr-exchange.md).
@@ -87,6 +95,8 @@ A paired phone can change live output and trigger Playbacks. Pair only trusted p
 3. On the phone tap **Scan pairing code**, allow camera access and scan the code. **Choose QR image** also accepts an image of the code. Each code works once and expires after two minutes. Closing the dialog cancels an unused code.
 4. Check the phone name under **Paired remotes**, then close the dialog. On the phone, check the desk and show in **Settings** before sending commands.
 
+The header keeps the desk name visible when a command fails. In **Command**, type **1 Thru 8 Enter** to select fixtures 1 through 8 if they exist. A completed selection remains visible and **Enter** is disabled until another command is ready. In **Select**, tap a fixture to add it and tap again to remove it. **Groups** keeps the desk slot numbers, colors and icons. A count such as **3/8** means three of the eight members are selected. Older desks may omit this detail.
+
 Remote stores the pairing using iOS Keychain or Android Keystore. When you return to the app it tries the saved address immediately and discovers the desk on the network if its address changes. After an interruption check the desk state before repeating an action. Remote never resends live actions.
 
 - **Command** shows how many Groups and individual Fixtures are selected. Tap **Desk command** to type, or use the keypad. **Prev**, **Highlight**, **Next** and **All** sit below the keypad. After stepping with **Prev** or **Next**, tap **All** to restore the complete selection in its original order. If Highlight is on, it returns to the entire selection.
@@ -118,8 +128,8 @@ For a loose fixture, choose **DIP calculator** and enter its start address. **+*
 
 ## Request the current show from another Control desk
 
-1. Connect both desks to the same trusted lighting network and open the **Show** menu on both. Leave the menu open on the sending desk.
-2. On the receiving desk choose **Load > Source: Internal > Network**. Choose **Refresh** if you opened the sender's menu later. Choose **Load Latest** beside the show you want.
+1. Connect both desks to the same trusted lighting network. Open the **Show** menu on the desk you want to load the show from and leave it open.
+2. On the receiving desk choose **Show > Load > Source: Internal > Network**. Choose **Refresh** if you opened the sender's menu later. Choose **Load Latest** beside the show you want.
 3. Check the requesting desk's name, address and the show on the sending desk. Choose **Send copy** or **Decline**. An unanswered request expires after 60 seconds.
 
 The sender keeps its active show. The receiver opens an independent copy. The transfer shares only the approved active show, without browsing the sending desk's library or providing remote control. Closing the Show menu on the sender cancels pending requests. If the application loses contact with its server, the offer expires after 30 seconds.
