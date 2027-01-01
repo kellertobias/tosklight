@@ -35,6 +35,7 @@ impl Projection {
                     self.presets = None;
                 }
             }
+            ServerConfigurationChanged { .. } => self.catalog = None,
             HighlightChanged { .. }
             | ProgrammingInteractionChanged { .. }
             | ProgrammingValuesChanged { .. }
@@ -47,7 +48,6 @@ impl Projection {
             | OutputRuntimeChanged { .. }
             | DynamicRuntimeChanged { .. }
             | TimecodeRuntimeChanged { .. }
-            | ServerConfigurationChanged { .. }
             | ShowPatchChanged { .. } => (),
             _ => return false,
         }
@@ -100,7 +100,11 @@ impl Projection {
                 || old.show_id != show.id.0
                 || old.show_name != show.name
         }) {
-            let catalog = Catalog::new(&snapshot, &show);
+            let catalog = Catalog::new(
+                &snapshot,
+                &show,
+                &state.installation.configuration().pool_presentation,
+            );
             full |= self.catalog.as_ref().is_none_or(|old| {
                 old.show_id != catalog.show_id
                     || old.show_name != catalog.show_name
@@ -173,6 +177,11 @@ impl Projection {
         Ok(PhoneServerMessage::Snapshot {
             show_id: show.id.0,
             show_name: show.name,
+            desk_name: state
+                .installation
+                .desk()
+                .map(|d| d.name)
+                .unwrap_or_else(|_| session.desk.name.clone()),
             fixtures: catalog.fixtures.clone(),
             patch: catalog.patch.clone(),
             groups: catalog.groups.clone(),
@@ -241,7 +250,13 @@ fn selection_summary(
 }
 
 impl Catalog {
-    fn new(snapshot: &EngineSnapshot, show: &ShowEntry) -> Self {
+    fn new(
+        snapshot: &EngineSnapshot,
+        show: &ShowEntry,
+        presentation: &PoolPresentationConfiguration,
+    ) -> Self {
+        let surface = format!("show:{}:builtin:group", show.id.0);
+        let individual = presentation.modes.get(&surface) == Some(&PoolColorMode::Individual);
         let mut fixtures = Vec::new();
         let mut patch = Vec::new();
         let mut numbers = HashMap::new();
@@ -263,11 +278,19 @@ impl Catalog {
             fixtures.push(PhoneNumberedItem {
                 id,
                 name: fixture.name.clone(),
+                members: None,
+                color: None,
+                icon: None,
             });
             patch::append_rows(&mut patch, id, fixture);
         }
         fixtures.sort_by_key(|item| item.id);
         patch.sort_by_key(|row| (row.id, row.instance, row.split));
+        let definitions = snapshot
+            .groups
+            .iter()
+            .map(|g| (g.id.clone(), g.clone()))
+            .collect();
         let mut groups = snapshot
             .groups
             .iter()
@@ -275,6 +298,28 @@ impl Catalog {
                 Some(PhoneNumberedItem {
                     id: group.id.parse().ok()?,
                     name: group.name.clone(),
+                    color: Some(if individual {
+                        presentation
+                            .items
+                            .get(&format!("show:{}:group:{}", show.id.0, group.id))
+                            .and_then(|item| item.color.as_ref())
+                            .or(group.color.as_ref())
+                            .filter(|value| !value.trim().is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| "#89939e".into())
+                    } else {
+                        presentation.palette.group.clone()
+                    }),
+                    icon: group.icon.clone(),
+                    members: light_programmer::resolve_group(&group.id, &definitions)
+                        .ok()
+                        .map(|ids| {
+                            let mut seen = HashSet::new();
+                            ids.iter()
+                                .filter_map(|id| numbers.get(id).copied())
+                                .filter(|n| seen.insert(*n))
+                                .collect()
+                        }),
                 })
             })
             .collect::<Vec<_>>();

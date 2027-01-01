@@ -71,6 +71,41 @@ enum Surface: String, CaseIterable {
     }
 }
 
+private struct ConnectionHeader: View {
+    @EnvironmentObject private var remote: Remote
+    @State private var details: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image("RemoteMark").resizable().frame(width: 38, height: 38)
+                .clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text("ToskLight").font(.system(size: 17, weight: .bold))
+                    Text(remote.label).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.soft)
+                    Spacer(minLength: 0)
+                    if remote.snapshot?.preload == true { Text("PRELOAD").font(.caption.bold()).foregroundStyle(Color.amber) }
+                }
+                if let message = remote.problem {
+                    Text(message).foregroundStyle(Color.amber)
+                } else {
+                    Text(remote.live ? "Connected" : remote.connecting ? "Connecting…" : "Offline")
+                        .foregroundStyle(remote.live ? Color.running : .soft)
+                }
+            }.font(.caption).lineLimit(1)
+            if let message = remote.problem {
+                Button { details = message } label: {
+                    Image(systemName: "exclamationmark.triangle").frame(width: 44, height: 44)
+                }.foregroundStyle(Color.amber).accessibilityLabel("Show error")
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 54).background(Color.panel)
+        .alert("Remote", isPresented: Binding(get: { details != nil }, set: { _ in details = nil })) {
+            Button("Dismiss") { if remote.problem == details { remote.problem = nil } }
+        } message: { Text(details ?? "") }
+    }
+}
+
 struct DeskView: View {
     @EnvironmentObject private var remote: Remote
     @State private var surface = Surface.command
@@ -79,22 +114,8 @@ struct DeskView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let message = remote.problem {
-                Button { remote.problem = nil } label: {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle")
-                        Text(message).multilineTextAlignment(.leading)
-                        Spacer()
-                        Image(systemName: "xmark")
-                    }.font(.footnote.weight(.medium)).foregroundStyle(Color.amber).padding(14)
-                        .background(Color.amber.opacity(0.09))
-                }
-            }
+            ConnectionHeader()
             if let state = remote.snapshot {
-                if state.preload {
-                    Text("PRELOAD").font(.caption.bold()).tracking(2).foregroundStyle(Color.black)
-                        .frame(maxWidth: .infinity).padding(5).background(Color.amber)
-                }
                 Group {
                     if surface == .settings {
                         ManageView(embedded: true)

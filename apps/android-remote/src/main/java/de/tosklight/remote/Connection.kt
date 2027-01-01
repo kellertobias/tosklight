@@ -32,7 +32,7 @@ class Connection(context: Context) {
     private var revoked by mutableStateOf(false)
     val paired get() = desk != null
     val nearby get() = discovered.map { it.name }
-    val deskName get() = match()?.name ?: desk?.name ?: "No desk"
+    val deskName get() = snapshot?.optString("desk_name")?.takeIf { it.isNotBlank() } ?: match()?.name ?: desk?.name ?: "No desk"
     val status get() = when {
         restoring -> "Reading saved connection…"
         pairing -> "Pairing…"

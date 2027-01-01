@@ -16,6 +16,7 @@ cp "$src"/Sources/*.swift "$project/Sources/"
 cp "$src"/Tests/*.swift "$project/Tests/"
 cp "$src/Info.plist" "$src/README.md" "$src/project.yml" "$root/LICENSE" "$project/"
 cp -RL "$src/Assets.xcassets" "$project/"
+bash "$src/group-icons.sh" "$project/GroupIcons.xcassets"
 if [[ -n "${LIGHT_RELEASE_VERSION:-}" ]]; then
     [[ "$LIGHT_RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
     sed -i '' "s/MARKETING_VERSION: .*/MARKETING_VERSION: $LIGHT_RELEASE_VERSION/" "$project/project.yml"
@@ -40,7 +41,7 @@ test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "de.tosklight.remote
 # Test the same non-UI sources without depending on an installed simulator runtime.
 core="$stage/core"
 mkdir -p "$core/Sources/ToskLightRemote" "$core/Tests/RemoteTests"
-cp "$app"/Sources/{Desk,Discovery,GestureMath,Patch,PatchImport}.swift "$core/Sources/ToskLightRemote/"
+cp "$app"/Sources/{CommandState,Desk,Discovery,GestureMath,Patch,PatchImport}.swift "$core/Sources/ToskLightRemote/"
 cp "$app"/Tests/*.swift "$core/Tests/RemoteTests/"
 cat > "$core/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.10

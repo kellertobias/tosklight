@@ -39,15 +39,19 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class PoolEntry(val number: Long, val name: String, val family: String) {
+internal data class PoolEntry(
+    val number: Long, val name: String, val family: String,
+    val color: String = "", val icon: String = "", val members: List<Long>? = null
+) {
     fun matches(query: String) =
         query.isBlank() || number.toString().contains(query) || name.contains(query, ignoreCase = true)
 
-    fun select(groups: Boolean, picked: Boolean): JSONObject =
-        JSONObject().put("type", if (groups) "group" else "fixture")
-            .put("id", number).put("add", !groups).apply {
-                if (!groups && picked) put("remove", true)
-            }
+    fun selectFixture(selected: Set<Long>): JSONObject =
+        JSONObject().put("type", "fixture").put("id", number).put("add", selected.isNotEmpty())
+            .apply { if (number in selected) put("remove", true) }
+
+    fun selectGroup(): JSONObject =
+        JSONObject().put("type", "group").put("id", number).put("add", false)
 
     fun recall(): JSONObject = JSONObject().put("type", "preset").put("id", number).put("family", family)
 }
@@ -57,7 +61,9 @@ internal fun poolEntries(items: JSONArray?): List<PoolEntry> =
         val obj = items?.optJSONObject(index) ?: return@mapNotNull null
         val number = obj.optLong("id")
         if (number <= 0L) return@mapNotNull null
-        PoolEntry(number, obj.optString("name"), obj.optString("family"))
+        PoolEntry(number, obj.optString("name"), obj.optString("family"),
+            obj.optString("color"), obj.optString("icon"),
+            obj.optJSONArray("members")?.let { obj.selection("members") })
     }
 
 private data class FixtureData(val type: String, val dmx: String)
@@ -124,24 +130,22 @@ private fun SearchButton(open: () -> Unit) {
 }
 
 @Composable
-private fun PoolTile(entry: PoolEntry, picked: Boolean = false, tap: () -> Unit) {
+private fun PresetTile(entry: PoolEntry, tap: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().aspectRatio(1f).semantics { selected = picked },
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
         shape = RoundedCornerShape(7.dp),
-        color = if (picked) Color(0xFF104952) else colors.surface,
-        border = BorderStroke(if (picked) 2.dp else 1.dp, if (picked) colors.primary else Color(0xFF53616D)),
+        color = colors.surface,
+        border = BorderStroke(1.dp, Color(0xFF53616D)),
         onClick = tap
     ) {
         Box(Modifier.padding(7.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(entry.name.ifBlank { "Untitled" }, Modifier.weight(1f), maxLines = if (picked) 3 else 4,
+                Text(entry.name.ifBlank { "Untitled" }, Modifier.weight(1f), maxLines = 4,
                     lineHeight = 16.sp, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                     overflow = TextOverflow.Ellipsis)
-                Text(entry.number.toString(),
-                    color = if (picked) colors.primary else colors.onSurfaceVariant, fontSize = 11.sp)
+                Text(entry.number.toString(), color = colors.onSurfaceVariant, fontSize = 11.sp)
             }
-            if (picked) Text("✓", Modifier.align(Alignment.BottomStart), color = colors.primary)
         }
     }
 }
@@ -186,7 +190,7 @@ private fun FixtureTable(rows: List<PoolEntry>, selected: Set<Long>, patch: JSON
 }
 
 @Composable
-private fun PoolGrid(rows: List<PoolEntry>, picked: Set<Long>, select: (PoolEntry) -> Unit) {
+private fun PresetGrid(rows: List<PoolEntry>, select: (PoolEntry) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(3), contentPadding = PaddingValues(bottom = 78.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -197,7 +201,7 @@ private fun PoolGrid(rows: List<PoolEntry>, picked: Set<Long>, select: (PoolEntr
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             items(group, key = { "${it.family}-${it.number}" }) { item ->
-                PoolTile(item, item.number in picked) { select(item) }
+                PresetTile(item) { select(item) }
             }
         }
     }
@@ -298,18 +302,20 @@ fun SelectScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
         Box(Modifier.fillMaxSize()) {
             key(groups, presets, family, query) {
                 when {
-                    visible.isEmpty() -> Text("No matches", Modifier.align(Alignment.Center))
-                    presets -> PoolGrid(visible, emptySet()) { entry ->
+                    visible.isEmpty() && (presets || !groups || !query.isNullOrBlank()) ->
+                        Text("No matches", Modifier.align(Alignment.Center))
+                    presets -> PresetGrid(visible) { entry ->
                         focus.clearFocus()
                         if (selected.isNotEmpty()) send(entry.recall())
                     }
-                    groups -> PoolGrid(visible, snapshot.selection("selected_groups").toSet()) { entry ->
+                    groups -> GroupGrid(visible, !query.isNullOrBlank(),
+                        snapshot.selection("selected_groups").toSet(), selected) { entry ->
                         focus.clearFocus()
-                        send(entry.select(groups = true, picked = false))
+                        send(entry.selectGroup())
                     }
                     else -> FixtureTable(visible, selected, snapshot.optJSONArray("patch")) { entry ->
                         focus.clearFocus()
-                        send(entry.select(groups = false, picked = entry.number in selected))
+                        send(entry.selectFixture(selected))
                     }
                 }
             }

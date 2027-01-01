@@ -9,6 +9,7 @@ const source = join(repositoryRoot, "assets/branding/ToskLight Control.png");
 const background = "#00051d";
 for (const [asset, size] of [
   ["iphone-remote/Assets.xcassets/AppIcon.appiconset/AppIcon.png", 1024],
+  ["iphone-remote/Assets.xcassets/RemoteMark.imageset/RemoteMark.png", 120],
   ["android-remote/src/main/res/drawable-nodpi/remote_mark.png", 432],
 ]) {
   const path = join(repositoryRoot, "apps", asset);

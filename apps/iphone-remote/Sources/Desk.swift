@@ -90,6 +90,9 @@ enum Vault {
 }
 
 struct NumberedItem: Decodable, Identifiable {
+    var color: String?
+    var icon: String?
+    var members: [Int]?
     let id: Int
     let name: String
 }
@@ -147,6 +150,7 @@ struct Snapshot: Decodable {
     var selected_groups: [Int]?
     var selected_fixture_count: Int?
     var can_restore_selection: Bool?
+    var desk_name: String?
 
     func limits(_ attribute: String) -> ClosedRange<Double>? {
         guard let pair = ranges[attribute], pair.count == 2, pair[0] < pair[1] else { return nil }
@@ -204,6 +208,6 @@ struct ControlState: Decodable {
                         presets: base.presets, playbacks: playbacks ?? base.playbacks, selected: selected, command: command,
                         values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight,
                         selected_groups: selected_groups, selected_fixture_count: selected_fixture_count,
-                        can_restore_selection: can_restore_selection)
+                        can_restore_selection: can_restore_selection, desk_name: base.desk_name)
     }
 }

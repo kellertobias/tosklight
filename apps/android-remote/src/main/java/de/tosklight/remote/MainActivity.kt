@@ -10,7 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.List
@@ -64,6 +66,41 @@ private enum class Tab(val icon: androidx.compose.ui.graphics.vector.ImageVector
 private enum class Tool { Patch, Calculator }
 
 @Composable
+private fun DeskHeader(connection: Connection) {
+    val message = connection.error
+    val preload = connection.snapshot?.optBoolean("preload") == true
+    var details by remember(message) { mutableStateOf(false) }
+    // Keep the entire desk surface stationary when an action is declined.
+    Row(Modifier.fillMaxWidth().height(52.dp)
+        .clickable(enabled = message != null, onClickLabel = "Show error") { details = true },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Image(painterResource(R.drawable.remote_mark), contentDescription = null, modifier = Modifier.size(36.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ToskLight", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1)
+                Text(connection.deskName, Modifier.weight(1f), fontSize = 14.sp,
+                    color = deskColors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (preload) Text("PRELOAD", color = amber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Text(message ?: connection.status, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 12.sp, lineHeight = 16.sp, color = when {
+                    message != null || preload -> amber
+                    connection.snapshot != null -> deskColors.secondary
+                    else -> deskColors.onSurfaceVariant
+                })
+        }
+        if (message != null) Icon(Icons.Default.Info, "Show error", tint = amber)
+    }
+    HorizontalDivider(color = deskColors.outline)
+    if (details && message != null) AlertDialog(
+        onDismissRequest = { details = false },
+        title = { Text("ToskLight Remote") },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = connection::clearError) { Text("Dismiss") } }
+    )
+}
+
+@Composable
 private fun Remote(connection: Connection) {
     val snapshot = connection.snapshot
     val show = snapshot?.getString("show_id")
@@ -79,22 +116,13 @@ private fun Remote(connection: Connection) {
     val live = snapshot != null && !snapshot.optBoolean("locked")
     BackHandler(enabled = tool != null) { tool = null }
     Surface(color = deskColors.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 12.dp)) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 8.dp)) {
+            DeskHeader(connection)
             if (tool != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("DMX addressing", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     TextButton(onClick = { tool = null }) { Text("Done") }
                 }
-            }
-            connection.error?.let { message ->
-                TextButton(onClick = connection::clearError, modifier = Modifier.fillMaxWidth()) {
-                    Text(message, color = amber, modifier = Modifier.weight(1f))
-                    Text("Dismiss")
-                }
-            }
-            if (snapshot?.optBoolean("preload") == true) {
-                Text("PRELOAD", fontWeight = FontWeight.Bold, color = Color.Black,
-                    modifier = Modifier.fillMaxWidth().background(amber).padding(6.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
                 when {

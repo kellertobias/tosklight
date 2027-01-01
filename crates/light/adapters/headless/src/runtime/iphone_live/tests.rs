@@ -15,6 +15,10 @@ struct Desk {
 
 impl Desk {
     fn new() -> Self {
+        Self::with_fixtures(&[7, 3])
+    }
+
+    fn with_fixtures(ids: &[u32]) -> Self {
         let (state, data) = crate::runtime::tests::test_state();
         let session = Session {
             capability: light_core::SurfaceCapability::Programming,
@@ -39,8 +43,9 @@ impl Desk {
             last_loaded_at: None,
             revision_copy: None,
         }));
-        let fixtures = [7, 3]
-            .into_iter()
+        let fixtures = ids
+            .iter()
+            .copied()
             .map(|number| {
                 let mut fixture = physical::patched(
                     &physical::moving_head(),
@@ -110,6 +115,38 @@ impl Desk {
 impl Drop for Desk {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.data);
+    }
+}
+
+#[tokio::test]
+async fn phone_range_and_fixture_taps_publish_the_actual_selection() {
+    let ids = (1..=8).collect::<Vec<_>>();
+    let desk = Desk::with_fixtures(&ids);
+    let mut projection = snapshot::Projection::default();
+    let start =
+        serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap()).unwrap();
+    assert_eq!(start["groups"][0]["members"], json!([1]));
+    assert_eq!(start["groups"][0]["color"], "#d8ad55");
+    assert_eq!(start["desk_name"], desk.session.desk.name);
+    for key in ["1", "thru", "8", "enter"] {
+        desk.apply(json!({"type":"key","key":key})).await;
+    }
+    let live =
+        serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap()).unwrap();
+    assert_eq!(live["selected"], json!(ids));
+    assert_eq!(live["selected_fixture_count"], 8);
+    for _ in 0..3 {
+        desk.apply(json!({"type":"key","key":"clear"})).await;
+    }
+    for (id, remove, expected) in [
+        (1, false, vec![1]),
+        (3, false, vec![1, 3]),
+        (1, true, vec![3]),
+        (3, true, vec![]),
+    ] {
+        desk.apply(json!({"type":"fixture","id":id,"add":true,"remove":remove}))
+            .await;
+        assert_eq!(desk.live().await["selected"], json!(expected));
     }
 }
 

@@ -13,7 +13,7 @@ final class Remote: ObservableObject {
     @Published var name = "iPhone"
     var live: Bool { snapshot != nil && socket != nil }
     var enabled: Bool { live && snapshot?.locked == false }
-    var label: String { nearby.first { $0.id == desk?.id }?.name ?? desk?.name ?? "No desk" }
+    var label: String { snapshot?.desk_name ?? nearby.first { $0.id == desk?.id }?.name ?? desk?.name ?? "No desk" }
 
     private let discovery = Discovery()
     private var foreground = false

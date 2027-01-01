@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,15 +69,22 @@ internal fun DeskButton(
     ink: Color = MaterialTheme.colorScheme.onSurface,
     description: String = label,
     enabled: Boolean = true,
+    singleLine: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
-        shape = RoundedCornerShape(7.dp), color = fill, contentColor = ink, onClick = onClick, enabled = enabled,
+        shape = RoundedCornerShape(7.dp), color = if (enabled) fill else MaterialTheme.colorScheme.surface,
+        contentColor = if (enabled) ink else MaterialTheme.colorScheme.onSurface.copy(alpha = .35f),
+        onClick = onClick, enabled = enabled,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Box(Modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            Text(label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            if (singleLine) BasicText(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp),
+                style = LocalTextStyle.current.copy(color = LocalContentColor.current,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+            else Text(label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 fontSize = when { label.length == 1 -> 25.sp; label.length > 9 -> 13.sp; else -> 16.sp },
                 maxLines = 2, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
         }
@@ -84,20 +93,17 @@ internal fun DeskButton(
 
 @Composable
 internal fun StepFixtures(snapshot: JSONObject, send: (JSONObject) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val colors = MaterialTheme.colorScheme
         val canRestore = snapshot.optBoolean("can_restore_selection")
+        val keys = CommandState(snapshot.optString("command"), (snapshot.optJSONArray("selected")?.length() ?: 0) > 0)
         for (label in listOf("Prev", "Highlight", "Next", "All")) {
             val restore = label == "All"
             DeskButton(
-                label, Modifier.weight(if (label == "Highlight") 1.6f else 1f),
-                enabled = !restore || canRestore,
+                label, Modifier.weight(1f).height(48.dp), singleLine = true,
+                enabled = if (restore) canRestore else keys.enabled(label),
                 fill = if (restore && canRestore) colors.primary else colors.surfaceVariant,
-                ink = when {
-                    !restore -> colors.onSurface
-                    canRestore -> colors.onPrimary
-                    else -> colors.onSurface.copy(alpha = 0.36f)
-                }
+                ink = if (restore) colors.onPrimary else colors.onSurface
             ) {
                 send(deskKey(label))
             }
@@ -118,6 +124,7 @@ private val keypad = listOf(
 fun CommandScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     val command = snapshot.optString("command")
     var draft by remember { mutableStateOf<TextFieldValue?>(null) }
+    val keys = CommandState(draft?.text ?: command, (snapshot.optJSONArray("selected")?.length() ?: 0) > 0)
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     val keyboard = WindowInsets.isImeVisible
@@ -128,16 +135,17 @@ fun CommandScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     }
     BackHandler(enabled = draft != null) { focus.clearFocus() }
     fun execute() {
+        if (!keys.enabled("Enter")) return
         val text = draft?.text?.trim().orEmpty()
         if (text.isNotEmpty()) send(JSONObject().put("type", "command").put("text", text))
         else if (draft == null) send(deskKey("Enter"))
         focus.clearFocus()
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SelectionLine(snapshot, send)
         OutlinedTextField(
-            value = draft ?: TextFieldValue(command),
+            value = draft ?: TextFieldValue(displayedCommand(snapshot)),
             onValueChange = { draft = it },
             modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
                 if (!state.isFocused) draft = null
@@ -157,15 +165,16 @@ fun CommandScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
             } else null
         )
         if (keyboard) {
-            Button(onClick = ::execute, enabled = !draft?.text.isNullOrBlank(),
+            Button(onClick = ::execute, enabled = keys.enabled("Enter"),
                 modifier = Modifier.fillMaxWidth()) { Text("Send") }
         } else {
             for (row in keypad) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (label in row) {
                         val digit = label == "." || label.toIntOrNull() != null
                         DeskButton(
                             label, Modifier.weight(1f).fillMaxHeight(),
+                            enabled = keys.enabled(label),
                             fill = when {
                                 label == "Enter" -> colors.primary
                                 digit -> colors.surfaceVariant

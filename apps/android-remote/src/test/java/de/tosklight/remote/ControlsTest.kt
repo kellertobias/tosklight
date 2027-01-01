@@ -25,13 +25,18 @@ class ControlsTest {
         val fixture = poolEntries(state.getJSONArray("fixtures")).single()
         assertTrue(fixture.matches("WASH"))
         assertTrue(fixture.matches("2"))
-        val remove = fixture.select(groups = false, picked = true)
+        val first = fixture.selectFixture(emptySet())
+        assertFalse(first.getBoolean("add"))
+        assertFalse(first.has("remove"))
+        val add = fixture.selectFixture(setOf(52L))
+        assertTrue(add.getBoolean("add"))
+        assertFalse(add.has("remove"))
+        val remove = fixture.selectFixture(state.selection().toSet())
         assertEquals("fixture", remove.getString("type"))
         assertEquals(2L, remove.getLong("id"))
         assertTrue(remove.getBoolean("remove"))
         assertTrue(remove.getBoolean("add"))
-        assertFalse(fixture.select(groups = false, picked = false).has("remove"))
-        val group = fixture.select(groups = true, picked = true)
+        val group = fixture.selectGroup()
         assertEquals("group", group.getString("type"))
         assertFalse(group.getBoolean("add"))
         assertFalse(group.has("remove"))
@@ -39,6 +44,68 @@ class ControlsTest {
         state.put("selected_groups", JSONArray("[1,4]")).put("selected_fixture_count", 1)
         assertEquals("2 groups · 1 fixture selected", selectionSummary(state))
         assertEquals("1 group · 0 fixtures selected", selectionSummary(state.put("selected_groups", JSONArray("[1]")).put("selected_fixture_count", 0)))
+    }
+
+    @Test fun inactiveKeysNeverSendAnEmptyCommandButKeepDeskShortcuts() {
+        for (command in listOf("", " ", "FIXTURE", "GROUP", "F0", "G", "F1 +", "F1 -", "F8.", "AT", "F1 AT 30 THRU")) {
+            assertFalse(command, CommandState(command, false).enabled("Enter"))
+        }
+        val idle = CommandState("FIXTURE", false)
+        for (key in listOf("⌫", "Prev", "Highlight", "Next", "At", "Full", "+", "−", ".")) {
+            assertFalse(key, idle.enabled(key))
+            assertEquals(key, key != "⌫", CommandState("FIXTURE", true).enabled(key))
+        }
+        assertTrue(idle.enabled("Thru"))
+        assertTrue(CommandState("FIXTURE THRU", false).enabled("Enter"))
+        assertTrue(CommandState("F1 THRU", false).enabled("Enter"))
+        assertTrue(CommandState("F1 AT", false).enabled("At"))
+        assertTrue(CommandState(".", true).enabled("."))
+        assertTrue(CommandState("AT 0", true).enabled("Enter"))
+        assertTrue(CommandState("DEGROUP", false).enabled("Enter"))
+    }
+
+    @Test fun commandRangeBecomesAReadoutAfterEnterOnBothDeskVersions() {
+        val state = JSONObject("""{"selected":[],"command":"FIXTURE"}""")
+        for ((key, command) in listOf("1" to "F1", "Thru" to "F1 THRU", "8" to "F1 THRU F8")) {
+            assertTrue(CommandState(state.getString("command"), false).enabled(key))
+            state.put("command", command)
+            assertEquals(command, displayedCommand(state))
+        }
+        assertTrue(CommandState(state.getString("command"), false).enabled("Enter"))
+        state.put("command", "FIXTURE").put("selected", JSONArray("[1,2,3,4,5,6,7,8]"))
+        assertEquals("F1 THRU F8", displayedCommand(state))
+        assertEquals("0 groups · 8 fixtures selected", selectionSummary(state))
+        assertFalse(CommandState(state.getString("command"), true).enabled("Enter"))
+        state.put("selected", JSONArray("[8,7,6,3,1]"))
+        assertEquals("F8 THRU F6 + F3 + F1", displayedCommand(state))
+        state.put("selected_groups", JSONArray("[4,1]")).put("selected_fixture_count", 0)
+        assertEquals("G4 + G1", displayedCommand(state))
+        state.put("command", "AT 40")
+        assertEquals("AT 40", displayedCommand(state))
+    }
+
+    @Test fun groupGridRetainsEmptyPositionsMemberCountsAndCatalogIcons() {
+        val entries = poolEntries(JSONArray("""[
+            {"id":800,"name":"Legacy"},
+            {"id":2,"name":"Spots","color":"#FFFF00","icon":"icon:fixture-type/spot","members":[1,1,2]},
+            {"id":5,"name":"Stored empty","members":[]}
+        ]"""))
+        val slots = groupSlots(entries, searching = false)
+        assertEquals(201, slots.size)
+        assertNull(slots.first().entry)
+        assertEquals(1L, slots.first().number)
+        val spots = requireNotNull(slots[1].entry)
+        assertEquals("icon:fixture-type/spot", spots.icon)
+        assertEquals("#FFFF00", spots.color)
+        val members = requireNotNull(spots.members)
+        assertEquals("2/3", groupCount(members.size, members.count { it == 1L }))
+        assertEquals("3", groupCount(3, 3))
+        assertEquals("3", groupCount(3, 0))
+        assertEquals(emptyList<Long>(), slots[4].entry?.members)
+        assertEquals(800L, slots.last().number)
+        assertNull(slots.last().entry?.members)
+        assertEquals(listOf(2L, 5L, 800L), groupSlots(entries, searching = true).map { it.number })
+        assertEquals(200, groupSlots(emptyList(), searching = false).size)
     }
 
     @Test fun matchingPresetNumbersInDifferentFamiliesStayDistinct() {

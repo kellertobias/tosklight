@@ -19,18 +19,21 @@ struct SelectionLine: View {
 }
 
 struct StepFixtures: View {
-    let canRestore: Bool
+    let state: Snapshot
     @EnvironmentObject private var remote: Remote
 
     var body: some View {
-        HStack(spacing: 6) {
+        let canRestore = state.can_restore_selection == true
+        HStack(spacing: 8) {
             ForEach(["Prev", "Highlight", "Next", "All"], id: \.self) { key in
                 let restore = key == "All"
-                Button(key) { remote.key(key.lowercased()) }
+                Button { remote.key(key.lowercased()) } label: {
+                    Text(key).frame(minWidth: 0, maxWidth: .infinity, minHeight: 48)
+                }
                     .buttonStyle(DeskButton(fill: restore && canRestore ? .signal : .raised,
                                            ink: restore && canRestore ? .black : .white))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .disabled(restore && !canRestore)
+                    .disabled(restore ? !canRestore : state.selected.isEmpty && !(key == "Highlight" && state.address_highlight?.fixture != nil))
             }
         }
     }
@@ -51,6 +54,7 @@ struct CommandView: View {
     private let wire = ["+": "plus", "−": "minus", "⌫": "backspace", ".": "dot"]
 
     var body: some View {
+        let availability = CommandState(editing ? draft : state.command, selected: !state.selected.isEmpty)
         VStack(spacing: 6) {
             SelectionLine(state: state)
             HStack(spacing: 6) {
@@ -60,10 +64,10 @@ struct CommandView: View {
                     TextField("FIXTURE", text: $draft)
                     .accessibilityLabel("Desk command")
                     .textInputAutocapitalization(.never).autocorrectionDisabled().focused($editing)
-                    .onAppear { draft = state.command }
-                    .onChange(of: state.command) { if !editing { draft = state.command } }
+                    .onAppear { draft = state.displayedCommand }
+                    .onChange(of: state.displayedCommand) { if !editing { draft = state.displayedCommand } }
                     .onChange(of: editing) {
-                        draft = editing && state.command == "FIXTURE" ? "" : state.command
+                        draft = editing ? (state.command == "FIXTURE" ? "" : state.command) : state.displayedCommand
                     }
                     .submitLabel(.send).onSubmit(execute)
                 }.padding(.vertical, 8)
@@ -72,7 +76,7 @@ struct CommandView: View {
                         .accessibilityLabel("Close keyboard")
                     Button(action: execute) { Image(systemName: "arrow.up.circle.fill").font(.title2).frame(width: 44, height: 44) }
                         .accessibilityLabel("Execute command")
-                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!availability.enabled("Enter"))
                 }
             }
             .font(.system(size: 17, weight: .semibold, design: .monospaced))
@@ -96,18 +100,20 @@ struct CommandView: View {
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                                     .contentShape(Rectangle())
                             }
+                            .disabled(!availability.enabled(label))
+                            .opacity(availability.enabled(label) ? 1 : 0.35)
                             .accessibilityLabel(label == "⌫" ? "Backspace" : label)
                         }
                     }
                 }
             }
-            StepFixtures(canRestore: state.can_restore_selection == true)
-        }.padding(.bottom, 8)
+            StepFixtures(state: state)
+        }.padding(.bottom, 12)
     }
 
     private func execute() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard CommandState(text, selected: !state.selected.isEmpty).enabled("Enter") else { return }
         remote.send(Action(type: "command", show_id: state.show_id, text: text))
         editing = false
     }
@@ -207,11 +213,13 @@ struct SelectView: View {
                 if groups {
                     let picked = Set(state.selected_groups ?? [])
                     let items = state.groups.filter { matches($0) }
+                    let slots = GroupSlot.pool(items, filtering: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    let selected = Set(state.selected)
                     ScrollView {
-                        if items.isEmpty { Text("No matching groups").foregroundStyle(Color.soft) }
+                        if slots.isEmpty { Text("No matching groups").foregroundStyle(Color.soft) }
                         LazyVGrid(columns: poolColumns, spacing: 6) {
-                            ForEach(items) { item in
-                                PoolTile(number: item.id, name: item.name, selected: picked.contains(item.id)) {
+                            ForEach(slots) { slot in
+                                GroupTile(slot: slot, picked: picked.contains(slot.id), selected: selected) { item in
                                     remote.send(Action(type: "group", show_id: state.show_id, id: item.id, add: false))
                                 }
                             }
@@ -259,7 +267,7 @@ private struct FixtureTable: View {
                         let row = patch[item.id]?.first
                         Button {
                             remote.send(Action(type: "fixture", show_id: state.show_id, id: item.id,
-                                               add: true, remove: picked))
+                                               add: !selected.isEmpty, remove: picked))
                         } label: {
                             columns(String(item.id), item.name, row?.fixture_type ?? "—", row?.location ?? "—")
                                 .font(.system(size: 13, weight: .medium).monospacedDigit())

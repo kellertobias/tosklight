@@ -15,6 +15,7 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
+      - GroupIcons.xcassets
     settings:
       TARGETED_DEVICE_FAMILY: "1"
       PRODUCT_BUNDLE_IDENTIFIER: de.tosklight.remote

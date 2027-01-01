@@ -284,11 +284,18 @@ fn fixture_action(
     let fixture = command_parse::fixture_by_number(&snapshot.fixtures, id)
         .ok_or_else(|| format!("Fixture {id} does not exist"))?;
     if !remove {
-        return execute(if add {
-            format!("+ {id}")
-        } else {
-            format!("FIXTURE {id}")
-        });
+        return execute(
+            if add
+                && state
+                    .programming
+                    .selection(session.id)
+                    .is_some_and(|s| !s.selected.is_empty())
+            {
+                format!("+ {id}")
+            } else {
+                format!("FIXTURE {id}")
+            },
+        );
     }
     let selection = state
         .programming

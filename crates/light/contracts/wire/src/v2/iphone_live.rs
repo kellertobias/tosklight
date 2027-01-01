@@ -85,6 +85,15 @@ pub enum PhoneAttribute {
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PhoneNumberedItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub members: Option<Vec<u32>>,
     pub id: u32,
     pub name: String,
 }
@@ -157,6 +166,8 @@ pub enum PhoneServerMessage {
     Snapshot {
         show_id: Uuid,
         show_name: String,
+        #[serde(default)]
+        desk_name: String,
         fixtures: Vec<PhoneNumberedItem>,
         patch: Vec<PhonePatchRow>,
         groups: Vec<PhoneNumberedItem>,
