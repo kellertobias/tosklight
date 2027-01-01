@@ -273,6 +273,10 @@ async fn admitted_gesture_finishes_before_a_waiting_show_writer() {
 #[tokio::test]
 async fn group_fader_displays_the_unscaled_group_programmer_level() {
     let desk = Desk::new();
+    desk.state.installation.update_configuration(|c| {
+        c.command_line_at_uses_programmer_fade = true;
+        c.programmer_fade_millis = 10_000;
+    });
     desk.apply(json!({"type":"group","id":1})).await;
     desk.apply(json!({"type":"value","attribute":"dimmer","value":35.5}))
         .await;
@@ -282,6 +286,14 @@ async fn group_fader_displays_the_unscaled_group_programmer_level() {
     desk.apply(json!({"type":"value","attribute":"dimmer","value":42.5}))
         .await;
     assert_eq!(desk.live().await["values"]["dimmer"], 42.5);
+    let programmer = desk.state.programming.get(desk.session.id).unwrap();
+    for group in ["1", "2"] {
+        let level = &programmer.group_values[group][&light_core::AttributeKey::intensity()];
+        assert!(
+            !level.fade,
+            "phone fader must bypass timing on Group {group}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -573,6 +585,13 @@ fn demo_desk() -> Desk {
 #[tokio::test]
 async fn phone_highlight_navigation_lights_only_the_current_step_over_live_levels() {
     let desk = demo_desk();
+    // The test desk bypasses startup, which ordinarily installs the configured
+    // semantic look over the engine's legacy raw compatibility default.
+    let configuration = desk.state.installation.configuration();
+    desk.state
+        .output
+        .set_highlight_look(configuration.highlight_look)
+        .unwrap();
     let snapshot = desk.state.output.snapshot();
     let addresses = [2, 1, 3].map(|id| {
         let fixture = snapshot

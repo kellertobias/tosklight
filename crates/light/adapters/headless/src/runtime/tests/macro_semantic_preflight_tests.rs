@@ -52,6 +52,16 @@ async fn macro_restore_preflight_uses_a_concrete_initiating_selection_only_in_de
     let context = operator_action_context(&session, light_application::ActionSource::Macro);
     let fixture_id = scenario.state.output.snapshot().fixtures[0].fixture_id;
     let programmers = scenario.state.programming.programmers();
+    programmers.select(session.id, [fixture_id]);
+    apply_highlight_action(
+        &scenario.state,
+        &session,
+        HighlightAction::On,
+        light_application::ActionSource::Http,
+    )
+    .unwrap();
+    let before = scenario.state.highlight.output_layers();
+    assert!(!before.is_empty());
     programmers.select(session.id, []);
 
     prevalidate_macro_commands_from(
@@ -64,6 +74,7 @@ async fn macro_restore_preflight_uses_a_concrete_initiating_selection_only_in_de
     .unwrap();
 
     let live = programmers.selection(session.id).unwrap();
+    assert_eq!(scenario.state.highlight.output_layers(), before);
     assert!(live.selected.is_empty());
     assert!(
         live.expression.is_none()

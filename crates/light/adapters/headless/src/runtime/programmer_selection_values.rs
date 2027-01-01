@@ -36,13 +36,12 @@ pub(super) fn apply_current_selection_value(
         ensure_spread_fits(&points, current.selected.len())?;
         if !live_groups.is_empty() {
             for group_id in live_groups {
-                state.programming.set_group_faded_with_timing(
-                    session.id,
+                set_command_group_intensity(
+                    state,
+                    session,
                     group_id,
-                    light_core::AttributeKey::intensity(),
                     light_core::AttributeValue::Spread(points.clone()),
-                    timing.fade_millis,
-                    timing.delay_millis,
+                    timing,
                 );
             }
             return Ok(current.selected.len());
@@ -78,13 +77,12 @@ pub(super) fn apply_current_selection_value(
             );
         }
         for group_id in live_groups {
-            state.programming.set_group_faded_with_timing(
-                session.id,
+            set_command_group_intensity(
+                state,
+                session,
                 group_id,
-                light_core::AttributeKey::intensity(),
                 light_core::AttributeValue::Normalized(percent / 100.0),
-                timing.fade_millis,
-                timing.delay_millis,
+                timing,
             );
         }
         return Ok(current.selected.len());

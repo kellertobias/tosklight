@@ -60,6 +60,8 @@ pub(super) fn prevalidate_programmer_commands_from(
         .with_detached_command(session.id, |detached_programming| {
             let mut detached_state = state.clone();
             detached_state.programming = detached_programming.clone();
+            detached_state.highlight =
+                HighlightResource::new(HighlightResource::detached_registry());
             for (index, command_line) in command_lines.iter().enumerate() {
                 prevalidate_programmer_command_in_state(
                     &detached_state,
@@ -89,6 +91,10 @@ pub(super) fn prevalidate_macro_commands_from(
         .with_detached_command(session.id, |detached_programming| {
             let mut detached_state = state.clone();
             detached_state.programming = detached_programming.clone();
+            // Preflight can execute AT on the simulated selection. Its touched
+            // attributes must not change the live desk's Highlight.
+            detached_state.highlight =
+                HighlightResource::new(HighlightResource::detached_registry());
             for (index, command_line) in command_lines.iter().enumerate() {
                 if command_line
                     .trim()
