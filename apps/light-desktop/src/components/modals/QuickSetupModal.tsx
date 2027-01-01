@@ -7,7 +7,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { configuredServerUrl } from "../../api/client/serverLocation";
 import type {
 	MvrImportPreview,
 	ScreenConfiguration,
@@ -22,7 +21,7 @@ import {
 import { usePatchedFixturesView } from "../../features/patch/PatchState";
 import { useScreens } from "../../features/screens/ScreensContext";
 import { useSelectiveImport } from "../../features/selectiveImport/SelectiveImportContext";
-import { useShowLifecycle } from "../../features/showLifecycle/ShowLifecycleContext";
+import { type ShowLifecycleActions, useShowLifecycle } from "../../features/showLifecycle/ShowLifecycleContext";
 import { useDesktopBridge } from "../../platform/desktop";
 import { useApp } from "../../state/AppContext";
 import { saveAuthoredScreen, screenForAddAction } from "../setup/screenConfiguration";
@@ -33,7 +32,7 @@ import { NetworkShowMenu } from "./NetworkShowMenu";
 import { ShowHealthEntry } from "../../features/showHealth/ShowHealthEntry";
 import { ShowInformationModal } from "./ShowInformationModal";
 import { subscribeShowLoadRequest } from "./showLoadRequest";
-import { showDate, showPatchSummary } from "./showSummary";
+import { deskIdentity, showDate, showPatchSummary } from "./showSummary";
 
 interface QuickSetupKeyboardOptions {
 	enabled: boolean;
@@ -65,7 +64,7 @@ function useQuickSetupKeyboard(options: QuickSetupKeyboardOptions) {
 interface ShowRevisionControllerOptions {
 	enabled: boolean;
 	activeShowId?: string;
-	listShowRevisions: (showId: string, options?: { throwOnError?: boolean }) => Promise<ShowRevision[]>;
+	listShowRevisions: ShowLifecycleActions["listShowRevisions"];
 	saveShowRevision: (name: string) => Promise<ShowRevision | null>;
 	openShowRevision: (showId: string, revision: number) => Promise<boolean>;
 	setLoadOpen: Dispatch<SetStateAction<boolean>>;
@@ -83,15 +82,16 @@ function useShowRevisionController(options: ShowRevisionControllerOptions) {
 		const showId = options.activeShowId;
 		const generation = ++readGeneration.current;
 		let cancelled = false;
+		const isCurrent = () => !cancelled && generation === readGeneration.current;
 		setReadState({ showId, status: "loading" });
 		void optionsRef.current
-			.listShowRevisions(showId, { throwOnError: true })
+			.listShowRevisions(showId, { throwOnError: true, isCurrent })
 			.then((revisions) => {
-				if (cancelled || generation !== readGeneration.current) return;
+				if (!isCurrent()) return;
 				setByShow((current) => ({ ...current, [showId]: revisions }));
 				setReadState({ showId, status: "loaded" });
 			}, () => {
-				if (!cancelled && generation === readGeneration.current) setReadState({ showId, status: "unavailable" });
+				if (isCurrent()) setReadState({ showId, status: "unavailable" });
 			});
 		return () => { cancelled = true; };
 	}, [options.enabled, options.activeShowId, optionsRef, refresh]);
@@ -371,7 +371,7 @@ function useQuickSetupModel() {
 		: revisionReadStatus === "unavailable"
 			? "Unavailable — reopen Show to retry"
 			: latestRevision
-				? `${latestRevision.name} · ${showDate(latestRevision.created_at)}`
+				? `${latestRevision.name} · #${latestRevision.revision} · ${showDate(latestRevision.created_at)}`
 				: "None";
 	useQuickSetupKeyboard({
 		enabled: state.setupOpen,
@@ -527,21 +527,59 @@ function ShowActionIcon({ path }: { path: string }) {
 	);
 }
 
+function CurrentDesk({ model }: { model: QuickSetupModel }) {
+	const { bootstrap, lifecycle, session } = model.authorities;
+	const { showIndicator, patchSummary } = model.view;
+	const desk = deskIdentity(bootstrap);
+	return (
+		<div
+			className={`show-status-explanation ${showIndicator.className}`}
+			role="group"
+			aria-label="Current desk"
+		>
+			<span className="show-status-dot" aria-hidden="true">●</span>
+			<div className="show-status-copy">
+				<strong>Current desk: {desk.name}</strong>
+				<div className="show-facts">
+					<small>
+						{showIndicator.connected ? "Server connected" : showIndicator.label}
+						{" · "}Hardware {bootstrap?.hardware_connected ? "connected" : "disconnected"}
+					</small>
+					<small>Software version <b>{desk.version}</b></small>
+					<small>IP address <b>{desk.address}</b></small>
+					<small>Software build <b>{desk.build}</b></small>
+					<small>DMX universes <b>{patchSummary.universes}</b></small>
+					<small>Parameters sent <b>{patchSummary.parameters}</b></small>
+				</div>
+				{lifecycle?.networkShowMenu && (
+					<NetworkShowMenu key={session?.session_id} menu={lifecycle.networkShowMenu} />
+				)}
+			</div>
+		</div>
+	);
+}
+
 function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
-	const { lastNamedRevision, activeShow, revisionCopy, showIndicator, patchSummary } =
-		model.view;
-	const { bootstrap } = model.authorities;
+	const { lastNamedRevision, activeShow, revisionCopy } = model.view;
 	const dialogs = model.dialogs;
-	const serverAddress = new URL(configuredServerUrl()).hostname;
+	const history = activeShow?.version_history;
 	const showStatus = (
 		<>
 			<span className="show-status-dot" aria-hidden="true">●</span>
-			<span>
+			<span className="show-status-copy">
 				<strong>Current show: {activeShow?.name ?? "None"}</strong>
-				<small>Created: {showDate(activeShow?.created_at)}</small>
-				<small>Previously loaded: {showDate(activeShow?.last_loaded_at)}</small>
-				<small>Last saved: {showDate(activeShow?.updated_at)}</small>
-				<small>Last named revision: {lastNamedRevision}</small>
+				{activeShow && (
+					<span className="show-facts">
+						<small>Created: {showDate(activeShow.created_at)}</small>
+						<small>Created with: <b>{history?.created_with ?? "Not recorded"}</b></small>
+						<small>Previously loaded: {showDate(activeShow.last_loaded_at)}</small>
+						<small>Show file version: <b>{history?.file_version ?? "Not recorded"}</b></small>
+						<small>Last saved: {showDate(activeShow.updated_at)}</small>
+						<small>Last saved with: <b>{history?.last_saved_with ?? "Not recorded"}</b></small>
+						<small>Last named revision: {lastNamedRevision}</small>
+						<small>File revision: <b>{activeShow.file_revision ?? "Not recorded"}</b></small>
+					</span>
+				)}
 			</span>
 		</>
 	);
@@ -573,13 +611,7 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 			) : (
 				<div className="show-status-explanation show-status-warning" role="status">{showStatus}</div>
 			)}
-			<div className="show-status-line"><strong>Status</strong><span>Server {showIndicator.connected ? "connected" : "disconnected"} · Hardware {bootstrap?.hardware_connected ? "connected" : "disconnected"}</span></div>
-			{model.authorities.lifecycle?.networkShowMenu && (
-				<NetworkShowMenu
-					key={model.authorities.session?.session_id}
-					menu={model.authorities.lifecycle.networkShowMenu}
-				/>
-			)}
+			<CurrentDesk model={model} />
 			<div className="show-health-entry">
 				<ShowHealthEntry
 					onOpen={() => {
@@ -597,12 +629,6 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 						remote={model.authorities.lifecycle.iphoneRemotes}
 					/>
 				)}
-			</div>
-			<div className="show-facts">
-				<span>DMX universes <strong>{patchSummary.universes}</strong></span>
-				<span>IP address <strong>{serverAddress}</strong></span>
-				<span>Parameters sent <strong>{patchSummary.parameters}</strong></span>
-				<span>Software build <strong>{__LIGHT_BUILD__}</strong></span>
 			</div>
 			<div className="show-primary-actions">
 				<Button disabled={!activeShow} onClick={() => dialogs.setSaveAsOpen(true)}>
@@ -730,7 +756,6 @@ export function QuickSetupModal() {
 					<NetworkShowMenu
 						key={model.authorities.session?.session_id}
 						menu={model.authorities.lifecycle.networkShowMenu}
-						standalone
 					/>
 				)}
 			</>

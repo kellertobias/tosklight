@@ -65,8 +65,27 @@ pub(super) fn desk(desk: ControlDesk) -> wire::RuntimeControlDesk {
     }
 }
 
+pub(super) fn show_with_versions(
+    show_entry: ShowEntry,
+    info: Option<(u64, light_show::ShowVersionHistory)>,
+) -> wire::RuntimeShowEntry {
+    let mut entry = show(show_entry);
+    if let Some((revision, history)) = info {
+        entry.file_revision = Some(revision);
+        entry.version_history = Some(wire::RuntimeShowVersionHistory {
+            created_with: history.created_with,
+            file_version: history.file_version,
+            last_saved_with: history.last_saved_with,
+            saved_with: history.saved_with,
+        });
+    }
+    entry
+}
+
 pub(super) fn show(show: ShowEntry) -> wire::RuntimeShowEntry {
     wire::RuntimeShowEntry {
+        file_revision: None,
+        version_history: None,
         is_base_show: show.is_base_show,
         id: show.id.0,
         name: show.name,

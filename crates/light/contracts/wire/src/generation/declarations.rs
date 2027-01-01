@@ -602,6 +602,7 @@ fn runtime(config: &Config) -> Vec<String> {
         RuntimeControlDesk::decl(config),
         RuntimeSessionResponse::decl(config),
         RuntimeRevisionCopySource::decl(config),
+        RuntimeShowVersionHistory::decl(config),
         RuntimeShowEntry::decl(config),
         RuntimeOutputHealth::decl(config),
         OutputTickDurationHistogram::decl(config),

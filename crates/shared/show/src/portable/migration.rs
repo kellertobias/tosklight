@@ -9,13 +9,14 @@ pub(crate) fn migrate_show(conn: &mut Connection) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(SHOW_SCHEMA)?;
     tx.execute(super::sync_requests::SYNC_APPLIED_REQUESTS_TABLE, [])?;
-    if schema_version(&tx)? < 4 {
+    let original_version = schema_version(&tx)?;
+    if original_version < 4 {
         materialize_legacy_fixture_profile_revisions(&tx)?;
     }
-    if schema_version(&tx)? < 8 {
+    if original_version < 8 {
         retire_superseded_demo_venue_objects(&tx)?;
     }
-    if schema_version(&tx)? < 9 {
+    if original_version < 9 {
         super::venue_copies::separate_venue_multipatch_copies(&tx)?;
     }
     tx.execute(
@@ -23,6 +24,10 @@ pub(crate) fn migrate_show(conn: &mut Connection) -> Result<(), StoreError> {
         [crate::PLAYBACK_CONTRACT_METADATA_KEY, "1"],
     )?;
     set_schema_version(&tx, BASE_SHOW_SCHEMA_VERSION)?;
+    if original_version < BASE_SHOW_SCHEMA_VERSION && metadata_exists(&tx, "show_id")? {
+        super::version_history::stamp_migration(&tx)?;
+        super::version_history::stamp_save(&tx)?;
+    }
     tx.commit()?;
     Ok(())
 }

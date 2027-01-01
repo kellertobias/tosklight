@@ -35,10 +35,19 @@ pub(super) fn store_named_revision(
         .join(entry.id.0.to_string());
     std::fs::create_dir_all(&directory).map_err(ApiError::io)?;
     let destination = directory.join(format!("{}.show", Uuid::new_v4()));
-    ActiveShowRepository::open(&entry.path)
-        .map_err(ApiError::store)?
-        .backup_to(&destination)
-        .map_err(ApiError::store)?;
+    let source = ActiveShowRepository::open(&entry.path).map_err(ApiError::store)?;
+    if let Err(error) = source.save_revision_to(&destination) {
+        let _ = std::fs::remove_file(&destination);
+        return Err(ApiError::store(error));
+    }
+    // A named save can update the writer without changing the content revision.
+    if state
+        .active_show
+        .current()
+        .is_some_and(|show| show.id == entry.id)
+    {
+        state.active_show.clear_document_cache();
+    }
     let revision = match state.installation.add_show_revision(
         entry.id,
         name,
@@ -79,7 +88,6 @@ pub(super) async fn open_show_revision(
     if !FsPath::new(&saved_revision.path).exists() {
         return Err(ApiError::bad_request("saved show revision is unavailable"));
     }
-    validate_show_file(&saved_revision.path).map_err(ApiError::store)?;
     let copied_at = chrono::Utc::now();
     let revision_copy = RevisionCopySource {
         show_id: entry.id,
@@ -95,6 +103,10 @@ pub(super) async fn open_show_revision(
         .join("shows")
         .join(format!("{copy_name}.show"));
     std::fs::copy(&saved_revision.path, &copy_path).map_err(ApiError::io)?;
+    if let Err(error) = validate_show_file(&copy_path) {
+        let _ = std::fs::remove_file(&copy_path);
+        return Err(ApiError::store(error));
+    }
     let copy = match state.installation.upsert_show_with_revision_copy(
         &copy_name,
         &copy_path.display().to_string(),

@@ -415,7 +415,7 @@ export function ShowLoadBrowser({ model }: { model: QuickSetupModel }) {
 				{source === "network" && (
 					<>
 						<Button disabled={busy} onClick={browser.refreshNetwork}>Refresh</Button>
-						<span>Keep Show open on both desks. Approve the request on the source desk.</span>
+						<span>Open the Show menu on the desk you want to load the show from. Approve the request there.</span>
 					</>
 				)}
 				{source !== "network" && root && (

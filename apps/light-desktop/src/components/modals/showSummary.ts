@@ -1,4 +1,5 @@
-import type { PatchedFixture } from "../../api/types";
+import { configuredServerUrl } from "../../api/client/serverLocation";
+import type { BootstrapSnapshot, PatchedFixture } from "../../api/types";
 import {
 	definitionSplits,
 	effectiveSplitPatches,
@@ -9,6 +10,16 @@ export function showDate(value?: string | null): string {
 	if (!value) return "Unknown";
 	const date = new Date(value);
 	return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
+
+/** The shared web bundle can run against different server builds. */
+export function deskIdentity(bootstrap: BootstrapSnapshot | null) {
+	return {
+		name: bootstrap?.desk?.name?.trim() || "Unknown",
+		address: bootstrap?.desk_ip?.trim() || new URL(configuredServerUrl()).hostname,
+		version: bootstrap?.software_version?.trim() || "Unknown",
+		build: bootstrap?.software_build?.trim() || "Unknown",
+	};
 }
 
 /** Count physical DMX slots in the patch, including split and multi-patch bindings. */

@@ -35,6 +35,37 @@ const stageSource = inlineNode(
 const restoreSource = inlineNode(byName(build, restoreName));
 const artifactName = "release-help-gallery-${{ github.sha }}";
 
+test("the demo writer is compiled with the platform version and branch dispatch still runs without metadata", () => {
+	const server = workflow.jobs["e2e-build"];
+	const demo = workflow.jobs["demo-show"];
+	assert.deepEqual(server.needs, ["metadata", "frontends"]);
+	assert.equal(server.env.LIGHT_RELEASE_VERSION, "${{ needs.metadata.outputs.version }}");
+	assert.equal(server.env.LIGHT_RELEASE_VERSION, build.env.LIGHT_RELEASE_VERSION);
+	assert.ok(demo.needs.includes("e2e-build"));
+	assert.equal(demo.env.LIGHT_REUSE_E2E_BUILD, "1");
+	const download = demo.steps.find((step) =>
+		step.uses?.startsWith("actions/download-artifact@"),
+	);
+	assert.equal(download.with.name, "playwright-application-${{ github.sha }}");
+
+	const main = "refs/heads/main";
+	const branch = "refs/heads/codex/acceptance";
+	const run = (ref, event, metadata, frontends = "success", cancelled = false) =>
+		vm.runInNewContext(server.if, {
+			github: { ref, event_name: event },
+			needs: { metadata: { result: metadata }, frontends: { result: frontends } },
+			cancelled: () => cancelled,
+		}, { timeout: 100 });
+	assert.equal(run(main, "push", "success"), true);
+	assert.equal(run(main, "workflow_dispatch", "success"), true);
+	assert.equal(run(branch, "workflow_dispatch", "skipped"), true);
+	assert.equal(run(branch, "push", "skipped"), false);
+	assert.equal(run("refs/pull/42/merge", "pull_request", "skipped"), false);
+	assert.equal(run(main, "push", "failure"), false);
+	assert.equal(run(main, "push", "success", "failure"), false);
+	assert.equal(run(main, "push", "success", "success", true), false);
+});
+
 test("release Help production stays bounded and reuses the exact E2E binary", () => {
 	assert.equal(producer.needs, "e2e-build");
 	assert.equal(producer.env.LIGHT_REUSE_E2E_BUILD, "1");

@@ -109,7 +109,7 @@ async fn download_named_revision(
         store
             .set_identity(entry.id, &entry.name, Some(&provenance))
             .map_err(ApiError::store)?;
-        store.backup_to(&export).map_err(ApiError::store)?;
+        store.export_to(&export).map_err(ApiError::store)?;
         std::fs::read(&export).map_err(ApiError::io)
     })();
     let _ = std::fs::remove_file(&export);

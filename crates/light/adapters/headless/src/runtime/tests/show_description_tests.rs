@@ -28,7 +28,7 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
         StatusCode::OK
     );
     let entry = state.installation.show(id).unwrap().unwrap();
-    assert_eq!(show_description::read_description(&entry.path).unwrap(), "");
+    assert_eq!(show_description::summary(&entry.path).0, "");
     let before = ActiveShowRepository::open(&entry.path)
         .unwrap()
         .portable_revision()
@@ -45,7 +45,7 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        show_description::read_description(&entry.path).unwrap(),
+        show_description::summary(&entry.path).0,
         "Main hall, 48 fixtures"
     );
     let after = ActiveShowRepository::open(&entry.path)
@@ -53,6 +53,14 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
         .portable_revision()
         .unwrap();
     assert!(after > before);
+    let (_, info) = show_description::summary(&entry.path);
+    let (file_revision, versions) = info.unwrap();
+    assert_eq!(file_revision, after.value());
+    assert_eq!(
+        versions.created_with.as_deref(),
+        Some(light_show::APPLICATION_VERSION)
+    );
+    assert_eq!(versions.saved_with, [light_show::APPLICATION_VERSION]);
     let replay = app
         .clone()
         .oneshot(description_request(
@@ -79,7 +87,7 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
         .backup_to(&backup)
         .unwrap();
     assert_eq!(
-        show_description::read_description(backup.to_str().unwrap()).unwrap(),
+        show_description::summary(backup.to_str().unwrap()).0,
         "Main hall, 48 fixtures"
     );
     state.installation.set_show_base(id, true).unwrap();
@@ -87,7 +95,7 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
     assert_eq!(copied.status(), StatusCode::OK);
     let copied = show_action_result(json(copied).await, "show");
     assert_eq!(
-        show_description::read_description(copied["path"].as_str().unwrap()).unwrap(),
+        show_description::summary(copied["path"].as_str().unwrap()).0,
         "Main hall, 48 fixtures"
     );
     let saved = app
@@ -102,7 +110,7 @@ async fn show_description_is_portable_replay_safe_and_legacy_optional() {
     assert_eq!(saved.status(), StatusCode::OK);
     let named = show_revision_source::prepare_named_revision_source(&state, id.0, 1).unwrap();
     assert_eq!(
-        show_description::read_description(&named.path).unwrap(),
+        show_description::summary(&named.path).0,
         "Main hall, 48 fixtures"
     );
     assert_eq!(state.active_show.current().unwrap().id, id);

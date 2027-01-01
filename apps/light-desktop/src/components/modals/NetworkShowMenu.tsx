@@ -6,7 +6,7 @@ import type { ShowLifecycleActions } from "../../features/showLifecycle/ShowLife
 type Menu = ShowLifecycleActions["networkShowMenu"];
 
 /** One server lease per visible menu. The long poll wakes immediately on a new request. */
-export function NetworkShowMenu({ menu, standalone = false }: { menu: Menu; standalone?: boolean }) {
+export function NetworkShowMenu({ menu }: { menu: Menu }) {
 	const [menuId, setMenuId] = useState<string>();
 	const [request, setRequest] = useState<NetworkShowRequest>();
 	const [problem, setProblem] = useState("");
@@ -84,15 +84,10 @@ export function NetworkShowMenu({ menu, standalone = false }: { menu: Menu; stan
 	if (!globalThis.crypto?.randomUUID) return <p>Use the desktop app for network show requests.</p>;
 	return (
 		<>
-			{problem ? (
+			{problem && (
 				<ErrorAlert role="alert" copyText={problem}>
 					Network show sharing unavailable. Retrying. {problem.split("\n")[0]}
 				</ErrorAlert>
-			) : !standalone && (
-				<div className="show-status-line">
-					<strong>Network</strong>
-					<span>{menuId ? "Show requests require your approval while this menu is open." : "Starting show sharing…"}</span>
-				</div>
 			)}
 			{request && (
 				<ModalFrame

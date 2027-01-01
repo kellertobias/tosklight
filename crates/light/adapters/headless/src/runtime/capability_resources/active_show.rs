@@ -516,6 +516,18 @@ pub(in crate::runtime) struct ActiveShowDocumentCache {
 }
 
 impl ActiveShowDocumentCache {
+    pub(in crate::runtime) fn version_info(
+        &self,
+        id: light_core::ShowId,
+    ) -> Option<(u64, light_show::ShowVersionHistory)> {
+        let cache = self.document.lock();
+        let show = cache.as_ref().filter(|d| d.id() == id)?;
+        Some((
+            show.revision().value(),
+            light_show::ShowVersionHistory::from_metadata(show.metadata()),
+        ))
+    }
+
     pub(in crate::runtime) fn take(&self) -> Option<light_show::PortableShowDocument> {
         self.document.lock().take()
     }

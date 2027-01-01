@@ -53,6 +53,20 @@ impl ActiveShowRepository {
         self.store.backup_to(destination)
     }
 
+    pub(crate) fn summary(
+        path: &Path,
+    ) -> Result<(String, u64, light_show::ShowVersionHistory), StoreError> {
+        light_show::read_show_summary(path)
+    }
+
+    pub(crate) fn save_revision_to(&self, destination: impl AsRef<Path>) -> Result<(), StoreError> {
+        self.store.save_revision_to(destination)
+    }
+
+    pub(crate) fn export_to(&self, destination: impl AsRef<Path>) -> Result<(), StoreError> {
+        self.store.export_to(destination)
+    }
+
     pub(crate) fn set_identity(
         &self,
         id: ShowId,
@@ -272,6 +286,52 @@ impl ActiveShowRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_history_changes_on_persisted_migration_but_not_ordinary_normalization() {
+        let path = std::env::temp_dir().join(format!("history-{}.show", uuid::Uuid::new_v4()));
+        light_show::initialise_show(&path, "Legacy group").unwrap();
+        let repository = ActiveShowRepository::open(&path).unwrap();
+        let group = serde_json::json!({"name":"Front","fixtures":[]});
+        for legacy in [false, true] {
+            if legacy {
+                repository.put_object("group", "2", &group, 0).unwrap();
+            }
+            // Simulate an existing file from before this software release.
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute(
+                    "UPDATE metadata SET value='previous' WHERE key='light.file_application_version'",
+                    [],
+                )
+                .unwrap();
+            let document = repository.portable_document().unwrap();
+            let mut changes = document.transaction();
+            if !legacy {
+                changes.put("group", "1", group.clone());
+            }
+            let prepared = light_application::prepare_show_candidate(&document, changes).unwrap();
+            let (staged, _) = prepared.into_parts();
+            let summary = || ActiveShowRepository::summary(&path).unwrap();
+            assert_eq!(summary().2.file_version.as_deref(), Some("previous"));
+            assert!(!staged.is_empty());
+            repository.apply_portable_transaction(staged).unwrap();
+            let expected = if legacy {
+                light_show::APPLICATION_VERSION
+            } else {
+                "previous"
+            };
+            assert_eq!(summary().2.file_version.as_deref(), Some(expected));
+            let document = repository.portable_document().unwrap();
+            let (reopened, _) =
+                light_application::prepare_show_candidate(&document, document.transaction())
+                    .unwrap()
+                    .into_parts();
+            assert!(reopened.is_empty());
+        }
+        drop(repository);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn repository_preserves_portable_revision_and_backup_identity() {

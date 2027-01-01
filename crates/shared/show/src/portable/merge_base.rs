@@ -65,6 +65,7 @@ impl ShowStore {
                 params![key, value],
             )?;
         }
+        super::version_history::stamp_save(&transaction)?;
         transaction.commit()?;
         Ok(copied)
     }

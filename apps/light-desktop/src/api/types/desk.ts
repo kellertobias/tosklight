@@ -1,4 +1,4 @@
-import type { PlaybackSurfacesSnapshot } from "../generated/light-wire";
+import type { PlaybackSurfacesSnapshot, RuntimeShowVersionHistory } from "../generated/light-wire";
 export interface ShowEntry {
     description?: string;
 	is_base_show?: boolean;
@@ -6,6 +6,8 @@ export interface ShowEntry {
 	name: string;
 	path: string;
 	revision: number;
+	file_revision?: number | null;
+	version_history?: RuntimeShowVersionHistory | null;
 	updated_at: string;
 	created_at?: string | null;
 	last_loaded_at?: string | null;
@@ -130,6 +132,9 @@ export interface HighlightState {
 
 export interface BootstrapSnapshot {
 	api_version: string;
+	software_version?: string;
+	software_build?: string;
+	desk_ip?: string | null;
 	attribute_registry: AttributeDescriptor[];
 	/** The active show's colour programming model; absent from older servers, meaning Direct. */
 	color_model?: "direct" | "intent";

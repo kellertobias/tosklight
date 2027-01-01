@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { OutputRoute, PatchedFixture, VersionedObject } from "../../api/types";
 import { ShowLifecycleProvider } from "../../features/showLifecycle/ShowLifecycleContext";
+import { ShellStatusStateProvider } from "../../features/shellStatus/ShellStatusState";
+import { ShellStatusStore } from "../../features/shellStatus/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerController } from "../../features/server/model";
 import { createShowLifecycleActions } from "../../features/server/showLifecycle";
@@ -301,12 +303,15 @@ describe("QuickSetupModal show workflows", () => {
 			api: { shows: { networkShows, importRemoteShow, networkShowMenu: mocks.server.networkShowMenu } },
 		} as unknown as ServerController);
 		render(<ShowLifecycleProvider lifecycle={{ ...mocks.server, ...actions }}><QuickSetupModal /></ShowLifecycleProvider>);
+		expect(screen.queryByText(/Network show requests require/)).toBeNull();
+		expect(screen.queryByText(/Open the Show menu on the desk/)).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: /^Load$/ }));
 		const browser = within(screen.getByRole("dialog", { name: "Load show" }));
 		const source = browser.getByRole("button", { name: "Source: Internal" });
 		await waitFor(() => expect(source).toBeEnabled());
 		fireEvent.click(source);
 		fireEvent.click(screen.getByRole("menuitem", { name: "Network" }));
+		expect(browser.getByText("Open the Show menu on the desk you want to load the show from. Approve the request there.")).toBeVisible();
 		await browser.findByText("No shows available in this source.");
 		fireEvent.click(browser.getByRole("button", { name: "Refresh" }));
 		fireEvent.click(await browser.findByRole("button", { name: "Load Latest" }));
@@ -338,7 +343,7 @@ describe("QuickSetupModal show workflows", () => {
 
 	it("distinguishes a failed production revision read and retries on reopening Show", async () => {
 		mocks.realLifecycleProvider = true;
-		const apiRead = vi.fn().mockRejectedValueOnce(new Error("Revision read unavailable")).mockResolvedValue([]);
+		const apiRead = vi.fn().mockRejectedValueOnce(new Error("Revision read unavailable")).mockResolvedValue({ show: null, revisions: [] });
 		const setError = vi.fn();
 		const actions = createShowRevisionActions({ api: { shows: { showRevisions: apiRead } }, setError } as unknown as ServerController);
 		const view = render(<ShowLifecycleProvider lifecycle={{ ...mocks.server, ...actions }}><QuickSetupModal /></ShowLifecycleProvider>);
@@ -480,7 +485,7 @@ describe("QuickSetupModal show workflows", () => {
     expect(mocks.updatePlaybackSurface).not.toHaveBeenCalled();
   });
 
-  it("shows the current show, history, connection state, patch size, address, and build", () => {
+  it("keeps the desk visible and marks missing version history on an older server", () => {
     render(<QuickSetupModal />);
     const menu = screen.getByRole("dialog", { name: "Show" });
     expect(menu).toHaveTextContent("Current show: Tour-rev-3-2026-07-17");
@@ -488,12 +493,69 @@ describe("QuickSetupModal show workflows", () => {
     expect(menu).toHaveTextContent("Previously loaded:");
     expect(menu).toHaveTextContent("Last saved:");
     expect(menu).toHaveTextContent("Last named revision:");
-    expect(menu).toHaveTextContent("Server disconnected · Hardware disconnected");
-    expect(menu).toHaveTextContent("DMX universes 0");
-    expect(menu).toHaveTextContent("IP address localhost");
-    expect(menu).toHaveTextContent("Parameters sent 0");
-    expect(menu).toHaveTextContent("Software build");
+    expect(menu).toHaveTextContent("Created with: Not recorded");
+    expect(menu).toHaveTextContent("Show file version: Not recorded");
+    expect(menu).toHaveTextContent("File revision: Not recorded");
+    const desk = within(menu).getByRole("group", { name: "Current desk" });
+    expect(desk).toHaveTextContent("Server connecting · Hardware disconnected");
+    expect(desk).toHaveTextContent("DMX universes 0");
+    expect(desk).toHaveTextContent("IP address localhost");
+    expect(desk).toHaveTextContent("Parameters sent 0");
+    expect(desk).toHaveTextContent("Software version Unknown");
+    expect(desk).toHaveTextContent("Software build Unknown");
   });
+	it("keeps show provenance separate from the current desk release and connection", async () => {
+		const previous = mocks.server.bootstrap;
+		const store = new ShellStatusStore();
+		store.install("connected", null);
+		mocks.server.bootstrap = {
+			...previous,
+			desk: { name: "FOH" },
+			desk_ip: "192.168.10.15",
+			software_version: "1.22.0",
+			software_build: "b636195b1",
+			hardware_connected: true,
+			active_show: {
+				...previous.active_show,
+				revision: 987,
+				file_revision: 42,
+				version_history: {
+					created_with: "1.4.0", file_version: "1.17.1", last_saved_with: "1.18.2",
+					saved_with: ["1.4.0", "1.5.0", "1.17.1", "1.18.2"],
+				},
+			},
+		};
+		mocks.server.listShowRevisions.mockResolvedValueOnce([
+			{ show_id: "copy", revision: 6, name: "Rehearsal", created_at: "2026-07-17T11:00:00Z" },
+		]);
+		try {
+			render(<ShellStatusStateProvider store={store}><QuickSetupModal /></ShellStatusStateProvider>);
+			const show = screen.getByRole("button", { name: /^Current show:/ });
+			await within(show).findByText(/Last named revision: Rehearsal · #6/);
+			expect(show).toHaveTextContent("File revision: 42");
+			expect(show).toHaveTextContent("Created with: 1.4.0");
+			expect(show).toHaveTextContent("Show file version: 1.17.1");
+			expect(show).toHaveTextContent("Last saved with: 1.18.2");
+			const desk = screen.getByRole("group", { name: "Current desk" });
+			expect(desk).toHaveTextContent("Current desk: FOH");
+			expect(desk).toHaveTextContent("Server connected · Hardware connected");
+			expect(desk).toHaveTextContent("IP address 192.168.10.15");
+			expect(desk).toHaveTextContent("Software version 1.22.0");
+			expect(desk).toHaveTextContent("Software build b636195b1");
+			act(() => store.install("offline", null));
+			expect(desk).toHaveTextContent("Server disconnected");
+			fireEvent.click(show);
+			const dialog = within(screen.getByRole("dialog", { name: "Show Information" }));
+			const fact = (name: string) => dialog.getByText(name, { selector: "dt" }).nextElementSibling;
+			expect(fact("Last named revision")).toHaveTextContent("Rehearsal · #6");
+			expect(fact("File revision")).toHaveTextContent(/^42$/);
+			expect(fact("Saved with")).toHaveTextContent("1.4.0, 1.5.0, 1.17.1, 1.18.2");
+			expect(fact("Software version")).toHaveTextContent("1.22.0");
+			expect(fact("Software build")).toHaveTextContent("b636195b1");
+		} finally {
+			mocks.server.bootstrap = previous;
+		}
+	});
   it("identifies the active copy and requires confirmation before overwriting the original", async () => {
     render(<QuickSetupModal />);
     const menu = screen.getByRole("dialog", { name: "Show" });

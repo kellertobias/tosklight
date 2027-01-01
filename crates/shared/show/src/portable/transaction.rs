@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug)]
 pub struct PortableShowTransaction {
     pub(crate) programming_contract_floor: u16,
+    migrated: bool,
     pub(super) expected: PortableShowRevision,
     pub(super) writes: BTreeMap<PortableShowObjectKey, Value>,
     pub(super) undoes: BTreeMap<PortableShowObjectKey, PortableShowUndoCondition>,
@@ -96,6 +97,7 @@ impl PortableShowTransaction {
     pub fn new(expected: PortableShowRevision) -> Self {
         Self {
             programming_contract_floor: 0,
+            migrated: false,
             expected,
             writes: BTreeMap::new(),
             undoes: BTreeMap::new(),
@@ -106,6 +108,12 @@ impl PortableShowTransaction {
             metadata: BTreeMap::new(),
             sync_request: None,
         }
+    }
+
+    /// Record a compatibility migration only if its staged changes actually commit.
+    /// This marker alone never constitutes an edit.
+    pub fn mark_migrated(&mut self) {
+        self.migrated = true;
     }
 
     /// Writes one portable-show metadata value atomically with this transaction's objects.
@@ -296,23 +304,28 @@ impl ShowStore {
     ) -> Result<PortableShowCommit, StoreError> {
         changes.check_playback_contract()?;
         changes.stamp_playback_contract();
-        if !changes.is_empty()
-            && self
-                .metadata_value(crate::WRITER_APPLICATION_VERSION_METADATA_KEY)?
-                .as_deref()
-                != Some(crate::APPLICATION_VERSION)
-        {
-            changes.set_metadata(
-                crate::WRITER_APPLICATION_VERSION_METADATA_KEY,
-                crate::APPLICATION_VERSION,
-            );
+        for key in changes.metadata.keys() {
+            super::version_history::check_metadata_key(key)?;
         }
         let tx = immediate_transaction(&self.conn)?;
         ensure_document_revision(&tx, changes.expected)?;
         let sync_request = changes.sync_request.clone();
-        let applied = apply_changes(&tx, changes)?;
+        let migrated = changes.migrated;
+        let before = super::version_history::metadata(&tx)?;
+        let mut applied = apply_changes(&tx, changes)?;
+        if migrated && applied.changed() {
+            super::version_history::stamp_migration(&tx)?;
+        }
         let (revision, patch_revision) =
             committed_revisions(&tx, applied.changed(), applied.patch_changed)?;
+        if applied.changed() {
+            // Include implicit writer and reader-floor changes in the cached document.
+            for (key, value) in super::version_history::metadata(&tx)? {
+                if before.get(&key) != Some(&value) {
+                    applied.metadata.push((key, Some(value)));
+                }
+            }
+        }
         let sync_request = match sync_request {
             Some(record) if applied.changed() => {
                 insert_sync_request(&tx, &record, revision.value())?;
@@ -321,7 +334,6 @@ impl ShowStore {
             _ => None,
         };
         tx.commit()?;
-        let mut applied = applied;
         applied.sync_request = sync_request;
         Ok(applied.into_commit(revision, patch_revision))
     }
@@ -380,6 +392,7 @@ fn apply_changes(
 ) -> Result<AppliedChanges, StoreError> {
     let PortableShowTransaction {
         programming_contract_floor: _,
+        migrated: _,
         expected: _,
         writes,
         undoes,

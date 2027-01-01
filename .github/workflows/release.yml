@@ -458,11 +458,14 @@ jobs:
 
   e2e-build:
     name: Tests / Build Playwright application
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-    needs: frontends
+    # A branch dispatch without a rebuild override skips release metadata.
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && !cancelled() && needs.frontends.result == 'success' && (needs.metadata.result == 'success' || needs.metadata.result == 'skipped')
+    needs: [metadata, frontends]
     runs-on: ubuntu-22.04
     env:
       LIGHT_REUSE_FRONTEND_BUILD: "1"
+      # The demo is written by this compiled server, which is also used for Help captures.
+      LIGHT_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

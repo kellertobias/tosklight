@@ -10,10 +10,10 @@ mod portable;
 mod programming_contract;
 mod show_store;
 
-/// Application version used by release builds, with the workspace version for local builds.
+/// Application version used by release builds, with an explicit label for unversioned builds.
 pub const APPLICATION_VERSION: &str = match option_env!("LIGHT_RELEASE_VERSION") {
-    Some(version) => version,
-    None => env!("CARGO_PKG_VERSION"),
+    Some(version) if !version.is_empty() => version,
+    _ => "development",
 };
 /// Last application to commit portable show content, independent of its reader schema floor.
 pub const WRITER_APPLICATION_VERSION_METADATA_KEY: &str = "light.writer_application_version";
@@ -42,10 +42,10 @@ pub use portable::{
     PortableShowObjectRedo, PortableShowObjectUndo, PortableShowRevision, PortableShowTransaction,
     SYNC_APPLIED_REQUEST_RETENTION, ScheduleOccurrenceClaim, ScheduleOccurrenceClaimResult,
     ScheduleOccurrenceRecord, ScheduleOccurrenceResolution, ScheduleOccurrenceStatus,
-    SkippedScheduleOccurrence, SyncAppliedRequest, SyncRequestRecord, apply_delta,
-    canonical_fixture_profile_json, canonicalize_legacy_inline_profile_snapshots,
-    discover_legacy_inline_profile_snapshots, merge_typed, merge_typed_request,
-    strip_zero_u64_echo,
+    ShowVersionHistory, SkippedScheduleOccurrence, SyncAppliedRequest, SyncRequestRecord,
+    apply_delta, canonical_fixture_profile_json, canonicalize_legacy_inline_profile_snapshots,
+    discover_legacy_inline_profile_snapshots, merge_typed, merge_typed_request, read_show_summary,
+    read_show_version_history, strip_zero_u64_echo,
 };
 pub use programming_contract::{
     LegacyProgrammingFamily, LegacyProgrammingFinding, PROGRAMMING_CONTRACT_METADATA_KEY,

@@ -3,18 +3,19 @@ use super::*;
 
 const DESCRIPTION_KEY: &str = "description";
 
-pub(super) fn read_description(path: &str) -> Result<String, ApiError> {
+pub(super) fn summary(path: &str) -> (String, Option<(u64, light_show::ShowVersionHistory)>) {
     // An unavailable library file must remain browsable through recovery/load UI.
-    if !FsPath::new(path).is_file() {
-        return Ok(String::new());
-    }
-    match ActiveShowRepository::open(path).and_then(|store| store.metadata_value(DESCRIPTION_KEY)) {
-        Ok(description) => Ok(description.unwrap_or_default()),
-        Err(error) => {
-            tracing::warn!(%error,"show description unavailable; keeping recovery entry browsable");
-            Ok(String::new())
+    if FsPath::new(path).is_file() {
+        match ActiveShowRepository::summary(FsPath::new(path)) {
+            Ok((description, revision, history)) => {
+                return (description, Some((revision, history)));
+            }
+            Err(error) => {
+                tracing::warn!(%error,"show metadata unavailable; keeping recovery entry browsable")
+            }
         }
     }
+    (String::new(), None)
 }
 
 pub(super) fn set_description(

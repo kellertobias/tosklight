@@ -13,6 +13,10 @@ mod store;
 mod sync_requests;
 mod transaction;
 mod venue_copies;
+mod version_history;
+
+pub use version_history::{ShowVersionHistory, read_show_summary, read_show_version_history};
+pub(crate) use version_history::{check_metadata_key, stamp_creation};
 
 pub use cue_thumbnail::{CueThumbnail, CueThumbnailEntry};
 pub use document::{
@@ -43,9 +47,7 @@ pub(crate) use repository::{
     delete_legacy_object, mutate_legacy_objects, prepare_redo, prepare_undo, put_legacy_object,
     seed_attribute_configuration, undo_legacy_object,
 };
-pub(crate) use store::{
-    bump_revision, current_revision, initialise_revision, stamp_writer_application_version,
-};
+pub(crate) use store::{bump_revision, current_revision, initialise_revision};
 
 #[cfg(test)]
 mod candidate_tests;

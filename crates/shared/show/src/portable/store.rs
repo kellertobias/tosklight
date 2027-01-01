@@ -34,6 +34,7 @@ impl ShowStore {
                 .ok_or_else(|| StoreError::Invalid("show revision overflow".into()))?;
             tx.execute("INSERT INTO metadata(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, next.to_string()))?;
         }
+        super::version_history::stamp_save(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -90,7 +91,7 @@ pub(crate) fn initialise_revision(tx: &Transaction<'_>) -> Result<(), StoreError
 }
 
 pub(crate) fn bump_revision(tx: &Transaction<'_>) -> Result<PortableShowRevision, StoreError> {
-    stamp_writer_application_version(tx)?;
+    super::version_history::stamp_save(tx)?;
     let next = current_revision(tx)?
         .value()
         .checked_add(1)
@@ -174,7 +175,7 @@ fn required_metadata<'a>(
         .ok_or_else(|| StoreError::Invalid(format!("show metadata is missing {key}")))
 }
 
-fn revision_from_metadata(
+pub(super) fn revision_from_metadata(
     metadata: &BTreeMap<String, String>,
 ) -> Result<PortableShowRevision, StoreError> {
     parse_revision(metadata.get(REVISION_METADATA_KEY).map(String::as_str))
@@ -204,13 +205,4 @@ fn parse_patch_revision(value: Option<&str>) -> Result<PortablePatchRevision, St
         .parse()
         .map_err(|_| StoreError::Invalid("portable patch revision metadata is invalid".into()))?;
     Ok(PortablePatchRevision::new(value))
-}
-
-/// Stamp only committed content writes; merely opening an older show retains its provenance.
-pub(crate) fn stamp_writer_application_version(conn: &Connection) -> Result<(), StoreError> {
-    conn.execute(
-        "INSERT INTO metadata(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [crate::WRITER_APPLICATION_VERSION_METADATA_KEY, crate::APPLICATION_VERSION],
-    )?;
-    Ok(())
 }

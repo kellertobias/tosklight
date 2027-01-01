@@ -72,7 +72,21 @@ pub struct RuntimeRevisionCopySource {
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct RuntimeShowVersionHistory {
+    pub created_with: Option<String>,
+    pub file_version: Option<String>,
+    pub last_saved_with: Option<String>,
+    pub saved_with: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct RuntimeShowEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable, type = "number | null")]
+    pub file_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub version_history: Option<RuntimeShowVersionHistory>,
     #[serde(default)]
     pub is_base_show: bool,
     pub id: Uuid,
@@ -250,6 +264,9 @@ pub struct RuntimeBootstrapHighlightState {
 
 #[derive(Clone, Debug, JsonSchema, PartialEq, Serialize, TS)]
 pub struct RuntimeBootstrapSnapshot {
+    pub software_version: String,
+    pub software_build: String,
+    pub desk_ip: Option<String>,
     pub api_version: String,
     /// The operator's attributes. In Color Intent fixture-native colour attributes are left out:
     /// the Color feature programs one whole colour.

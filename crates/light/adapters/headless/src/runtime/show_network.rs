@@ -448,7 +448,7 @@ fn source_bytes(state: &AppState, source_id: Uuid) -> Result<Vec<u8>, ApiError> 
     let result = (|| {
         ActiveShowRepository::open(&entry.path)
             .map_err(ApiError::store)?
-            .backup_to(&export)
+            .export_to(&export)
             .map_err(ApiError::store)?;
         std::fs::read(&export).map_err(ApiError::io)
     })();

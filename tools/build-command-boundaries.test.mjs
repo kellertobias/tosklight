@@ -682,7 +682,7 @@ test("fast unit tests and comprehensive verification remain distinct", () => {
 	);
 	assert.match(
 		workflow,
-		/e2e-build:[\s\S]*?needs: frontends[\s\S]*?LIGHT_REUSE_FRONTEND_BUILD: "1"[\s\S]*?name: shared-frontends-\$\{\{ github\.sha \}\}/u,
+		/e2e-build:[\s\S]*?needs: \[metadata, frontends\][\s\S]*?LIGHT_REUSE_FRONTEND_BUILD: "1"[\s\S]*?name: shared-frontends-\$\{\{ github\.sha \}\}/u,
 	);
 });
 
@@ -907,7 +907,8 @@ test("manual dispatch validates branches and only the main 1.0.0 override builds
 		assert.equal(cursor, tokens.length);
 		return result;
 	};
-	for (const job of ["workspace", "e2e-build", "e2e"]) {
+	// release-help-assets.test.mjs covers e2e-build together with its dependency results.
+	for (const job of ["workspace", "e2e"]) {
 		const condition = jobCondition(job);
 		assert.ok(condition);
 		for (const [ref, event, expected] of [

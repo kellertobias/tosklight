@@ -270,6 +270,22 @@ fn bootstrap_snapshot(state: &AppState) -> wire::RuntimeBootstrapSnapshot {
         })
         .collect();
     wire::RuntimeBootstrapSnapshot {
+        software_version: light_show::APPLICATION_VERSION.to_owned(),
+        software_build: env!("LIGHT_CONTROL_BUILD").to_owned(),
+        desk_ip: if_addrs::get_if_addrs().ok().and_then(|interfaces| {
+            interfaces
+                .into_iter()
+                .filter_map(|interface| match interface.ip() {
+                    std::net::IpAddr::V4(ip) if ip.is_private() => Some((interface.name, ip)),
+                    _ => None,
+                })
+                .min_by_key(|(name, _)| {
+                    !["en", "eth", "wl"]
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+                })
+                .map(|(_, ip)| ip.to_string())
+        }),
         api_version: "v2".into(),
         attribute_registry: attribute_configuration::operator_descriptors(
             &state.attributes.snapshot().configuration,
@@ -280,7 +296,10 @@ fn bootstrap_snapshot(state: &AppState) -> wire::RuntimeBootstrapSnapshot {
         color_model: super::color_model_impact::wire_model(state.attributes.color_model()),
         desk: desk.map(runtime_wire::desk),
         clients,
-        active_show: state.active_show.current().clone().map(runtime_wire::show),
+        active_show: state.active_show.current().map(|show| {
+            let info = state.active_show.document_cache().version_info(show.id);
+            runtime_wire::show_with_versions(show, info)
+        }),
         // Bootstrap is intentionally available before login so a client can discover the desk.
         // Programmer state is authenticated separately through `/api/v2/programmers`.
         active_programmers: Vec::new(),

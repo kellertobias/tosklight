@@ -129,7 +129,7 @@ impl ShowStore {
         if let Some(attributes) = attributes {
             portable::seed_attribute_configuration(&transaction, attributes)?;
         }
-        portable::stamp_writer_application_version(&transaction)?;
+        portable::stamp_creation(&transaction)?;
         transaction.commit()?;
         Ok((Self { conn }, id))
     }
@@ -165,6 +165,7 @@ impl ShowStore {
     pub fn set_metadata_values(&self, values: &[(&str, &str)]) -> Result<(), StoreError> {
         let transaction = self.conn.unchecked_transaction()?;
         for (key, value) in values {
+            portable::check_metadata_key(key)?;
             transaction.execute(
                 "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 params![key, value],
@@ -201,6 +202,7 @@ impl ShowStore {
     ) -> Result<(), StoreError> {
         let transaction = self.conn.unchecked_transaction()?;
         for (key, value) in values {
+            portable::check_metadata_key(key)?;
             match value {
                 Some(value) => transaction.execute(
                     "INSERT INTO metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

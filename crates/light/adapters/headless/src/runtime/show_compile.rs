@@ -247,6 +247,9 @@ pub(super) fn prepare_show_load(
     let mut transaction = document.transaction();
     if entry.name == default_show::name() {
         default_show::stage_upgrade(&document, &mut transaction).map_err(ShowLoadError::Store)?;
+        if !transaction.is_empty() {
+            transaction.mark_migrated();
+        }
     }
     if let Some((kind, id, body)) = override_value {
         transaction.put(kind, id, body.clone());

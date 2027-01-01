@@ -1,15 +1,15 @@
 import { ErrorAlert, ModalFrame } from "@tosklight/ui";
 import type { ReactNode } from "react";
-import { configuredServerUrl } from "../../api/client/serverLocation";
 import type { ShowEntry } from "../../api/types";
 import {
 	useAttributeRegistry,
+	useBootstrapSnapshot,
 	useColorModel,
 	useFrameRateHz,
 } from "../../features/deskSnapshot/DeskSnapshotState";
 import { useDmxDiagnostics } from "../../features/dmxDiagnostics/DmxDiagnosticsContext";
 import { usePatchStatus } from "../../features/patch/PatchState";
-import { showDate, type ShowPatchSummary } from "./showSummary";
+import { deskIdentity, showDate, type ShowPatchSummary } from "./showSummary";
 import "./show-information.css";
 
 export function ShowInformationModal({
@@ -24,6 +24,7 @@ export function ShowInformationModal({
 	onClose: () => void;
 }) {
 	const colorModel = useColorModel();
+	const history = show.version_history;
 	const attributes = useAttributeRegistry();
 	const frameRate = useFrameRateHz();
 	const outputRoutes = useDmxDiagnostics()?.outputRoutes;
@@ -52,7 +53,14 @@ export function ShowInformationModal({
 							["Previously loaded", showDate(show.last_loaded_at)],
 							["Last saved", showDate(show.updated_at)],
 							["Last named revision", lastNamedRevision],
+							["Created with", history?.created_with ?? "Not recorded"],
+							["Show file version", history?.file_version ?? "Not recorded"],
+							["Last saved with", history?.last_saved_with ?? "Not recorded"],
+							["File revision", show.file_revision ?? "Not recorded"],
 						]}
+					/>
+					<ShowFacts
+						entries={[["Saved with", history?.saved_with.join(", ") || "Not recorded"]]}
 					/>
 				</section>
 				<section aria-labelledby="show-information-programming">
@@ -145,17 +153,26 @@ export function ShowInformationModal({
 						<p role="status">Loading patch statistics…</p>
 					)}
 				</section>
-				<section aria-labelledby="show-information-desk">
-					<h3 id="show-information-desk">Desk</h3>
-					<ShowFacts
-						entries={[
-							["Server address", new URL(configuredServerUrl()).hostname],
-							["Software build", __LIGHT_BUILD__],
-						]}
-					/>
-				</section>
+				<DeskInformation />
 			</div>
 		</ModalFrame>
+	);
+}
+
+function DeskInformation() {
+	const desk = deskIdentity(useBootstrapSnapshot());
+	return (
+		<section aria-labelledby="show-information-desk">
+			<h3 id="show-information-desk">Desk</h3>
+			<ShowFacts
+				entries={[
+					["Current desk", desk.name],
+					["IP address", desk.address],
+					["Software version", desk.version],
+					["Software build", desk.build],
+				]}
+			/>
+		</section>
 	);
 }
 

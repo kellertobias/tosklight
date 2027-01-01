@@ -74,8 +74,25 @@ export function equalActiveShow(
 		left.name === right.name &&
 		left.path === right.path &&
 		left.revision === right.revision &&
+		left.file_revision === right.file_revision &&
+		equalVersionHistory(left.version_history, right.version_history) &&
 		left.updated_at === right.updated_at &&
 		equalRevisionCopy(left.revision_copy, right.revision_copy)
+	);
+}
+
+export function equalVersionHistory(
+	left: ShowEntry["version_history"],
+	right: ShowEntry["version_history"],
+) {
+	if (left === right) return true;
+	if (!left || !right) return false;
+	return (
+		left.created_with === right.created_with &&
+		left.file_version === right.file_version &&
+		left.last_saved_with === right.last_saved_with &&
+		left.saved_with.length === right.saved_with.length &&
+		left.saved_with.every((version, index) => version === right.saved_with[index])
 	);
 }
 

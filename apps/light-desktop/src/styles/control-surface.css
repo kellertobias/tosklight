@@ -1703,11 +1703,14 @@ button.large-action:disabled {
 .show-details > .show-status-explanation {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
+	min-width: 0;
 	align-items: start;
 	justify-content: normal;
+	color: var(--text);
+	white-space: normal;
 	gap: 8px;
 	padding: 8px;
-	border: 1px solid currentColor;
+	border: 1px solid var(--line2);
 	border-radius: 6px;
 	background: #0b1014;
 }
@@ -1715,52 +1718,42 @@ button.large-action:disabled {
 	margin: 0;
 	align-self: center;
 }
-.show-details > .show-status-line {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 10px 2px 4px;
-}
-.show-status-line > span {
-	color: var(--muted);
-	text-align: right;
-}
-.show-facts {
+.show-status-explanation > .show-status-copy {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px 16px;
-	padding: 10px;
-	border: 1px solid var(--line2);
-	border-radius: 6px;
+	min-width: 0;
+	gap: 4px;
+	overflow-wrap: anywhere;
+	justify-content: stretch;
 }
-.show-facts > span {
-	display: flex;
-	justify-content: space-between;
-	gap: 10px;
+.show-status-copy > .show-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+	gap: 3px 16px;
 }
-.show-facts strong {
+.show-facts b {
 	color: var(--text);
-	text-align: right;
+	font-weight: 500;
 }
 .show-status-explanation > .show-status-dot {
 	display: block;
 	line-height: 1.2;
 }
 .show-status-explanation.show-status-connected > .show-status-dot,
-.show-status-explanation.show-status-connected > span > strong {
+.show-status-explanation.show-status-connected > .show-status-copy > strong {
 	color: var(--green);
 }
 .show-status-explanation.show-status-disconnected > .show-status-dot,
-.show-status-explanation.show-status-disconnected > span > strong {
+.show-status-explanation.show-status-disconnected > .show-status-copy > strong {
 	color: var(--red);
 }
-.show-status-explanation > span {
-	display: grid;
-	justify-content: normal;
-	gap: 2px;
+.show-status-explanation.show-status-warning > .show-status-dot,
+.show-status-explanation.show-status-warning > .show-status-copy > strong {
+	color: var(--amber);
 }
 .show-status-explanation small {
+	font-size: 12px;
+	line-height: 1.3;
+	font-weight: 400;
 	color: var(--muted);
 }
 .revision-copy-notice {

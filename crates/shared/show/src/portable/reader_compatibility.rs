@@ -22,10 +22,13 @@ pub(super) fn stamp(tx: &Transaction<'_>, kind: &str, body: &Value) -> Result<()
         }
         _ => return Ok(()),
     };
-    tx.execute(
-        "UPDATE schema_info SET version=MAX(version,?1)",
+    if tx.execute(
+        "UPDATE schema_info SET version=?1 WHERE version<?1",
         [required_version],
-    )?;
+    )? > 0
+    {
+        super::version_history::stamp_migration(tx)?;
+    }
     Ok(())
 }
 

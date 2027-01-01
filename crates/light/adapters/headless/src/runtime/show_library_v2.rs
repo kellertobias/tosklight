@@ -28,7 +28,7 @@ async fn show_library_snapshot(
     let shows = state.installation.show_library().map_err(ApiError::store)?;
     let mut entries = Vec::with_capacity(shows.len());
     for show in shows {
-        let description = super::show_description::read_description(&show.path)?;
+        let (description, info) = super::show_description::summary(&show.path);
         let revisions = state
             .installation
             .show_revisions(show.id)
@@ -37,7 +37,7 @@ async fn show_library_snapshot(
             .map(revision)
             .collect();
         entries.push(wire::ShowLibraryEntry {
-            show: runtime_wire::show(show),
+            show: runtime_wire::show_with_versions(show, info),
             description,
             revisions,
         });

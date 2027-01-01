@@ -1503,7 +1503,8 @@ export type RuntimeSessionRole = "operator" | "visualizer";
 export type RuntimeControlDesk = { show_compact_encoders: boolean, hardware_led_brightness: number, hardware_gooseneck_brightness: number, hardware_gooseneck_color: number, id: string, name: string, columns: number, rows: number, buttons: number, surface_id: string, };
 export type RuntimeSessionResponse = { role: RuntimeSessionRole, session_id: string, client_id: string, token: string, desk: RuntimeControlDesk, };
 export type RuntimeRevisionCopySource = { show_id: string, show_name: string, revision: number, revision_name: string, copied_at: string, };
-export type RuntimeShowEntry = { is_base_show: boolean, id: string, name: string, path: string, revision: number, updated_at: string, created_at: string | null, last_loaded_at: string | null, revision_copy: RuntimeRevisionCopySource | null, };
+export type RuntimeShowVersionHistory = { created_with: string | null, file_version: string | null, last_saved_with: string | null, saved_with: Array<string>, };
+export type RuntimeShowEntry = { file_revision?: number | null, version_history?: RuntimeShowVersionHistory | null, is_base_show: boolean, id: string, name: string, path: string, revision: number, updated_at: string, created_at: string | null, last_loaded_at: string | null, revision_copy: RuntimeRevisionCopySource | null, };
 export type RuntimeOutputHealth = { frames_sent: number, packets_sent: number, send_errors: number, deadline_misses: number, maximum_lateness_micros: number, frame_hz: number, last_tick_micros: number, maximum_tick_micros: number, tick_duration_bucket_bounds_micros: number[], tick_duration_bucket_counts: number[], tick_duration_fine_histogram?: OutputTickDurationHistogram, scheduler_utilization: number, recent_window_seconds: number, recent_frame_hz_minimum: number, recent_frame_hz_maximum: number, recent_frame_hz_average: number, recent_frame_rate_bucket_bounds_hz: Array<number>, recent_frame_rate_bucket_counts: number[], recent_send_errors: number,
 /**
  * Inclusive upper bounds, in hertz, of the frame-rate bands below.
@@ -1556,7 +1557,7 @@ export type RuntimeAttributeDescriptor = { id: string, label: string, family: st
 export type RuntimeHighlightFixture = { fixture_id: string, name: string | null, number: number | null, };
 export type RuntimeHighlightState = { active: boolean, mode: string, output_enabled: boolean, capture_only: boolean, remembered: Array<RuntimeHighlightFixture>, active_index: number | null, active_fixture: RuntimeHighlightFixture | null, can_previous: boolean, can_next: boolean, message: string | null, };
 export type RuntimeBootstrapHighlightState = { session_id: string, desk_id: string, state: RuntimeHighlightState, };
-export type RuntimeBootstrapSnapshot = { api_version: string,
+export type RuntimeBootstrapSnapshot = { software_version: string, software_build: string, desk_ip: string | null, api_version: string,
 /**
  * The operator's attributes. In Color Intent fixture-native colour attributes are left out:
  * the Color feature programs one whole colour.
@@ -1877,7 +1878,7 @@ export type NetworkSaveRoot = { id: string, label: string, icon: string, removab
 export type NetworkSaveEntry = { name: string, path: string, kind: NetworkSaveEntryKind, size: number, modified_millis: number | null, created_millis: number | null, hidden: boolean, writable: boolean, };
 export type NetworkSaveEntryKind = "folder" | "file";
 export type ShowLibrarySnapshot = { shows: Array<ShowLibraryEntry>, };
-export type ShowLibraryEntry = { description: string, revisions: Array<ShowLibraryRevision>, is_base_show: boolean, id: string, name: string, path: string, revision: number, updated_at: string, created_at: string | null, last_loaded_at: string | null, revision_copy: RuntimeRevisionCopySource | null, };
+export type ShowLibraryEntry = { description: string, revisions: Array<ShowLibraryRevision>, file_revision?: number | null, version_history?: RuntimeShowVersionHistory | null, is_base_show: boolean, id: string, name: string, path: string, revision: number, updated_at: string, created_at: string | null, last_loaded_at: string | null, revision_copy: RuntimeRevisionCopySource | null, };
 export type ShowLibraryRevision = { show_id: string, revision: number, name: string, created_at: string, };
 export type ShowLibraryActionRequest = { request_id: string, action: ShowLibraryAction, };
 export type ShowLibraryAction = { "type": "create", name: string, data_base64: string | null, overwrite: boolean, } | { "type": "save_copy", source_show_id: string | null, data_base64: string | null, name: string, root_id: string, path: string, is_base_show: boolean,

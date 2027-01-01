@@ -75,6 +75,9 @@ pub(crate) fn stage_instance_identities(
     transaction: &mut PortableShowTransaction,
 ) -> Result<(), ActionError> {
     let updates = identity::collect(document, transaction, None)?;
+    if !updates.is_empty() {
+        transaction.mark_migrated();
+    }
     stage_updates(transaction, updates, None);
     Ok(())
 }
@@ -96,12 +99,24 @@ fn stage_candidate_migrations_preserving(
 ) -> Result<(), ActionError> {
     let mut staged = transaction.clone();
     super::dynamic_presets::stage_retention(document, &mut staged, preserved)?;
+    // Normalizing a newly written object (or retaining a live Preset dependency)
+    // is an edit. A migration rewrites existing objects outside of those edits.
+    let edited = staged
+        .changed_object_keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
     control_mappings::stage_removal_report(document, &mut staged)?;
     stage_written_identities(document, &mut staged, preserved)?;
     stage_object_migrations(document, &mut staged, preserved)?;
     patch::stage_inline_migrations(document, &mut staged, preserved)?;
     patch::stage_lean_migrations(document, &mut staged, preserved)?;
     candidate(document, &staged)?;
+    if staged
+        .changed_object_keys()
+        .any(|key| !edited.contains(key) && document.object(key.kind(), key.id()).is_some())
+    {
+        staged.mark_migrated();
+    }
     *transaction = staged;
     Ok(())
 }

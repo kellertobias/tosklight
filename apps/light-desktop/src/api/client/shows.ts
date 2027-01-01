@@ -181,13 +181,10 @@ export class ShowApiClient {
 		});
 	}
 
-	showRevisions(id: string): Promise<ShowRevision[]> {
-		return this.transport
-			.request<ShowLibrarySnapshot>("/api/v2/shows")
-			.then(
-				(snapshot) =>
-					snapshot.shows.find((show) => show.id === id)?.revisions ?? [],
-			);
+	async showRevisions(id: string): Promise<{ show: ShowEntry | null; revisions: ShowRevision[] }> {
+		const snapshot = await this.transport.request<ShowLibrarySnapshot>("/api/v2/shows");
+		const entry = snapshot.shows.find((show) => show.id === id);
+		return { show: entry ? showEntry(entry) : null, revisions: entry?.revisions ?? [] };
 	}
 
 	saveShowRevision(id: string, name: string): Promise<ShowRevision> {

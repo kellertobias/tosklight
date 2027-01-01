@@ -1,5 +1,6 @@
 import type { DiscoveredPeer } from "../../api/client/discovery";
 import type { NetworkShowCatalog, ShowEntry } from "../../api/types";
+import type { ShowLifecycleActions } from "../showLifecycle/ShowLifecycleContext";
 import type { StoredDeskLayout } from "./contracts";
 
 export interface ServerShowContext {
@@ -29,10 +30,7 @@ export interface ServerShowContext {
 	/** Import and open the document one of them has open. */
 	loadFromVisualizer: (instance: string) => Promise<boolean>;
 
-	listShowRevisions: (
-		id: string,
-		options?: { throwOnError?: boolean },
-	) => Promise<import("../../api/types").ShowRevision[]>;
+	listShowRevisions: ShowLifecycleActions["listShowRevisions"];
 	saveShowRevision: (
 		name: string,
 	) => Promise<import("../../api/types").ShowRevision | null>;

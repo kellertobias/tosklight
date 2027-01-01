@@ -31,6 +31,14 @@ async fn runtime_v2_readiness_and_bootstrap_expose_the_current_contract() {
     let (status, bootstrap) = get_json(&app, "/api/v2/bootstrap").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bootstrap["api_version"], "v2");
+    assert_eq!(
+        bootstrap["software_version"],
+        light_show::APPLICATION_VERSION
+    );
+    assert_eq!(bootstrap["software_build"], env!("LIGHT_CONTROL_BUILD"));
+    if let Some(ip) = bootstrap["desk_ip"].as_str() {
+        assert!(ip.parse::<std::net::Ipv4Addr>().unwrap().is_private());
+    }
     assert!(
         bootstrap.get("users").is_none(),
         "the desk has no users to discover"

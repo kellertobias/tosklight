@@ -155,12 +155,12 @@ pub(super) async fn download_show(
         .installation
         .data_dir()
         .join(format!(".export-{}.show", Uuid::new_v4()));
-    ActiveShowRepository::open(&entry.path)
-        .map_err(ApiError::store)?
-        .backup_to(&export)
-        .map_err(ApiError::store)?;
-    let data = std::fs::read(&export).map_err(ApiError::io)?;
+    let data = ActiveShowRepository::open(&entry.path)
+        .and_then(|store| store.export_to(&export))
+        .map_err(ApiError::store)
+        .and_then(|()| std::fs::read(&export).map_err(ApiError::io));
     let _ = std::fs::remove_file(export);
+    let data = data?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/vnd.light.show"),
