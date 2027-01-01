@@ -1,5 +1,38 @@
 import Foundation
 
+/// Compact Color special dialog. Intensity remains on the separate Dimmer fader.
+struct PickerPoint: Equatable {
+    let hue: Double
+    let saturation: Double
+
+    init(hue: Double, saturation: Double) {
+        self.hue = min(1, max(0, hue))
+        self.saturation = min(1, max(0, saturation))
+    }
+
+    init(_ point: CGPoint, in size: CGSize) {
+        self.init(hue: point.x / max(1, size.width), saturation: 1 - point.y / max(1, size.height))
+    }
+
+    init?(values: [String: Double?]) {
+        guard let r = values["red"] ?? nil, let g = values["green"] ?? nil, let b = values["blue"] ?? nil else { return nil }
+        let peak = max(r, g, b)
+        let span = peak - min(r, g, b)
+        guard span > 0, peak > 0 else { self.init(hue: 0, saturation: 0); return }
+        let sector = peak == r ? (g - b) / span : peak == g ? 2 + (b - r) / span : 4 + (r - g) / span
+        self.init(hue: (sector < 0 ? sector + 6 : sector) / 6, saturation: span / peak)
+    }
+
+    func action(_ desk: Snapshot) -> Action? {
+        guard desk.hasColor, !desk.locked, !desk.selected.isEmpty else { return nil }
+        func channel(_ shift: Double) -> Double {
+            let k = (hue * 6 + shift).truncatingRemainder(dividingBy: 6)
+            return 1 - saturation * max(0, min(k, 4 - k, 1))
+        }
+        return Action(type: "color", show_id: desk.show_id, red: channel(5), green: channel(3), blue: channel(1))
+    }
+}
+
 /// Control's rate joystick. Bound the stick to a circle before applying each axis's dead zone.
 struct AimVector: Equatable {
     let x: Double

@@ -69,7 +69,7 @@ class RemoteProtocolTest {
         .put("playbacks", JSONArray()).put("presets", JSONArray())
 
     @Test fun statePreservesPatchAndCannotReplaceASnapshotFromAnotherShow() {
-        val before = applyControl(null, snapshot())
+        val before = applyControl(null, snapshot().put("patch_revision", 174L))
         val update = state().put("command", "G1").put("locked", true)
             .put("patch", JSONArray()).put("address_highlight", JSONObject().put("fixture", 42))
         val after = applyControl(before, update)
@@ -77,6 +77,7 @@ class RemoteProtocolTest {
         assertEquals("G1", after.getString("command"))
         assertTrue(after.getBoolean("locked"))
         assertSame(before.getJSONArray("patch"), after.getJSONArray("patch"))
+        assertEquals(174L, after.getLong("patch_revision"))
         assertEquals(42, after.getJSONObject("address_highlight").getInt("fixture"))
         assertThrows(IllegalArgumentException::class.java) { applyControl(null, state()) }
         assertThrows(IllegalArgumentException::class.java) {

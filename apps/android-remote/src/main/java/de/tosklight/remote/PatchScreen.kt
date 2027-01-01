@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,7 +36,8 @@ private enum class Change(val title: String) {
 }
 
 @Composable
-fun PatchScreen(snapshot: JSONObject?, send: (JSONObject) -> Unit, startCalculator: Boolean = false) {
+internal fun PatchScreen(snapshot: JSONObject?, send: (JSONObject) -> Unit, edits: PatchEdits,
+                         move: (AddressChange) -> Unit, startCalculator: Boolean = false) {
     var calculator by rememberSaveable { mutableStateOf(startCalculator) }
     var offset by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
@@ -137,7 +137,7 @@ fun PatchScreen(snapshot: JSONObject?, send: (JSONObject) -> Unit, startCalculat
                 Button(onClick = { request(Change.Open) }) { Text("Open .show file") }
             }
         } else key(source.showId, source.savedAt) {
-            PatchBrowser(source, live, snapshot, offset, { offset = it }, send) {
+            PatchBrowser(source, live, snapshot, offset, { offset = it }, send, edits, move) {
                 if (live != null && saved != null)
                     PatchChoice("Live desk", "Saved on phone", useSaved) { useSaved = it }
                 val isLive = source === live
@@ -175,12 +175,13 @@ internal fun PatchChoice(first: String, second: String, selected: Boolean, chang
 @Composable
 private fun ColumnScope.PatchBrowser(
     patch: Patch, live: Patch?, snapshot: JSONObject?, offset: Boolean, setOffset: (Boolean) -> Unit,
-    send: (JSONObject) -> Unit, header: @Composable () -> Unit
+    send: (JSONObject) -> Unit, edits: PatchEdits, move: (AddressChange) -> Unit, header: @Composable () -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var universe by rememberSaveable { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<AddressEdit?>(null) }
     val universes = remember(patch.rows) { patch.rows.mapNotNull { it.universe }.distinct().sorted() }
     val rows = remember(query, universe, patch.rows) {
         val term = query.trim()
@@ -189,29 +190,40 @@ private fun ColumnScope.PatchBrowser(
     val focus = LocalFocusManager.current
     val list = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
+    editing?.let { edit ->
+        val current = patch === live && patch.showId == edit.show && edit.row in patch.rows &&
+            edit.revision == AddressEdit.patchRevision(snapshot)
+        AddressEditor(edit, current, edits.pending == null, { editing = null }, move)
+    }
+    fun open(edit: AddressEdit) {
+        focus.clearFocus()
+        editing = edit
+    }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) {
-        val index = rows.indexOfFirst { it.key == selected }
+        // A live edit can move this row out of the filtered universe. Keep its DIP and Revert visible.
+        val browse = if (rows.any { it.key == selected }) rows else patch.rows.filter { it.key == selected }
+        val index = browse.indexOfFirst { it.key == selected }
         TextButton(onClick = { selected = null }) { Text("‹  All addresses") }
         if (index < 0) Text("This fixture is no longer in the patch.")
         else {
-            val row = rows[index]
+            val row = browse[index]
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.label, color = colors.onSurfaceVariant)
                 Text(row.name.ifEmpty { "Fixture ${row.id}" }, style = MaterialTheme.typography.titleLarge)
                 Text(listOf(row.model, row.mode).filter(String::isNotBlank).joinToString(" · "), color = colors.onSurfaceVariant)
-                if (row.address == null) Text("Unpatched", color = colors.primary)
-                else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (row.address != null) {
                         Column(Modifier.weight(1f)) {
                             Text("Universe ${row.universe}", fontWeight = FontWeight.Bold)
                             Text("${row.footprint} ch · DMX ${row.address}–${row.address + row.footprint - 1}", fontSize = 14.sp)
                         }
-                        Text(row.address.toString(), color = colors.primary, fontSize = 40.sp, fontFamily = FontFamily.Monospace)
                     }
-                    SwitchBank(row.address, offset, setOffset)
+                    AddressButton(row, AddressEdit.live(row, patch, live, snapshot), edits, ::open, move,
+                        detail = true)
                 }
+                if (row.address != null) SwitchBank(row.address, offset, setOffset)
             }
             val control = highlightControl(row, patch.showId, live, snapshot)
             val action = control.action
@@ -220,9 +232,9 @@ private fun ColumnScope.PatchBrowser(
                 Text(if (action.getBoolean("active")) "Highlight" else "Highlight off")
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { selected = rows[index - 1].key }, modifier = Modifier.weight(1f), enabled = index > 0) { Text("Previous") }
-                Text("${index + 1} / ${rows.size}", style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { selected = rows[index + 1].key }, modifier = Modifier.weight(1f), enabled = index < rows.lastIndex) { Text("Next") }
+                OutlinedButton(onClick = { selected = browse[index - 1].key }, modifier = Modifier.weight(1f), enabled = index > 0) { Text("Previous") }
+                Text("${index + 1} / ${browse.size}", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { selected = browse[index + 1].key }, modifier = Modifier.weight(1f), enabled = index < browse.lastIndex) { Text("Next") }
             }
         }
         return
@@ -258,8 +270,7 @@ private fun ColumnScope.PatchBrowser(
                         Text(row.label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         Text(row.name.ifBlank { row.model }, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(row.location, color = if (row.address == null) colors.onSurfaceVariant else colors.primary,
-                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    AddressButton(row, AddressEdit.live(row, patch, live, snapshot), edits, ::open, move)
                 }
             }
         }

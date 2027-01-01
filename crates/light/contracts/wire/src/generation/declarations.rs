@@ -973,6 +973,7 @@ fn iphone(config: &Config) -> Vec<String> {
         PhoneNumberedItem::decl(config),
         PhonePatchRow::decl(config),
         AddressHighlightRequest::decl(config),
+        AddressUpdateRequest::decl(config),
         PhoneAddressHighlight::decl(config),
         PhonePreset::decl(config),
         PhoneButton::decl(config),

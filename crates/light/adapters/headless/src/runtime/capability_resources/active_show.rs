@@ -516,6 +516,14 @@ pub(in crate::runtime) struct ActiveShowDocumentCache {
 }
 
 impl ActiveShowDocumentCache {
+    pub(in crate::runtime) fn patch_revision(&self, id: light_core::ShowId) -> Option<u64> {
+        self.document
+            .lock()
+            .as_ref()
+            .filter(|d| d.id() == id)
+            .map(|d| d.patch_revision().value())
+    }
+
     pub(in crate::runtime) fn version_info(
         &self,
         id: light_core::ShowId,

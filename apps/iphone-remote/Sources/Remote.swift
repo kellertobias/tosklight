@@ -6,6 +6,7 @@ final class Remote: ObservableObject {
     @Published private(set) var desk: Desk?
     @Published private(set) var nearby: [NearbyDesk] = []
     @Published private(set) var snapshot: Snapshot?
+    @Published private(set) var edits = PatchEdits()
     @Published private(set) var connecting = false
     @Published private(set) var pairing = false
     @Published private(set) var revoked = false
@@ -95,6 +96,7 @@ final class Remote: ObservableObject {
     private func clearTransport() {
         if !pending.isEmpty { problem = ConnectionError.interrupted.localizedDescription }
         pending.removeAll()
+        edits = PatchEdits()
         writer?.cancel()
         writer = nil
         socket?.cancel(with: .goingAway, reason: nil)
@@ -186,6 +188,7 @@ final class Remote: ObservableObject {
             switch message.type {
             case "snapshot":
                 let current = try decoder.decode(Snapshot.self, from: data)
+                if snapshot?.show_id != current.show_id { edits = PatchEdits() }
                 if snapshot == nil {
                     connecting = false
                     if problem == connectionNotice { problem = nil }
@@ -200,7 +203,10 @@ final class Remote: ObservableObject {
             case "state":
                 snapshot = try decoder.decode(ControlState.self, from: data).applying(to: snapshot)
             case "result":
-                if let id = message.request_id { pending[id] = nil }
+                if let id = message.request_id {
+                    pending[id] = nil
+                    if edits.pending?.request_id == id { edits.resolve(id, ok: message.ok == true) }
+                }
                 if message.ok != true { problem = message.error ?? "The desk declined this action." }
             case "error":
                 connectionNotice = message.error
@@ -213,7 +219,7 @@ final class Remote: ObservableObject {
 
     // Serialize gestures on this exact connection. Neither pending acknowledgements
     // nor writes can move to another show or survive a lost socket.
-    func send(_ input: Action) {
+    func send(_ input: Action, reverting: Bool = false) {
         // A release must never be starved by fader traffic. The desk also clears
         // momentary actions on a dropped connection or a locked desk.
         let release = input.type == "playback_button" && input.pressed == false
@@ -228,6 +234,14 @@ final class Remote: ObservableObject {
         var action = input
         action.show_id = state.show_id
         guard let payload = try? JSONEncoder().encode(action) else { return }
+        if action.type == "patch_address" {
+            guard edits.pending == nil, let row = action.row, state.patch?.contains(row) == true,
+                  let revision = action.expected_patch_revision, state.patch_revision == revision else {
+                problem = "Patch changed or busy. Check the live address and try again."
+                return
+            }
+            edits.begin(action, reverting: reverting)
+        }
         problem = nil
         pending[action.request_id] = Date()
         let previous = writer
@@ -236,6 +250,7 @@ final class Remote: ObservableObject {
             guard socket === self.socket, !Task.isCancelled else { return }
             guard self.snapshot?.show_id == state.show_id, enabled else {
                 pending[action.request_id] = nil
+                if edits.pending?.request_id == action.request_id { edits.resolve(action.request_id, ok: false) }
                 return
             }
             do { try await socket.send(.string(String(decoding: payload, as: UTF8.self))) }

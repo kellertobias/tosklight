@@ -59,13 +59,14 @@ final class RemoteTests: XCTestCase {
         func snapshot(_ id: UUID) -> Snapshot {
             Snapshot(show_id: id, show_name: "Test", fixtures: [NumberedItem(id: 4, name: "Spot")], patch: [],
                      groups: [], presets: [], playbacks: [], selected: [], command: "", values: [:],
-                     ranges: [:], locked: false, preload: false)
+                     ranges: [:], locked: false, preload: false, patch_revision: 23)
         }
         XCTAssertThrowsError(try state.applying(to: snapshot(UUID())))
         let updated = try state.applying(to: snapshot(identity))
         XCTAssertEqual(updated.selected, [4])
         XCTAssertEqual(updated.can_restore_selection, true)
         XCTAssertEqual(updated.patch, [])
+        XCTAssertEqual(updated.patch_revision, 23)
         XCTAssertEqual(updated.fixtures.first?.name, "Spot")
         XCTAssertEqual(updated.limits("pan"), -270...270)
         XCTAssertTrue(updated.preload)

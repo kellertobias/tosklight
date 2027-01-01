@@ -2,6 +2,8 @@ use super::*;
 use crate::runtime::output_scheduler::position_test_support as physical;
 use serde_json::{Value, json};
 
+#[path = "address_tests.rs"]
+mod address_tests;
 #[path = "held_tests.rs"]
 mod held_tests;
 
@@ -548,8 +550,7 @@ async fn address_only_edits_refresh_the_phone_patch() {
     }
 }
 
-#[tokio::test]
-async fn demo_offers_numbered_fixtures_and_configured_controls_alongside_legacy_triggers() {
+fn demo_desk() -> Desk {
     let mut desk = Desk::new();
     let mut show = current_show(&desk.state).unwrap();
     let path = desk.data.join("shows/demo.show");
@@ -561,6 +562,91 @@ async fn demo_offers_numbered_fixtures_and_configured_controls_alongside_legacy_
         .output
         .replace_snapshot(load_engine_snapshot(&show).unwrap())
         .unwrap();
+    desk
+}
+
+#[tokio::test]
+async fn phone_focus_controls_follow_dimmer_led_and_machine_selection() {
+    let desk = demo_desk();
+    desk.apply(json!({"type":"fixture","id":1})).await;
+    let dimmer = desk.live().await;
+    assert!(dimmer["values"].get("dimmer").is_some());
+    assert!(dimmer["values"].get("red").is_none());
+    assert!(
+        desk.dispatch(json!({"type":"value","attribute":"fan","value":70}))
+            .await
+            .is_err()
+    );
+    desk.apply(json!({"type":"fixture","id":401})).await;
+    let led = desk.live().await;
+    for key in ["red", "green", "blue", "dimmer"] {
+        assert!(led["values"].get(key).is_some(), "{key}: {}", led["values"]);
+    }
+    desk.apply(json!({"type":"color","red":1.0,"green":0.25,"blue":0.0}))
+        .await;
+    let colored = desk.live().await;
+    assert_eq!(colored["values"]["red"], 1.);
+    assert_eq!(colored["values"]["green"], 0.25);
+    assert_eq!(colored["values"]["blue"], 0.);
+    assert!(
+        desk.dispatch(json!({"type":"color","red":1.5,"green":0,"blue":0}))
+            .await
+            .is_err()
+    );
+    desk.apply(json!({"type":"fixture","id":801})).await;
+    let hazer = desk.live().await;
+    assert!(hazer["values"].get("red").is_none());
+    assert!(
+        hazer["values"].get("dimmer").is_none(),
+        "{}",
+        hazer["values"]
+    );
+    for (name, value) in [("fog", 25), ("fan", 75)] {
+        assert_eq!(hazer["ranges"][name], json!([0., 100.]));
+        desk.apply(json!({"type":"value","attribute":name,"value":value}))
+            .await;
+    }
+    let live = desk.live().await;
+    assert_eq!(live["values"]["fog"], 25.);
+    assert_eq!(live["values"]["fan"], 75.);
+    // The hazer uses engine Intensity for fog. Dragging a light's Dimmer
+    // in the same selection must never start the machine or change its level.
+    desk.apply(json!({"type":"fixture","id":1,"add":true}))
+        .await;
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":60}))
+        .await;
+    let mixed = desk.live().await;
+    assert!((mixed["values"]["dimmer"].as_f64().unwrap() - 60.).abs() < 0.001);
+    assert_eq!(mixed["values"]["fog"], 25.);
+    desk.apply(json!({"type":"value","attribute":"fog","value":50}))
+        .await;
+    let adjusted = desk.live().await;
+    assert_eq!(adjusted["values"]["fog"], 50.);
+    assert_eq!(adjusted["values"]["dimmer"], mixed["values"]["dimmer"]);
+    assert!(
+        desk.dispatch(json!({"type":"value","attribute":"fog","value":101}))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn phone_color_and_fog_read_back_group_edits() {
+    let desk = demo_desk();
+    desk.apply(json!({"type":"group","id":16})).await;
+    desk.apply(json!({"type":"color","red":0.5,"green":0.25,"blue":1.0}))
+        .await;
+    let live = desk.live().await;
+    assert_eq!(live["values"]["green"], 0.25, "{}", live["values"]);
+    desk.apply(json!({"type":"group","id":31})).await;
+    desk.apply(json!({"type":"value","attribute":"fog","value":35}))
+        .await;
+    assert_eq!(desk.live().await["values"]["fog"], 35.);
+}
+
+#[tokio::test]
+async fn demo_offers_numbered_fixtures_and_configured_controls_alongside_legacy_triggers() {
+    let desk = demo_desk();
     let live = desk.live().await;
     assert_eq!(live["fixtures"].as_array().unwrap().len(), 254);
     let playbacks = live["playbacks"].as_array().unwrap();

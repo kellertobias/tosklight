@@ -30,6 +30,7 @@ pub(super) struct ServerShowPatchPorts {
     state: AppState,
     current_patch_revision: Arc<RwLock<Option<u64>>>,
     activation_held: bool,
+    phone_session: Option<light_core::SessionId>,
     sync_timing: bool,
     programming_replacement: Arc<RwLock<programming_replacement::PreparedProgrammingReplacement>>,
 }
@@ -40,6 +41,7 @@ impl ServerShowPatchPorts {
             state,
             current_patch_revision: Arc::new(RwLock::new(None)),
             activation_held: false,
+            phone_session: None,
             sync_timing: false,
             programming_replacement: Arc::new(RwLock::new(Default::default())),
         }
@@ -54,12 +56,48 @@ impl ServerShowPatchPorts {
 
     pub(super) fn with_activation_held(state: AppState) -> Self {
         Self {
-            state,
-            current_patch_revision: Arc::new(RwLock::new(None)),
             activation_held: true,
-            sync_timing: false,
-            programming_replacement: Arc::new(RwLock::new(Default::default())),
+            ..Self::new(state)
         }
+    }
+
+    pub(super) fn for_phone(
+        state: AppState,
+        session: light_core::SessionId,
+        activation_held: bool,
+    ) -> Self {
+        Self {
+            phone_session: Some(session),
+            activation_held,
+            ..Self::new(state)
+        }
+    }
+
+    fn check_phone_access(&self, context: &ActionContext) -> Result<(), ActionError> {
+        let Some(id) = self.phone_session else {
+            return Ok(());
+        };
+        self.state.active_show.ensure_content_writable()?;
+        if self.state.installation.desk_locked() {
+            return Err(ActionError::new(
+                ActionErrorKind::Forbidden,
+                "Unlock the desk before changing the patch.",
+            ));
+        }
+        if context.session_id != Some(id.0)
+            || self.state.sessions.role(id).is_read_only()
+            || !self.state.sessions.session(id).is_some_and(|session| {
+                session.connected
+                    && session.capability.may_program()
+                    && session.desk.id == context.desk_id
+            })
+        {
+            return Err(ActionError::new(
+                ActionErrorKind::Forbidden,
+                "Reconnect to the operator desk before changing the patch.",
+            ));
+        }
+        Ok(())
     }
 
     pub(super) const fn state(&self) -> &AppState {
@@ -205,9 +243,10 @@ impl ActiveShowPorts for ServerShowPatchPorts {
 
     fn begin_active_show(
         &self,
-        _context: &ActionContext,
+        context: &ActionContext,
         show_id: ShowId,
     ) -> Result<Self::UnitOfWork, ActionError> {
+        self.check_phone_access(context)?;
         *self.programming_replacement.write() = Default::default();
         let unit =
             ServerActiveShowUnitOfWork::begin(&self.state, show_id, ActiveShowBackupKind::Patch)?;
@@ -268,6 +307,7 @@ impl ActiveShowPorts for ServerShowPatchPorts {
                 prepared,
                 None,
                 || {
+                    self.check_phone_access(context)?;
                     let committed = persist()?;
                     // The enclosing lifecycle still holds the Programmer mutation gate. Captured
                     // exact IDs/orders cannot change between preflight and this post-commit step.

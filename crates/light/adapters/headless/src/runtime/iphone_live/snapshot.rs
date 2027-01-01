@@ -5,6 +5,7 @@ use light_wire::v2::preset_recording::PresetRecordingFamily;
 #[derive(Default)]
 pub(super) struct Projection {
     catalog: Option<Catalog>,
+    patch_revision: u64,
     presets: Option<(Uuid, Vec<PhonePreset>)>,
     playbacks: Vec<PhonePlayback>,
 }
@@ -47,8 +48,8 @@ impl Projection {
             | SpeedGroupsChanged { .. }
             | OutputRuntimeChanged { .. }
             | DynamicRuntimeChanged { .. }
-            | TimecodeRuntimeChanged { .. }
-            | ShowPatchChanged { .. } => (),
+            | TimecodeRuntimeChanged { .. } => (),
+            ShowPatchChanged { .. } => self.catalog = None,
             _ => return false,
         }
         true
@@ -100,6 +101,9 @@ impl Projection {
                 || old.show_id != show.id.0
                 || old.show_name != show.name
         }) {
+            let revision = address::revision(state)?;
+            full |= revision != self.patch_revision;
+            self.patch_revision = revision;
             let catalog = Catalog::new(
                 &snapshot,
                 &show,
@@ -184,6 +188,7 @@ impl Projection {
                 .unwrap_or_else(|_| session.desk.name.clone()),
             fixtures: catalog.fixtures.clone(),
             patch: catalog.patch.clone(),
+            patch_revision: self.patch_revision,
             groups: catalog.groups.clone(),
             presets: self
                 .presets
@@ -418,6 +423,28 @@ use light_core::{
 };
 use light_wire::v2::family_encoders::{FamilyEncoderEditKind, FamilyEncoderSlot};
 
+fn group_dimmers(
+    programmer: &light_programmer::ProgrammerState,
+    pending: bool,
+    intensity: &AttributeKey,
+) -> Vec<Option<f32>> {
+    programmer
+        .selection_expression
+        .as_ref()
+        .map(light_programmer::SelectionExpression::live_group_owners)
+        .unwrap_or_default()
+        .iter()
+        .map(|id| {
+            pending
+                .then(|| programmer.preload_group_pending.get(id)?.get(intensity))
+                .flatten()
+                .or_else(|| programmer.group_values.get(id)?.get(intensity))
+                .and_then(|entry| entry.value.normalized())
+                .map(|v| v * 100.)
+        })
+        .collect()
+}
+
 fn readouts(
     state: &AppState,
     snapshot: &EngineSnapshot,
@@ -458,41 +485,65 @@ fn readouts(
             })
             .or_else(|| snapshot.fixture_defaults.value(id, key))
     };
+    let controls = focus::controls(snapshot, &programmer.selected);
+    for (name, targets) in &controls.machines {
+        let reading = common(targets.iter().map(|(id, key, default)| {
+            let amount = value(*id, key).map_or(Some(*default), AttributeValue::normalized)?;
+            Some(amount * 100.)
+        }));
+        values.insert((*name).into(), reading);
+        ranges.insert((*name).into(), [0., 100.]);
+    }
+    if !controls.colors.is_empty() {
+        let key = AttributeKey::color();
+        let colors = controls
+            .colors
+            .iter()
+            .map(|&id| {
+                let default;
+                let source = if let Some(current) = value(id, &key) {
+                    current
+                } else {
+                    default =
+                        engine.declared_default_family(snapshot, id, ProgrammingOwner::Color)?;
+                    &default
+                };
+                focus::rgb(source)
+            })
+            .collect::<Vec<_>>();
+        for (index, name) in ["red", "green", "blue"].iter().enumerate() {
+            values.insert(
+                (*name).into(),
+                common(colors.iter().map(|rgb| Some(rgb.as_ref()?[index]))),
+            );
+            ranges.insert((*name).into(), [0., 1.]);
+        }
+    }
     let intensity = AttributeKey::intensity();
     // A group-owned intensity does not create per-fixture programmer entries.
     // Read the same owner the command edits, before the group master scales it.
-    let groups = programmer
-        .selection_expression
-        .as_ref()
-        .map(light_programmer::SelectionExpression::live_group_owners)
-        .unwrap_or_default();
-    let group_levels = groups
-        .iter()
-        .map(|id| {
-            pending
-                .then(|| programmer.preload_group_pending.get(id)?.get(&intensity))
-                .flatten()
-                .or_else(|| programmer.group_values.get(id)?.get(&intensity))
-                .and_then(|entry| entry.value.normalized())
-                .map(|v| v * 100.)
-        })
-        .collect::<Vec<_>>();
+    let group_levels = group_dimmers(programmer, pending, &intensity);
     let dimmer = if group_levels.iter().any(Option::is_some) {
         common(group_levels.into_iter())
     } else {
         common(
-            programmer
-                .selected
-                .iter()
-                .map(|&id| match value(id, &intensity) {
-                    Some(AttributeValue::Normalized(amount)) => Some(*amount * 100.),
-                    None => Some(0.),
-                    _ => None,
-                }),
+            (if controls.machines.is_empty() {
+                &programmer.selected
+            } else {
+                &controls.dimmers
+            })
+            .iter()
+            .map(|&id| match value(id, &intensity) {
+                Some(AttributeValue::Normalized(amount)) => Some(*amount * 100.),
+                None => Some(0.),
+                _ => None,
+            }),
         )
     };
-    values.insert("dimmer".into(), dimmer);
-    ranges.insert("dimmer".into(), [0., 100.]);
+    if !controls.dimmers.is_empty() || controls.machines.is_empty() {
+        values.insert("dimmer".into(), dimmer);
+        ranges.insert("dimmer".into(), [0., 100.]);
+    }
     for slot in pages
         .families
         .into_iter()

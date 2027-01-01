@@ -24,7 +24,20 @@ pub(super) async fn dispatch(
         return Err("The show has changed. Wait for the new show and try again.".into());
     }
     check_session(state, session)?;
-    let value_edit = matches!(frame.action, PhoneAction::Value { .. });
+    if let PhoneAction::PatchAddress(request) = frame.action {
+        let state = state.clone();
+        let session = session.clone();
+        return tokio::task::spawn_blocking(move || {
+            check_session(&state, &session)?;
+            address::apply(&state, &session, &frame.request_id, request, _active)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    let value_edit = matches!(
+        frame.action,
+        PhoneAction::Value { .. } | PhoneAction::Color { .. }
+    );
     let release = match frame.action {
         PhoneAction::PlaybackButton {
             page,
@@ -126,6 +139,69 @@ enum Gesture {
     AddressHighlight(AddressHighlightRequest),
 }
 
+fn adjust_value(
+    state: &AppState,
+    session: &Session,
+    request_id: &str,
+    attribute: PhoneAttribute,
+    value: f32,
+    relative: bool,
+) -> Result<LiveAction, String> {
+    if !value.is_finite() {
+        return Err("Expected a finite value".into());
+    }
+    let prefix = match attribute {
+        PhoneAttribute::Fog | PhoneAttribute::Fan => {
+            let name = if matches!(attribute, PhoneAttribute::Fog) {
+                "fog"
+            } else {
+                "fan"
+            };
+            if relative || !(0.0..=100.0).contains(&value) {
+                return Err("Set Fog or Fan from 0 to 100 percent.".into());
+            }
+            return focus::machine_level(state, session, request_id, name, value / 100.);
+        }
+        PhoneAttribute::Dimmer => {
+            let programmer = state
+                .programming
+                .programmers()
+                .get(session.id)
+                .ok_or("No programmer")?;
+            let controls = focus::controls(&state.output.snapshot(), &programmer.selected);
+            if controls.machines.contains_key("fog") {
+                if relative || !(0.0..=100.0).contains(&value) {
+                    return Err("Set Dimmer from 0 to 100 percent.".into());
+                }
+                return focus::machine_level(state, session, request_id, "dimmer", value / 100.);
+            }
+            "AT"
+        }
+        PhoneAttribute::Pan => "AT POSITION",
+        PhoneAttribute::Tilt => "AT POSITION DIV",
+        PhoneAttribute::Zoom => {
+            return zoom(state, session, request_id, value, relative);
+        }
+        PhoneAttribute::Focus => "AT FOCUS",
+    };
+    // A single minus is relative in the desk grammar.
+    let number = if relative {
+        format!("{} {}", if value < 0.0 { "-" } else { "+" }, value.abs())
+    } else if value < 0.0 {
+        format!("- - {}", -value)
+    } else {
+        value.abs().to_string()
+    };
+    // Bare dotted numbers after AT are preset addresses. Preserve the
+    // fractional percentage reported by both touch faders.
+    let unit = if matches!(attribute, PhoneAttribute::Dimmer) {
+        "%"
+    } else {
+        ""
+    };
+    execute(format!("{prefix} {number}{unit}"))
+}
+
 fn resolve(
     state: &AppState,
     session: &Session,
@@ -136,6 +212,18 @@ fn resolve(
     match action {
         PhoneAction::AddressHighlight(request) => {
             return Ok(Gesture::AddressHighlight(request));
+        }
+        PhoneAction::PatchAddress(_) => Err("Invalid patch request.".into()),
+        PhoneAction::Color { red, green, blue } => {
+            if ![red, green, blue].iter().all(|v| (0.0..=1.0).contains(v)) {
+                return Err("Color components must be in range.".into());
+            }
+            execute(format!(
+                "AT COLOR {:.5} DIV {:.5} DIV {:.5}",
+                red * 100.,
+                green * 100.,
+                blue * 100.
+            ))
         }
         PhoneAction::Command { text } => execute(text),
         PhoneAction::Key { key } if key == "full" => {
@@ -185,36 +273,7 @@ fn resolve(
             attribute,
             value,
             relative,
-        } => {
-            if !value.is_finite() {
-                return Err("Expected a finite value".into());
-            }
-            let prefix = match attribute {
-                PhoneAttribute::Dimmer => "AT",
-                PhoneAttribute::Pan => "AT POSITION",
-                PhoneAttribute::Tilt => "AT POSITION DIV",
-                PhoneAttribute::Zoom => {
-                    return zoom(state, session, request_id, value, relative).map(Gesture::Live);
-                }
-                PhoneAttribute::Focus => "AT FOCUS",
-            };
-            // A single minus is relative in the desk grammar.
-            let number = if relative {
-                format!("{} {}", if value < 0.0 { "-" } else { "+" }, value.abs())
-            } else if value < 0.0 {
-                format!("- - {}", -value)
-            } else {
-                value.abs().to_string()
-            };
-            // Bare dotted numbers after AT are preset addresses. Preserve the
-            // fractional percentage reported by both touch faders.
-            let unit = if matches!(attribute, PhoneAttribute::Dimmer) {
-                "%"
-            } else {
-                ""
-            };
-            execute(format!("{prefix} {number}{unit}"))
-        }
+        } => adjust_value(state, session, request_id, attribute, value, relative),
         PhoneAction::PlaybackButton {
             page,
             slot,

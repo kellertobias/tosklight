@@ -40,6 +40,63 @@ struct OfflinePatch: Codable, Equatable, Sendable {
     var showID: UUID?
 }
 
+struct AddressEdit: Identifiable {
+    let id = UUID()
+    let showID: UUID
+    let row: PatchRow
+    let revision: UInt64
+
+    init?(row: PatchRow, liveShowID: UUID?, desk: Snapshot?) {
+        guard let desk, !desk.locked, liveShowID == desk.show_id,
+              let revision = desk.patch_revision, desk.patch?.contains(row) == true else { return nil }
+        self.row = row
+        self.showID = desk.show_id
+        self.revision = revision
+    }
+
+    var lastStart: Int { 513 - max(1, row.footprint) }
+
+    func action(universe: Int, address: Int) -> Action? {
+        guard (1...65535).contains(universe), address >= 1, address <= lastStart,
+              universe != row.universe || address != row.address else { return nil }
+        return move(to: universe, address: address)
+    }
+
+    fileprivate func move(to universe: Int?, address: Int?) -> Action {
+        Action(type: "patch_address", show_id: showID, row: row, universe: .some(universe),
+               address: .some(address), expected_patch_revision: revision)
+    }
+}
+
+// Only acknowledged edits can be undone. The desk supplies the new live row and
+// revision, so a failed move never becomes a new local patch.
+struct PatchEdits {
+    private(set) var pending: Action?
+    private var accepted: [String: Action] = [:]
+    private var reverting = false
+
+    mutating func begin(_ action: Action, reverting: Bool) {
+        pending = action
+        self.reverting = reverting
+    }
+
+    mutating func resolve(_ id: String, ok: Bool) {
+        guard let action = pending, action.request_id == id, let row = action.row else { return }
+        pending = nil
+        if ok { accepted[row.key] = reverting ? nil : action }
+    }
+
+    func revert(_ edit: AddressEdit) -> Action? {
+        guard let change = accepted[edit.row.key], change.show_id == edit.showID,
+              let before = change.row, let revision = change.expected_patch_revision,
+              edit.revision > revision,
+              edit.row.universe == (change.universe ?? nil), edit.row.address == (change.address ?? nil),
+              edit.row.name == before.name, edit.row.fixture_type == before.fixture_type,
+              edit.row.mode == before.mode, edit.row.footprint == before.footprint else { return nil }
+        return edit.move(to: before.universe, address: before.address)
+    }
+}
+
 enum HighlightButton {
     case unavailable(String)
     case ready(Action)

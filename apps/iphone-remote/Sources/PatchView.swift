@@ -102,11 +102,11 @@ struct AddressTools: View {
             }
             if source == .desk, let current, let rows = current.patch?.filter(\.showInAddressList) {
                 patchHeader(current.show_name, subtitle: "Live desk · \(rows.count) entries", live: true)
-                PatchList(rows: rows, showID: current.show_id, query: $query, convention: $convention)
+                PatchList(rows: rows, showID: current.show_id, live: true, query: $query, convention: $convention)
                     .id(current.show_id)
             } else if let saved {
                 patchHeader(saved.showName, subtitle: "Offline copy · " + saved.savedAt.formatted(date: .abbreviated, time: .shortened), live: false)
-                PatchList(rows: saved.rows.filter(\.showInAddressList), showID: saved.showID, query: $query, convention: $convention)
+                PatchList(rows: saved.rows.filter(\.showInAddressList), showID: saved.showID, live: false, query: $query, convention: $convention)
                     .id(saved.savedAt)
             } else {
                 ContentUnavailableView {
@@ -189,6 +189,8 @@ struct AddressTools: View {
 private struct PatchList: View {
     let rows: [PatchRow]
     let showID: UUID?
+    let live: Bool
+    @EnvironmentObject private var remote: Remote
     @Binding var query: String
     @Binding var convention: DIPConvention
     @State private var universe: Int?
@@ -197,6 +199,9 @@ private struct PatchList: View {
     var body: some View {
         let universes = Set(rows.compactMap(\.universe)).sorted()
         let visible = rows.filter { (universe == nil || $0.universe == universe) && $0.matches(query) }
+        if live, let issue = remote.problem {
+            Text(issue).font(.footnote).foregroundStyle(Color.amber)
+        }
         HStack {
             SearchBar(query: $query)
             Menu {
@@ -211,45 +216,57 @@ private struct PatchList: View {
             if visible.isEmpty { ContentUnavailableView("No matching fixtures", systemImage: "lightbulb") }
             LazyVStack(spacing: 8) {
                 ForEach(visible, id: \.key) { row in
-                    Button { detail = row } label: {
-                        HStack(spacing: 9) {
+                    HStack(spacing: 6) {
+                        Button { detail = row } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(row.label).font(.caption.weight(.medium)).foregroundStyle(Color.soft)
                                 Text(row.name.isEmpty ? row.fixture_type : row.name)
                                     .font(.headline).foregroundStyle(.white).lineLimit(2)
-                            }
-                            Spacer()
+                            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        }
+                        PatchAddressControl(row: row, liveShowID: live ? showID : nil, openDetails: { detail = row }) {
                             Text(row.location).font(.body.monospacedDigit().bold())
                                 .foregroundStyle(row.address == nil ? Color.soft : Color.signal)
+                        }
+                        Button { detail = row } label: {
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.soft)
-                        }.multilineTextAlignment(.leading).padding(13).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
-                    }
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }.accessibilityLabel("Details for \(row.label)")
+                    }.multilineTextAlignment(.leading).padding(.leading, 13).padding(.vertical, 9)
+                        .background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationDestination(isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) {
             if let detail {
-                PatchDetail(rows: visible, showID: showID, initial: detail, convention: $convention)
+                PatchDetail(rows: rows, visible: visible, showID: showID, live: live, initial: detail, convention: $convention)
             }
         }
     }
 }
 
 struct PatchDetail: View {
-    let rows: [PatchRow]
+    let all: [PatchRow]
+    let visible: [PatchRow]
     let showID: UUID?
+    let live: Bool
+    @EnvironmentObject private var remote: Remote
     @State private var key: String
     @Binding var convention: DIPConvention
 
-    init(rows: [PatchRow], showID: UUID?, initial: PatchRow, convention: Binding<DIPConvention>) {
-        self.rows = rows
+    init(rows: [PatchRow], visible: [PatchRow], showID: UUID?, live: Bool, initial: PatchRow, convention: Binding<DIPConvention>) {
+        self.all = rows
+        self.visible = visible
         self.showID = showID
+        self.live = live
         _key = State(initialValue: initial.key)
         _convention = convention
     }
 
     var body: some View {
+        // Moving the fixture out of the selected universe must keep its address and Revert visible.
+        let rows = visible.contains(where: { $0.key == key }) ? visible : all.filter { $0.key == key } + visible
         VStack {
             if let index = rows.firstIndex(where: { $0.key == key }) {
                 let row = rows[index]
@@ -259,28 +276,35 @@ struct PatchDetail: View {
                         Text(row.name.isEmpty ? "Fixture \(row.id)" : row.name).font(.title.bold())
                         Text([row.fixture_type, row.mode].filter { !$0.isEmpty }.joined(separator: " · "))
                             .foregroundStyle(Color.soft).font(.subheadline)
-                        if let universe = row.universe, let address = row.address {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Caption("Universe")
-                                    Text(String(universe)).font(.title.bold())
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing) {
-                                    Caption("Start address")
-                                    Text(String(address)).font(.system(size: 44, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(Color.signal)
-                                }
-                            }.padding(16).background(Color.panel, in: RoundedRectangle(cornerRadius: 15))
+                        PatchAddressControl(row: row, liveShowID: live ? showID : nil) {
+                            if let universe = row.universe, let address = row.address {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Caption("Universe")
+                                        Text(String(universe)).font(.title.bold())
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing) {
+                                        Caption("Start address")
+                                        Text(String(address)).font(.system(size: 44, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(Color.signal)
+                                    }
+                                }.lineLimit(1).minimumScaleFactor(0.65)
+                            } else {
+                                Label("Unpatched", systemImage: "cable.connector.slash").foregroundStyle(Color.amber)
+                            }
+                        }.padding(12).background(Color.panel, in: RoundedRectangle(cornerRadius: 15))
+                        if let address = row.address, row.universe != nil {
                             if row.footprint > 0 {
                                 Text("\(row.footprint) channels · DMX \(address)–\(address + row.footprint - 1)")
                                     .font(.subheadline.monospacedDigit()).foregroundStyle(Color.soft)
                             }
                             SwitchBank(address: address, convention: $convention)
-                        } else {
-                            Label("Unpatched", systemImage: "cable.connector.slash").foregroundStyle(Color.amber)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let issue = remote.problem {
+                    Text(issue).font(.footnote).foregroundStyle(Color.amber)
                 }
                 AddressHighlightButton(row: row, showID: showID)
                 HStack {
@@ -308,9 +332,6 @@ private struct AddressHighlightButton: View {
                 .font(.footnote).foregroundStyle(Color.soft)
         case .ready(let action):
             let on = action.active == false
-            if let error = remote.problem {
-                Text(error).font(.footnote).foregroundStyle(Color.amber)
-            }
             Button { remote.send(action) } label: {
                 Label(on ? "Highlight off" : "Highlight", systemImage: on ? "lightbulb.fill" : "lightbulb")
             }

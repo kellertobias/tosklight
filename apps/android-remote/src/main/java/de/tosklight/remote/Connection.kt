@@ -22,6 +22,8 @@ import java.util.concurrent.Executors
 class Connection(context: Context) {
     var snapshot by mutableStateOf<JSONObject?>(null)
         private set
+    internal var edits by mutableStateOf(PatchEdits())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
     var pairing by mutableStateOf(false)
@@ -201,6 +203,7 @@ class Connection(context: Context) {
         socket = null
         if (previous != null) worker.execute { runCatching { previous.cancel() } }
         snapshot = null
+        edits = PatchEdits()
         trying = null
         if (pending.isNotEmpty()) {
             error = "Connection lost. Check the desk before repeating an action."
@@ -263,6 +266,7 @@ class Connection(context: Context) {
         when (frame.getString("type")) {
             "snapshot", "state" -> {
                 val first = snapshot == null
+                if (snapshot?.optString("show_id") != frame.optString("show_id")) edits = PatchEdits()
                 snapshot = applyControl(snapshot, frame)
                 if (first) {
                     failures = 0
@@ -272,7 +276,9 @@ class Connection(context: Context) {
                 }
             }
             "result" -> {
-                pending.remove(frame.getString("request_id"))
+                val requestId = frame.getString("request_id")
+                pending.remove(requestId)
+                edits = edits.resolve(requestId, frame.optBoolean("ok"))
                 if (!frame.optBoolean("ok")) error = frame.optString("error", "The desk declined this action.")
             }
             "error" -> {
@@ -298,7 +304,9 @@ class Connection(context: Context) {
         }
     }
 
-    fun send(action: JSONObject) {
+    internal fun moveAddress(change: AddressChange) = send(change.action(), change)
+
+    internal fun send(action: JSONObject, address: AddressChange? = null) {
         val live = socket
         val state = snapshot
         // A burst of fader changes may fill the window between press and release.
@@ -306,6 +314,10 @@ class Connection(context: Context) {
         val release = action.optString("type") == "playback_button" && !action.optBoolean("pressed", true)
         if (!active || live == null || state == null || (pending.size >= 64 && !release)) {
             error = "Desk unavailable or busy. Check the desk before continuing."
+            return
+        }
+        if (address != null && (edits.pending != null || !address.edit.matches(state))) {
+            error = "The patch changed or is busy. Check the live address and try again."
             return
         }
         val frame = try {
@@ -320,6 +332,7 @@ class Connection(context: Context) {
             return
         }
         clearError()
+        if (address != null) edits = edits.begin(frame.getString("request_id"), address)
         pending[frame.getString("request_id")] = SystemClock.elapsedRealtime()
         if (!live.send(payload)) failed()
     }

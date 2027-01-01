@@ -151,6 +151,16 @@ struct Snapshot: Decodable {
     var selected_fixture_count: Int?
     var can_restore_selection: Bool?
     var desk_name: String?
+    var patch_revision: UInt64?
+
+    var hasColor: Bool { ["red", "green", "blue"].allSatisfy(values.keys.contains) }
+    var effectChannels: [String] { ["fog", "fan"].filter(values.keys.contains) }
+
+    func faderAction(_ channel: String, fraction: Double) -> Action? {
+        guard !locked, !selected.isEmpty, values.keys.contains(channel),
+              ["dimmer", "fog", "fan"].contains(channel), (0...1).contains(fraction) else { return nil }
+        return Action(type: "value", show_id: show_id, attribute: channel, value: fraction * 100, relative: false)
+    }
 
     func limits(_ attribute: String) -> ClosedRange<Double>? {
         guard let pair = ranges[attribute], pair.count == 2, pair[0] < pair[1] else { return nil }
@@ -185,6 +195,14 @@ struct Action: Encodable {
     var active: Bool?
     var number: Int?
     var pressed: Bool?
+    var red: Double?
+    var green: Double?
+    var blue: Double?
+    // Missing keys belong to unrelated commands. An explicit JSON null pair
+    // restores an address that was originally unpatched.
+    var universe: Int??
+    var address: Int??
+    var expected_patch_revision: UInt64?
 }
 
 struct ControlState: Decodable {
@@ -208,6 +226,7 @@ struct ControlState: Decodable {
                         presets: base.presets, playbacks: playbacks ?? base.playbacks, selected: selected, command: command,
                         values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight,
                         selected_groups: selected_groups, selected_fixture_count: selected_fixture_count,
-                        can_restore_selection: can_restore_selection, desk_name: base.desk_name)
+                        can_restore_selection: can_restore_selection, desk_name: base.desk_name,
+                        patch_revision: base.patch_revision)
     }
 }

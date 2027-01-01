@@ -31,6 +31,12 @@ pub enum PhoneAction {
         remove: bool,
     },
     AddressHighlight(AddressHighlightRequest),
+    PatchAddress(AddressUpdateRequest),
+    Color {
+        red: f32,
+        green: f32,
+        blue: f32,
+    },
     Group {
         id: u32,
         #[serde(default)]
@@ -81,6 +87,8 @@ pub enum PhoneAttribute {
     Focus,
     Zoom,
     Dimmer,
+    Fog,
+    Fan,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
@@ -146,6 +154,18 @@ pub struct PhonePlayback {
     pub faders: Vec<PhoneFader>,
 }
 
+/// Compare the displayed row and portable patch revision before moving this block.
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct AddressUpdateRequest {
+    pub row: PhonePatchRow,
+    #[ts(type = "number")]
+    pub expected_patch_revision: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub universe: Option<u16>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub address: Option<u16>,
+}
+
 /// Identify the logical fixture only if its displayed DMX block still matches.
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct AddressHighlightRequest {
@@ -170,6 +190,8 @@ pub enum PhoneServerMessage {
         desk_name: String,
         fixtures: Vec<PhoneNumberedItem>,
         patch: Vec<PhonePatchRow>,
+        #[ts(type = "number")]
+        patch_revision: u64,
         groups: Vec<PhoneNumberedItem>,
         presets: Vec<PhonePreset>,
         playbacks: Vec<PhonePlayback>,

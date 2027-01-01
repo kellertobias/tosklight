@@ -15,6 +15,67 @@ class PatchTest {
         "profile_id":"$id","profile_revision":7,"mode_id":"$mode" """
     private val row = PatchRow(10, "Wash", "Rig Rail", "Dual", 1, 2, 2, 13, 3)
 
+    @Test fun addressEditorRequiresTheExactUnlockedLivePatchAndChecksSlotBounds() {
+        val live = Patch(id, "Live", 0L, listOf(row))
+        val snapshot = live.json().put("locked", false)
+        fun edit() = AddressEdit.live(row, live, live, snapshot)
+        assertNull(edit()) // Older desk
+        snapshot.put("patch_revision", 8L)
+        assertNull(AddressEdit.live(row, live.copy(savedAt = 123), live, snapshot))
+        assertNull(AddressEdit.live(row, live, null, snapshot))
+        val address = requireNotNull(edit())
+        assertTrue(address.matches(snapshot))
+        assertNull(address.move(0, 1))
+        assertNull(address.move(65536, 1))
+        assertNull(address.move(1, 0))
+        assertNull(address.move(1, 511))
+        assertNull(address.move(2, 13))
+        assertNull(address.move(null, null))
+        val move = requireNotNull(address.move(65535, 510))
+        val frame = move.action()
+        assertEquals("patch_address", frame.getString("type"))
+        assertEquals(id, frame.getString("show_id"))
+        assertEquals(row, PatchRow.read(frame.getJSONObject("row")))
+        assertEquals(65535, frame.getInt("universe"))
+        assertEquals(510, frame.getInt("address"))
+        assertEquals(8L, frame.getLong("expected_patch_revision"))
+        assertFalse(address.matches(live.copy(rows = listOf(row.copy(instance = 2))).json()
+            .put("locked", false).put("patch_revision", 8)))
+        assertFalse(address.matches(snapshot.put("patch_revision", 9L)))
+        assertFalse(address.matches(snapshot.put("patch_revision", 8L).put("show_id", mode)))
+        assertNull(edit())
+        assertFalse(address.matches(snapshot.put("show_id", id).put("locked", true)))
+        assertNull(edit())
+    }
+
+    @Test fun revertRequiresAnAcknowledgementAndTheSameUpdatedBlockAndCanRestoreUnpatched() {
+        for (prior in listOf(row, row.copy(instance = 0, address = null, universe = null))) {
+            val edit = AddressEdit(id, 12L, prior)
+            val move = requireNotNull(edit.move(3, 92))
+            val after = AddressEdit(id, 13L, move.destination)
+            val pending = PatchEdits().begin("write", move)
+            assertNull(pending.revert(after))
+            assertSame(pending, pending.resolve("other", true))
+            assertNull(pending.resolve("write", false).revert(after))
+            val edits = pending.resolve("write", true)
+            assertNull(edits.revert(edit))
+            assertNull(edits.revert(after.copy(revision = 12L)))
+            assertNull(edits.revert(after.copy(show = mode)))
+            assertNull(edits.revert(after.copy(row = move.destination.copy(address = 93))))
+            assertNull(edits.revert(after.copy(row = move.destination.copy(mode = "Other"))))
+            val back = requireNotNull(edits.revert(after))
+            val frame = back.action()
+            assertEquals(move.destination, PatchRow.read(frame.getJSONObject("row")))
+            assertEquals(13L, frame.getLong("expected_patch_revision"))
+            assertTrue(frame.has("universe") && frame.has("address"))
+            assertEquals(prior.universe, frame.optionalNumber("universe"))
+            assertEquals(prior.address, frame.optionalNumber("address"))
+            val reverting = edits.begin("back", back)
+            assertEquals(back, reverting.resolve("back", false).revert(after))
+            assertNull(reverting.resolve("back", true).revert(after))
+        }
+    }
+
     @Test fun dipPositionsForBothConventions() {
         for (offset in listOf(false, true)) {
             for (address in 1..512) {

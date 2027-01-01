@@ -126,7 +126,8 @@ private fun Remote(connection: Connection) {
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
                 when {
-                    tool != null -> PatchScreen(snapshot, send, tool == Tool.Calculator)
+                    tool != null -> PatchScreen(snapshot, send, connection.edits, connection::moveAddress,
+                        tool == Tool.Calculator)
                     !connection.paired -> PairScreen(connection, { tool = Tool.Patch }, { tool = Tool.Calculator })
                     !live || tab == Tab.Settings -> SettingsScreen(connection, { tool = Tool.Patch }, { tool = Tool.Calculator })
                     else -> key(show) {

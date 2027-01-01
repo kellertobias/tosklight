@@ -8,7 +8,11 @@ The phone discovers desks via DNS-SD (`_tosklight._tcp`) and reconnects to the s
 
 On **Command** and **Focus**, step with **Prev** and **Next**, then tap **All** to restore the full selection in order. **Highlight** stays on if you were using it.
 
+On **Focus**, tap **Color** and drag on the plane to change hue horizontally and saturation vertically. **Open** selects white. Dimmer stays independent. Fog and Fan each have their own fader when the selected fixtures support them.
+
 **Patch** and **DIP calculator** are available under Settings or on the pairing screen. Use **Save offline** or open an exported `.show` before leaving the network. The saved copy stays on this device until replaced or deleted, even after revocation.
+
+In the **Live desk** patch, tap a DMX address in the list or fixture details. Check the universe and start address, then choose **Apply** to change that block on the desk. **Revert** restores its previous address, including an unpatched state, once the desk confirms the change. Revert is available during the same connection while the show and updated block still match. Saved copies are read-only.
 
 The app identifier is `de.tosklight.remote`. If you installed an earlier test build under a different identifier, pair the new app and save your offline patch again. Revoke the old pairing in Control.
 

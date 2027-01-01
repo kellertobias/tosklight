@@ -49,6 +49,8 @@ internal fun aimChanges(x: Float, y: Float, elapsedMs: Long, fine: Boolean): Lis
 internal fun JSONObject.readout(attribute: String): Double? = optDouble(attribute).takeIf { it.isFinite() }
 internal fun displayValue(value: Double?, unit: String) = value?.let { "%.1f".format(it) + unit } ?: "Mixed"
 
+internal fun levelAttributes(values: JSONObject) = listOf("dimmer", "fog", "fan").filter(values::has)
+
 @Composable
 fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     val selected = snapshot.selection()
@@ -56,18 +58,20 @@ fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     val ranges = snapshot.optJSONObject("ranges")
     val aim = values.has("pan") || values.has("tilt")
     val beam = values.has("zoom") || values.has("focus")
-    val dimmer = values.has("dimmer")
+    val levels = levelAttributes(values)
+    val color = values.hasColor()
+    val diagram = aim || beam
     var fine by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         StepFixtures(snapshot, send)
         SelectionLine(snapshot, send)
-        if (selected.isEmpty() || !(aim || beam || dimmer)) {
+        if (selected.isEmpty() || !(diagram || color || levels.isNotEmpty())) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (selected.isEmpty()) "Choose fixtures or a group in Select."
                      else "No adjustable attributes for this selection.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else key(selected, snapshot.optBoolean("preload")) {
-            if (aim || beam) {
+            if (diagram) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (values.has("pan")) Text("Pan " + displayValue(values.readout("pan"), "°"), fontSize = 14.sp)
                     if (values.has("tilt")) Text("Tilt " + displayValue(values.readout("tilt"), "°"), fontSize = 14.sp)
@@ -88,17 +92,46 @@ fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
                 } else if (beam) {
                     BeamDiagram(Modifier.weight(1f).fillMaxHeight(), values, ranges, fine, send)
                 }
-                if (dimmer) {
-                    DeskFader("Dimmer", values.readout("dimmer")?.div(100)?.toFloat(),
-                        Modifier.width(if (aim || beam) 80.dp else 120.dp).fillMaxHeight(), vertical = true) {
-                        send(changeValue("dimmer", 100.0 * it, false))
+                if (diagram) {
+                    if (color || "dimmer" in levels) Column(
+                        Modifier.width(80.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                    ) {
+                        if (color) ColorButton(values, Modifier.fillMaxWidth(), send)
+                        if ("dimmer" in levels) LevelFader("dimmer", values, Modifier.fillMaxWidth().weight(1f), send)
+                    }
+                } else {
+                    if (color) {
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ColorButton(values, Modifier.fillMaxWidth(), send)
+                            InlineColor(values, send)
+                        }
+                    }
+                    for (attribute in levels) key(attribute) {
+                        if (!color || attribute == "dimmer") {
+                            val width = if (color) Modifier.width(80.dp) else Modifier.weight(1f, fill = false).width(120.dp)
+                            LevelFader(attribute, values, width.fillMaxHeight(), send)
+                        }
                     }
                 }
             }
             if (aim && beam) {
                 BeamDiagram(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), values, ranges, fine, send)
             }
+            if (diagram || color) for (attribute in levels.filterNot { it == "dimmer" }) key(attribute) {
+                Spacer(Modifier.height(8.dp))
+                LevelFader(attribute, values, Modifier.fillMaxWidth().height(48.dp), send, vertical = false)
+            }
         }
+    }
+}
+
+@Composable
+private fun LevelFader(attribute: String, values: JSONObject, modifier: Modifier,
+                       send: (JSONObject) -> Unit, vertical: Boolean = true) {
+    DeskFader(attribute.replaceFirstChar { it.uppercase() }, values.readout(attribute)?.div(100)?.toFloat(),
+        modifier, vertical = vertical) {
+        send(changeValue(attribute, 100.0 * it, false))
     }
 }
 

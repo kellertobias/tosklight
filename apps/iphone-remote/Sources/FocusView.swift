@@ -2,10 +2,10 @@ import SwiftUI
 
 struct FocusView: View {
     let state: Snapshot
-    @EnvironmentObject private var remote: Remote
     @State private var fine = false
     private var aim: Bool { state.values.keys.contains("pan") || state.values.keys.contains("tilt") }
     private var lens: Bool { state.values.keys.contains("zoom") || state.values.keys.contains("focus") }
+    private var color: Bool { state.hasColor && !(aim || lens) }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -36,24 +36,171 @@ struct FocusView: View {
                 }
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
-                        if aim {
-                            RatePad(state: state, fine: fine)
-                        } else if lens {
-                            BeamEditor(state: state, fine: fine)
+                        if state.hasColor || aim || lens {
+                            VStack(spacing: 8) {
+                                if state.hasColor { ColorSpecialButton(state: state) }
+                                if color {
+                                    FocusColorPicker(state: state)
+                                } else if aim {
+                                    RatePad(state: state, fine: fine)
+                                } else if lens {
+                                    BeamEditor(state: state, fine: fine)
+                                }
+                            }
                         }
                         if state.values.keys.contains("dimmer") {
-                            TouchFader(label: "Dimmer", level: (state.values["dimmer"] ?? nil).map { $0 / 100 },
-                                       vertical: true) { amount in
-                                remote.send(Action(type: "value", show_id: state.show_id, attribute: "dimmer",
-                                                   value: amount * 100, relative: false))
-                            }.frame(width: aim || lens ? 80 : 112)
+                            FocusFader(state: state, channel: "dimmer", vertical: true)
+                                .frame(width: aim || lens || color ? 80 : 100)
+                        }
+                        if !(aim || lens || color) {
+                            ForEach(state.effectChannels, id: \.self) { channel in
+                                FocusFader(state: state, channel: channel, vertical: true).frame(maxWidth: 100)
+                            }
                         }
                     }
                     if aim && lens { BeamEditor(state: state, fine: fine) }
+                    if (aim || lens || color) && !state.effectChannels.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(state.effectChannels, id: \.self) { channel in
+                                FocusFader(state: state, channel: channel, vertical: false)
+                            }
+                        }.frame(height: 52)
+                    }
                 }
                 .id(state.selected).id(state.preload)
             }
         }.padding(.vertical, 8)
+    }
+}
+
+private struct ColorSpecialButton: View {
+    let state: Snapshot
+    @EnvironmentObject private var remote: Remote
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack(spacing: 8) {
+                if let r = state.values["red"] ?? nil, let g = state.values["green"] ?? nil,
+                   let b = state.values["blue"] ?? nil {
+                    RoundedRectangle(cornerRadius: 5).fill(Color(red: r, green: g, blue: b))
+                        .frame(width: 36, height: 26).overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.soft))
+                } else {
+                    Image(systemName: "circle.lefthalf.filled")
+                }
+                Text("Color")
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption)
+            }.lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .buttonStyle(DeskButton())
+        .accessibilityLabel("Color special dialog")
+        .fullScreenCover(isPresented: $open) {
+            NavigationStack {
+                VStack(spacing: 12) {
+                    SelectionLine(state: state)
+                    if let issue = remote.problem { Text(issue).font(.footnote).foregroundStyle(Color.amber) }
+                    FocusColorPicker(state: state)
+                    HStack(spacing: 4) {
+                        ForEach(0..<7, id: \.self) { index in
+                            let point = PickerPoint(hue: Double(index) / 6, saturation: index == 6 ? 0 : 1)
+                            Button {
+                                if remote.snapshot?.selected == state.selected, remote.snapshot?.preload == state.preload,
+                                   let action = point.action(state) { remote.send(action) }
+                            } label: {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(Color(hue: point.hue, saturation: point.saturation, brightness: 1))
+                                    .frame(height: 46)
+                            }
+                            .accessibilityLabel(["Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "Open"][index])
+                        }
+                    }
+                }
+                .padding().background(Color.base.ignoresSafeArea())
+                .navigationTitle("Color").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { open = false } } }
+            }
+        }
+    }
+}
+
+private struct FocusFader: View {
+    let state: Snapshot
+    let channel: String
+    let vertical: Bool
+    @EnvironmentObject private var remote: Remote
+
+    var body: some View {
+        TouchFader(label: channel.capitalized, level: (state.values[channel] ?? nil).map { $0 / 100 },
+                   vertical: vertical) { amount in
+            if let action = state.faderAction(channel, fraction: amount) { remote.send(action) }
+        }
+    }
+}
+
+private struct FocusColorPicker: View {
+    let state: Snapshot
+    @EnvironmentObject private var remote: Remote
+    @GestureState private var editing: PickerPoint?
+    @State private var last = Date.distantPast
+    @State private var submitted: PickerPoint?
+
+    var body: some View {
+        let current = editing ?? PickerPoint(values: state.values)
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let size = geo.size
+                ZStack {
+                    LinearGradient(colors: (0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) },
+                                   startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom)
+                    if let current {
+                        Circle().strokeBorder(.black, lineWidth: 4)
+                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                            .frame(width: 24, height: 24)
+                            .position(x: max(12, min(size.width - 12, size.width * current.hue)),
+                                      y: max(12, min(size.height - 12, size.height * (1 - current.saturation))))
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($editing) { drag, value, _ in value = PickerPoint(drag.location, in: size) }
+                    .onChanged { drag in
+                        if Date().timeIntervalSince(last) >= 1.0 / 30 {
+                            send(PickerPoint(drag.location, in: size))
+                        }
+                    }
+                    .onEnded { drag in
+                        let final = PickerPoint(drag.location, in: size)
+                        if submitted != final { send(final) }
+                        submitted = nil
+                        last = .distantPast
+                    })
+                .accessibilityLabel("Color picker")
+                .accessibilityHint("Hue increases to the right, saturation increases upwards.")
+            }
+            HStack {
+                Text(current.map { String(format: "Hue %.0f°", $0.hue * 360) } ?? "Mixed")
+                    .accessibilityAdjustableAction { direction in
+                        send(PickerPoint(hue: (current?.hue ?? 0) + (direction == .increment ? 1 : -1) / 360,
+                                         saturation: current?.saturation ?? 1))
+                    }
+                Spacer(minLength: 4)
+                Text(current.map { String(format: "Sat %.0f%%", $0.saturation * 100) } ?? "Sat —")
+                    .accessibilityAdjustableAction { direction in
+                        send(PickerPoint(hue: current?.hue ?? 0,
+                                         saturation: (current?.saturation ?? 0) + (direction == .increment ? 0.01 : -0.01)))
+                    }
+            }.font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
+    private func send(_ point: PickerPoint) {
+        guard let action = point.action(state), remote.snapshot?.selected == state.selected,
+              remote.snapshot?.preload == state.preload else { return }
+        submitted = point
+        last = Date()
+        remote.send(action)
     }
 }
 
