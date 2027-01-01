@@ -51,16 +51,27 @@ impl ShowVersionHistory {
     }
 }
 
+// A read-only SQLite handle can leave empty -wal and -shm files beside
+// an otherwise closed show. Let SQLite manage its own WAL lifecycle while
+// forbidding writes from our queries. No CREATE, schema setup or migration.
+// Normal locking also makes committed changes in an active WAL visible.
+fn inspection_connection(path: &Path) -> Result<Connection, StoreError> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .or_else(|_| Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY))?;
+    conn.pragma_update(None, "query_only", true)?;
+    Ok(conn)
+}
+
 /// Read only the provenance keys. This never runs migrations or creates a missing show.
 pub fn read_show_version_history(path: &Path) -> Result<ShowVersionHistory, StoreError> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let conn = inspection_connection(path)?;
     Ok(ShowVersionHistory::from_metadata(&metadata(&conn)?))
 }
 
 /// One consistent, read-only snapshot for a library entry. Neither old shows nor
 /// shows that are missing on disk should be changed by opening the library.
 pub fn read_show_summary(path: &Path) -> Result<(String, u64, ShowVersionHistory), StoreError> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let conn = inspection_connection(path)?;
     let mut statement =
         conn.prepare("SELECT key,value FROM metadata WHERE key IN (?1,?2,?3,?4,?5,'description')")?;
     let mut values: BTreeMap<String, String> = statement

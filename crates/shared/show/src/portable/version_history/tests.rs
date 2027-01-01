@@ -22,6 +22,30 @@ fn previous_show() -> (std::path::PathBuf, ShowStore) {
 }
 
 #[test]
+fn inspecting_a_closed_show_does_not_leave_sqlite_files_or_allow_edits() {
+    let (path, store) = previous_show();
+    drop(store);
+    let initial = fs::read(&path).unwrap();
+    let inspect = inspection_connection(&path).unwrap();
+    assert!(inspect.execute("DELETE FROM metadata", []).is_err());
+    drop(inspect);
+    for _ in 0..2 {
+        let history = read_show_version_history(&path).unwrap();
+        assert_eq!(read_show_summary(&path).unwrap().2, history);
+        assert_eq!(fs::read(&path).unwrap(), initial);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_owned();
+            sidecar.push(suffix);
+            assert!(
+                !Path::new(&sidecar).exists(),
+                "left {suffix} after inspection"
+            );
+        }
+    }
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn creation_once_and_read_only_inspection() {
     let path = temporary("history-creation");
     assert!(read_show_version_history(&path).is_err());
