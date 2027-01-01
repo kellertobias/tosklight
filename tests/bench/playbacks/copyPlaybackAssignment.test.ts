@@ -37,6 +37,7 @@ describe("copy Playback assignment acceptance intent", () => {
 				address: { page: 1, position: 1 },
 				definition: {
 					...definition(),
+					ignore_preload_fade: false,
 					footprint: { type: "normal" },
 					presentation_icon: null,
 					presentation_image: null,
@@ -45,6 +46,19 @@ describe("copy Playback assignment acceptance intent", () => {
 				expected_page_object_id: "1",
 			},
 		});
+	});
+
+	it("preserves an enabled Ignore Preload GO fade when copying between pages", async () => {
+		const source = { ...definition(), ignore_preload_fade: true };
+		const response = changedOutcome();
+		response.objects[0].body.assignments[1] = source;
+		const fetchMock = topologyFetch(response, { source: pageSnapshot({ 7: source }, 2) });
+		await copyPlaybackAssignment(api(), intent(), {
+			fetch: fetchMock as typeof fetch,
+			requestId: () => REQUEST_ID,
+		});
+		const action = actionCalls(fetchMock)[0];
+		expect(JSON.parse(String(action[1]?.body)).action.definition.ignore_preload_fade).toBe(true);
 	});
 
 	it("accepts a strict replayed no-change outcome without another action", async () => {
@@ -195,6 +209,7 @@ function intent() {
 interface FetchOptions {
 	active?: ReturnType<typeof playbackRuntime>;
 	page?: ReturnType<typeof pageSnapshot>;
+	source?: ReturnType<typeof pageSnapshot>;
 	pageShowRevision?: number;
 	playbackShowRevision?: number;
 	actionStatus?: number;
@@ -220,7 +235,7 @@ function topologyFetch(outcome: unknown, options: FetchOptions = {}) {
 				show_revision: options.playbackShowRevision ?? 7,
 				kind: "playback_page",
 				object_id: "2",
-				object: pageSnapshot({ 7: definition() }, 2),
+				object: options.source ?? pageSnapshot({ 7: definition() }, 2),
 			});
 		if (url.includes("/playback-topology/actions"))
 			return json(outcome, options.actionStatus ?? 200, {
