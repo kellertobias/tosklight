@@ -11,6 +11,7 @@ struct PatchRow: Codable, Equatable, Sendable {
     let address: Int?
     let footprint: Int
 
+    var showInAddressList: Bool { instance == 0 || (address != nil && universe != nil) }
     var key: String { "\(id)-\(instance)-\(split)" }
     var location: String {
         guard let universe, let address, (1...512).contains(address) else { return "Unpatched" }

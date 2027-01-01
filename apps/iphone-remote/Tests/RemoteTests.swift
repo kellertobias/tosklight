@@ -33,7 +33,7 @@ final class RemoteTests: XCTestCase {
 
     func testPlaybackButtonsRespectTheAssignment() {
         func buttons(_ actions: [String]) -> [String] {
-            Playback(page: 1, slot: 2, name: "Test", active: false, actions: actions).buttons
+            Playback(page: 1, slot: 2, name: "Test", active: false, actions: actions).legacyButtons
         }
         XCTAssertEqual(buttons(["go", "off"]), ["off", "go"])
         XCTAssertEqual(buttons(["on", "off"]), ["off", "on"])

@@ -214,7 +214,10 @@ final class Remote: ObservableObject {
     // Serialize gestures on this exact connection. Neither pending acknowledgements
     // nor writes can move to another show or survive a lost socket.
     func send(_ input: Action) {
-        guard let socket, let state = snapshot, enabled, pending.count < 64 else {
+        // A release must never be starved by fader traffic. The desk also clears
+        // momentary actions on a dropped connection or a locked desk.
+        let release = input.type == "playback_button" && input.pressed == false
+        guard let socket, let state = snapshot, enabled, pending.count < 64 || release else {
             problem = "Desk unavailable or busy. Check the desk before continuing."
             return
         }

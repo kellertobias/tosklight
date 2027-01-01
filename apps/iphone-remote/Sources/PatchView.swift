@@ -100,13 +100,13 @@ struct AddressTools: View {
                     Text("Saved on phone").tag(Source.phone)
                 }.pickerStyle(.segmented)
             }
-            if source == .desk, let current, let rows = current.patch {
+            if source == .desk, let current, let rows = current.patch?.filter(\.showInAddressList) {
                 patchHeader(current.show_name, subtitle: "Live desk · \(rows.count) entries", live: true)
                 PatchList(rows: rows, showID: current.show_id, query: $query, convention: $convention)
                     .id(current.show_id)
             } else if let saved {
                 patchHeader(saved.showName, subtitle: "Offline copy · " + saved.savedAt.formatted(date: .abbreviated, time: .shortened), live: false)
-                PatchList(rows: saved.rows, showID: saved.showID, query: $query, convention: $convention)
+                PatchList(rows: saved.rows.filter(\.showInAddressList), showID: saved.showID, query: $query, convention: $convention)
                     .id(saved.savedAt)
             } else {
                 ContentUnavailableView {

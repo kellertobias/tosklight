@@ -34,6 +34,7 @@ final class PatchTests: XCTestCase {
         let patch = OfflinePatch(showName: "Rig", savedAt: Date(timeIntervalSince1970: 100), rows: [fixture, copy])
         try store.save(patch)
         XCTAssertEqual(try PatchStore(file: file).load(), patch)
+        XCTAssertEqual(patch.rows.filter(\.showInAddressList), [fixture])
         XCTAssertNotEqual(fixture.key, copy.key)
         XCTAssertTrue(fixture.matches("2.13"))
         XCTAssertTrue(fixture.matches("2.013"))

@@ -25,12 +25,12 @@ extension Color {
                   blue: Double(rgb & 255) / 255)
     }
     static let base = Color(rgb: 0x07090c)
-    static let panel = Color(rgb: 0x10161c)
-    static let raised = Color(rgb: 0x18212a)
-    static let line = Color(rgb: 0x303d48)
+    static let panel = Color(rgb: 0x0e1217)
+    static let raised = Color(rgb: 0x141920)
+    static let line = Color(rgb: 0x29313a)
     static let signal = Color(rgb: 0x1bd6ec)
-    static let soft = Color(rgb: 0xa2b2be)
-    static let running = Color(rgb: 0x51dd89)
+    static let soft = Color(rgb: 0x84919b)
+    static let running = Color(rgb: 0x44d36b)
     static let amber = Color(rgb: 0xffb30f)
 }
 
@@ -59,12 +59,12 @@ struct Caption: View {
 }
 
 enum Surface: String, CaseIterable {
-    case command = "Command", fixtures = "Select", presets = "Presets", focus = "Focus", playbacks = "Playback"
+    case command = "Command", fixtures = "Select", focus = "Focus", playbacks = "Playback", settings = "Settings"
     var icon: String {
         switch self {
         case .command: "terminal"
         case .fixtures: "lightbulb.max"
-        case .presets: "square.grid.2x2"
+        case .settings: "gearshape"
         case .focus: "scope"
         case .playbacks: "play.circle"
         }
@@ -79,33 +79,6 @@ struct DeskView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "light.beacon.max.fill").font(.title2).foregroundStyle(Color.signal)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ToskLight").font(.system(size: 20, weight: .bold, design: .rounded))
-                    if let state = remote.snapshot {
-                        Text(state.show_name).font(.caption).foregroundStyle(Color.soft).lineLimit(1)
-                    } else { Caption("Remote") }
-                }
-                Spacer()
-                Button { addressing = .patch } label: {
-                    Label("DMX", systemImage: "switch.2")
-                        .font(.footnote.bold()).padding(.horizontal, 10).frame(minHeight: 34)
-                        .background(Color.signal.opacity(0.10), in: Capsule())
-                        .frame(minHeight: 44)
-                }.accessibilityLabel("DMX patch and DIP calculator").fixedSize()
-                if remote.desk != nil {
-                    Button { manage = true } label: {
-                        HStack(spacing: 7) {
-                            Circle().fill(remote.live ? Color.running : Color.amber).frame(width: 7, height: 7)
-                            Text(remote.label).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
-                            Image(systemName: "chevron.down").font(.caption2)
-                        }.foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(Color.raised, in: Capsule()).frame(minHeight: 44)
-                    }.frame(maxWidth: 139, alignment: .trailing)
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 8)
-            Divider()
             if let message = remote.problem {
                 Button { remote.problem = nil } label: {
                     HStack {
@@ -118,41 +91,43 @@ struct DeskView: View {
                 }
             }
             if let state = remote.snapshot {
-                if state.locked {
-                    ContentUnavailableView("Desk locked", systemImage: "lock", description: Text("Unlock Control to resume."))
-                } else {
-                    if state.preload {
-                        Text("PRELOAD").font(.caption.bold()).tracking(2).foregroundStyle(Color.black)
-                            .frame(maxWidth: .infinity).padding(5).background(Color.amber)
-                    }
-                    Group {
+                if state.preload {
+                    Text("PRELOAD").font(.caption.bold()).tracking(2).foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity).padding(5).background(Color.amber)
+                }
+                Group {
+                    if surface == .settings {
+                        ManageView(embedded: true)
+                    } else if state.locked {
+                        ContentUnavailableView("Desk locked", systemImage: "lock", description: Text("Unlock Control to resume."))
+                    } else {
                         switch surface {
                         case .command: CommandView(state: state)
                         case .fixtures: SelectView(state: state)
-                        case .presets: PresetsView(state: state)
                         case .focus: FocusView(state: state)
                         case .playbacks: PlaybackView(state: state)
+                        case .settings: EmptyView()
                         }
                     }
-                    .id(state.show_id)
-                    .padding(.horizontal, 15)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Divider()
-                    HStack(spacing: 0) {
-                        ForEach(Surface.allCases, id: \.self) { item in
-                            Button { surface = item } label: {
-                                VStack(spacing: 6) {
-                                    Image(systemName: item.icon).font(.system(size: 21, weight: .medium))
-                                    Text(item.rawValue).font(.caption2.weight(.semibold))
-                                        .lineLimit(1).minimumScaleFactor(0.75)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 60)
-                                .foregroundStyle(surface == item ? Color.signal : Color.soft)
-                                .contentShape(Rectangle())
-                            }.accessibilityAddTraits(surface == item ? .isSelected : [])
-                        }
-                    }.background(Color.panel.ignoresSafeArea(edges: .bottom))
                 }
+                .id(state.show_id)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                HStack(spacing: 0) {
+                    ForEach(Surface.allCases, id: \.self) { item in
+                        Button { surface = item } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: item.icon).font(.system(size: 20, weight: .medium))
+                                Text(item.rawValue).font(.caption2.weight(.semibold))
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .foregroundStyle(surface == item ? Color.signal : Color.soft)
+                            .contentShape(Rectangle())
+                        }.accessibilityAddTraits(surface == item ? .isSelected : [])
+                    }
+                }.background(Color.panel.ignoresSafeArea(edges: .bottom))
             } else if remote.desk == nil {
                 PairView { addressing = $0 }
             } else {
@@ -172,6 +147,7 @@ struct DeskView: View {
             }
         }
         .background(Color.base.ignoresSafeArea())
+        .onChange(of: remote.desk?.id) { _, _ in surface = .command }
         .sheet(item: $addressing) { AddressTools(start: $0).presentationDetents([.large]) }
         .sheet(isPresented: $manage) { ManageView().presentationDetents([.large]) }
     }
@@ -180,25 +156,37 @@ struct DeskView: View {
 struct ManageView: View {
     @EnvironmentObject private var remote: Remote
     @Environment(\.dismiss) private var dismiss
+    var embedded = false
+    @State private var addressing: AddressTool?
     @State private var confirm = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Caption("Paired desk")
-                Spacer()
-                Button("Done") { dismiss() }.frame(minHeight: 44)
-            }
-            Text(remote.label).font(.title.bold())
-            Text(remote.desk?.address ?? "").font(.body.monospaced()).foregroundStyle(Color.soft)
-            Text("To remove this phone’s access on the desk, open Show → iPhone Remote in Control.")
-                .foregroundStyle(Color.soft)
-            ControlDownload()
-            Spacer()
-            Button("Forget this desk", role: .destructive) { confirm = true }
-                .buttonStyle(DeskButton(ink: .red))
-                .confirmationDialog("Forget the pairing on this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
-                    Button("Forget desk", role: .destructive) { remote.forget(); dismiss() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Caption("Paired desk")
+                    Spacer()
+                    if !embedded { Button("Done") { dismiss() }.frame(minHeight: 44) }
                 }
-        }.padding(22).background(Color.panel.ignoresSafeArea())
+                Text(remote.label).font(.title.bold())
+                if let show = remote.snapshot?.show_name {
+                    Label(show, systemImage: "checkmark.circle.fill").foregroundStyle(Color.running)
+                }
+                Text(remote.desk?.address ?? "").font(.body.monospaced()).foregroundStyle(Color.soft)
+                Caption("DMX addressing")
+                Button("Patch") { addressing = .patch }.buttonStyle(DeskButton())
+                Button("DIP calculator") { addressing = .calculator }.buttonStyle(DeskButton())
+                Divider()
+                Text("To remove this phone’s access on the desk, open Show → Connect Remote in Control.")
+                    .foregroundStyle(Color.soft)
+                ControlDownload()
+                Spacer()
+                Button("Forget this desk", role: .destructive) { confirm = true }
+                    .buttonStyle(DeskButton(ink: .red))
+                    .confirmationDialog("Forget the pairing on this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
+                        Button("Forget desk", role: .destructive) { remote.forget(); if !embedded { dismiss() } }
+                    }
+            }.padding(embedded ? 6 : 22).padding(.top, 12)
+        }
+        .sheet(item: $addressing) { AddressTools(start: $0).presentationDetents([.large]) }
     }
 }

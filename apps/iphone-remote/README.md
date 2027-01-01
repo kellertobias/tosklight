@@ -1,6 +1,6 @@
 # ToskLight Remote for iPhone
 
-ToskLight Remote is a portrait SwiftUI control surface for iOS 17 and later. It connects to a running Control desk with iPhone support. It does not host a show or send DMX independently.
+ToskLight Remote is a portrait SwiftUI control surface for iOS 17 and later. It connects to a running Control desk with remote support. It does not host a show or send DMX independently.
 
 ## Build and run
 
@@ -11,21 +11,27 @@ From a source checkout, install XcodeGen and run `apps/iphone-remote/project.sh 
 ## First connection
 
 1. Open a show on the desktop and connect the iPhone to the same trusted lighting network.
-2. In Control, use **Show → iPhone Remote → Pair iPhone**.
+2. In Control, use **Show → Connect Remote → Pair Remote**.
 3. In Remote, allow Local Network access, name the phone, then choose **Scan pairing code**. You can also use **Choose QR image**. Treat a pairing code as a secret until redeemed or expired.
-4. Verify the desk and show names before sending commands. **Add** in Select extends the selection. With Add enabled, tap a selected fixture again to remove it. The Focus pad adjusts pan and tilt relative to the selection. Fine scales pad movement and step buttons. Sliders set absolute values. Playback controls target the displayed page and slot. Cue lists and timecode offer GO and OFF, Dynamics offer ON and OFF, and macros offer GO.
+4. Check the desk and show in **Settings** before sending commands. Use matching releases for configured playback controls.
+
+- **Command** shows how many Groups and individual Fixtures are selected. Tap **Desk command** to type, or use the keypad. **Prev**, **Highlight** and **Next** sit below the keypad.
+- **Select** shows a scrollable Fixture table and a Group grid. Tap a Fixture to add or remove it. Tap a Group to replace the selection. Use the magnifying glass to search the current list. Dismiss the keyboard to keep the filter or close search to clear it. With a selection, tap the round **Presets** button at the bottom right and choose a family and Preset.
+- **Focus** puts **Prev**, **Highlight** and **Next** at the top. Hold the aim pad outside its centre to move. The farther you drag, the faster Pan and Tilt move. Return to the centre or lift your finger to stop. **Fine ×0.1** reduces the rate. Drag the Dimmer vertically. On the beam diagram, drag the blue handles for Zoom and the amber handle for Focus. Only available controls appear.
+- **Playback** shows each assignment by page, number and name. The buttons follow the desk configuration. Hold **Flash** or **Swap** for as long as needed, then release. Tap **Faders** to adjust the level and **Buttons** to switch back. Assignments with only one control type show it directly.
+- **Settings** shows the connected desk and show, connection controls, **Patch** and **DIP calculator**.
 
 The desk keeps its normal HTTP port local. Bonjour advertises `_tosklight._tcp` with role `desk`. Allow mDNS and private IPv4 traffic to the remote TLS port, normally TCP 25000. The QR carries the desk ID, certificate fingerprint, addresses, port and a short-lived single-use invitation. The app checks that certificate on both pairing and WebSocket connections. The phone stores the credential in device-only Keychain storage. Wake tries the saved address immediately and discovers matching desk IDs in parallel. The desk sends a fresh snapshot after connecting. No live gesture is queued for reconnect.
 
-Open **Show → iPhone Remote** on the desk to revoke a phone. Forgetting the desk on the phone removes its local credential. If the desk was reinstalled or its identity changed, revoke the old pairing if possible, forget the desk on the phone and pair again.
+Open **Show → Connect Remote** on the desk to revoke a phone. Forgetting the desk on the phone removes its local credential. If the desk was reinstalled or its identity changed, revoke the old pairing if possible, forget the desk on the phone and pair again.
 
 ## Address fixtures with an iPhone
 
-Tap **DMX** on the phone. The patch and DIP calculator work without a desk connection. Browsing addresses and calculating switch positions leave the desk unchanged.
+Choose **Patch** or **DIP calculator** in **Settings** or on the pairing screen. The patch and DIP calculator work without a desk connection. Browsing addresses and calculating switch positions leave the desk unchanged.
 
 - **Save offline** copies the connected desk’s patch onto the phone. Open **Saved on phone** to check the show name and save time. Save again after patch changes.
 - **Open .show** reads an exported ToskLight show from Files. Download it to the phone before leaving Wi-Fi. Only the address list is saved. A successful import replaces the previous offline copy.
-- Search by fixture number, name, model or address (for example `2.013`), or filter by universe. Copies and separately addressed splits have their own entries. Unpatched fixtures have no switch setting.
+- Search by fixture number, name, model or address (for example `2.013`), or filter by universe. Only patched copies are shown. Separately addressed splits have their own entries. Unpatched fixtures have no switch setting.
 - Tap an entry to see the universe, start address, channel range and DIP switches. **Previous** and **Next** follow the filtered list. The trash button removes the copy from the phone. Revoking the phone at the desk cannot erase an offline copy.
 
 When connected, tap **Highlight** on a fixture’s address page to select it on the desk and turn on its temporary Highlight look. This can change live DMX. Copies and splits share the same logical fixture. **Previous** and **Next** only browse. Tap **Highlight** on another fixture to move the look, or **Highlight off** on the highlighted fixture to release it. The fixture stays selected. Closing the page leaves Highlight under desk control.

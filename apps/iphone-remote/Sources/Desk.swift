@@ -44,7 +44,7 @@ enum ConnectionError: LocalizedError {
     case invalidCode, expired, differentDesk, interrupted, storage, denied, unavailable
     var errorDescription: String? {
         switch self {
-        case .invalidCode: "Scan the QR code in Show → iPhone Remote."
+        case .invalidCode: "Scan the QR code in Show → Connect Remote."
         case .expired: "Pairing failed. Open a new code on the desk and scan again."
         case .differentDesk: "The desk identity changed. Check the desk before pairing again."
         case .interrupted: "Connection lost. Check the desk before repeating an action."
@@ -101,13 +101,27 @@ struct Preset: Decodable {
     var identity: String { "\(family)-\(id)" }
 }
 
+struct RemoteButton: Decodable {
+    let number: Int
+    let label: String
+    let momentary: Bool
+}
+
+struct RemoteFader: Decodable {
+    let number: Int
+    let label: String
+    let value: Double
+}
+
 struct Playback: Decodable {
     let page: Int
     let slot: Int
     let name: String
     let active: Bool
     let actions: [String]
-    var buttons: [String] { ["off", "go", "on"].filter(actions.contains) }
+    var buttons: [RemoteButton]?
+    var faders: [RemoteFader]?
+    var legacyButtons: [String] { ["off", "go", "on"].filter(actions.contains) }
 }
 
 struct AddressHighlight: Decodable {
@@ -130,6 +144,8 @@ struct Snapshot: Decodable {
     let locked: Bool
     let preload: Bool
     var address_highlight: AddressHighlight?
+    var selected_groups: [Int]?
+    var selected_fixture_count: Int?
 
     func limits(_ attribute: String) -> ClosedRange<Double>? {
         guard let pair = ranges[attribute], pair.count == 2, pair[0] < pair[1] else { return nil }
@@ -162,6 +178,8 @@ struct Action: Encodable {
     var action: String?
     var row: PatchRow?
     var active: Bool?
+    var number: Int?
+    var pressed: Bool?
 }
 
 struct ControlState: Decodable {
@@ -173,11 +191,16 @@ struct ControlState: Decodable {
     let locked: Bool
     let preload: Bool
     var address_highlight: AddressHighlight?
+    var selected_groups: [Int]?
+    var selected_fixture_count: Int?
+
+    var playbacks: [Playback]?
 
     func applying(to base: Snapshot?) throws -> Snapshot {
         guard let base, base.show_id == show_id else { throw ConnectionError.interrupted }
         return Snapshot(show_id: show_id, show_name: base.show_name, fixtures: base.fixtures, patch: base.patch, groups: base.groups,
-                        presets: base.presets, playbacks: base.playbacks, selected: selected, command: command,
-                        values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight)
+                        presets: base.presets, playbacks: playbacks ?? base.playbacks, selected: selected, command: command,
+                        values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight,
+                        selected_groups: selected_groups, selected_fixture_count: selected_fixture_count)
     }
 }

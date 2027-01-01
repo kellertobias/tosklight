@@ -47,7 +47,7 @@ struct PairView: View {
                 }.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 9) {
                     Text("Connect to a desk").font(.title.bold())
-                    Text("Join the desk’s Wi-Fi. In ToskLight Control, open **Show → iPhone Remote** and choose **Pair iPhone**.")
+                    Text("Join the desk’s Wi-Fi. In ToskLight Control, open **Show → Connect Remote** and choose **Pair Remote**.")
                         .font(.callout).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 9) {

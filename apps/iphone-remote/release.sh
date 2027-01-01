@@ -15,7 +15,6 @@ mkdir -p "$project/Sources" "$project/Tests" "$LIGHT_RELEASE_DIR"
 cp "$src"/Sources/*.swift "$project/Sources/"
 cp "$src"/Tests/*.swift "$project/Tests/"
 cp "$src/Info.plist" "$src/README.md" "$src/project.yml" "$root/LICENSE" "$project/"
-# The app icon in the checkout links to Control. Ship the icon itself.
 cp -RL "$src/Assets.xcassets" "$project/"
 if [[ -n "${LIGHT_RELEASE_VERSION:-}" ]]; then
     [[ "$LIGHT_RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
@@ -38,7 +37,7 @@ xcodebuild -quiet -project "$app/ToskLightRemote.xcodeproj" -scheme ToskLightRem
 # Test the same non-UI sources without depending on an installed simulator runtime.
 core="$stage/core"
 mkdir -p "$core/Sources/ToskLightRemote" "$core/Tests/RemoteTests"
-cp "$app"/Sources/{Desk,Discovery,Patch,PatchImport}.swift "$core/Sources/ToskLightRemote/"
+cp "$app"/Sources/{Desk,Discovery,GestureMath,Patch,PatchImport}.swift "$core/Sources/ToskLightRemote/"
 cp "$app"/Tests/*.swift "$core/Tests/RemoteTests/"
 cat > "$core/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.10

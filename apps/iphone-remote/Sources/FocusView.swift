@@ -4,151 +4,266 @@ struct FocusView: View {
     let state: Snapshot
     @EnvironmentObject private var remote: Remote
     @State private var fine = false
+    private var aim: Bool { state.values.keys.contains("pan") || state.values.keys.contains("tilt") }
+    private var lens: Bool { state.values.keys.contains("zoom") || state.values.keys.contains("focus") }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 6) {
+            StepFixtures()
             SelectionLine(state: state)
             if state.selected.isEmpty {
                 ContentUnavailableView("Select fixtures first", systemImage: "scope",
                                        description: Text("Use Select to choose fixtures or a group."))
+            } else if state.values.isEmpty {
+                Text("No adjustable attributes for this selection.").foregroundStyle(Color.soft)
+                Spacer()
             } else {
-                ScrollView {
-                    HStack {
-                        Text("Position & focus").font(.title3.bold())
-                        Spacer()
+                if aim || lens {
+                    HStack(spacing: 10) {
+                        ForEach(["pan", "tilt"], id: \.self) { attribute in
+                            if state.values.keys.contains(attribute) {
+                                Text("\(attribute.capitalized) \(readout(state.values[attribute] ?? nil, "°"))")
+                                    .font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                        }
+                        Spacer(minLength: 0)
                         Button("Fine ×0.1") { fine.toggle() }
                             .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
                             .foregroundStyle(fine ? Color.black : Color.soft)
-                            .background(fine ? Color.signal : Color.panel, in: Capsule())
+                            .background(fine ? Color.signal : Color.panel, in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityValue(fine ? "On" : "Off")
                     }
-                    if state.values.keys.contains("pan") && state.values.keys.contains("tilt") {
-                        AimPad(state: state, fine: fine).frame(height: 182)
-                    }
-                    ForEach(["pan", "tilt", "focus", "zoom", "dimmer"], id: \.self) { attribute in
-                        if state.values.keys.contains(attribute) {
-                            AttributeControl(attribute: attribute, range: state.limits(attribute),
-                                             center: state.values[attribute] ?? nil, fine: fine)
+                }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        if aim {
+                            RatePad(state: state, fine: fine)
+                        } else if lens {
+                            BeamEditor(state: state, fine: fine)
+                        }
+                        if state.values.keys.contains("dimmer") {
+                            TouchFader(label: "Dimmer", level: (state.values["dimmer"] ?? nil).map { $0 / 100 },
+                                       vertical: true) { amount in
+                                remote.send(Action(type: "value", show_id: state.show_id, attribute: "dimmer",
+                                                   value: amount * 100, relative: false))
+                            }.frame(width: aim || lens ? 80 : 112)
                         }
                     }
-                    if state.values.isEmpty {
-                        Text("No adjustable attributes for this selection.").foregroundStyle(Color.soft).padding()
-                    }
-                    HStack {
-                        ForEach(["Prev", "Highlight", "Next"], id: \.self) { key in
-                            Button(key) { remote.key(key.lowercased()) }.buttonStyle(DeskButton())
-                        }
-                    }.padding(.bottom, 10)
-                }.id(state.selected)
+                    if aim && lens { BeamEditor(state: state, fine: fine) }
+                }
+                .id(state.selected).id(state.preload)
             }
-        }
+        }.padding(.vertical, 8)
     }
 }
 
-private struct AimPad: View {
+private func readout(_ value: Double?, _ unit: String) -> String {
+    value.map { String(format: "%.1f", $0) + unit } ?? "Mixed"
+}
+
+private struct RatePad: View {
     let state: Snapshot
     let fine: Bool
     @EnvironmentObject private var remote: Remote
-    @State private var sent = CGSize.zero
-    @State private var point: CGPoint?
-    @State private var last = Date.distantPast
+    @Environment(\.scenePhase) private var phase
+    @GestureState private var vector = AimVector.neutral
+    private var moving: Bool { vector.moving }
 
     var body: some View {
         GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let radius = max(1, side / 2 - 26)
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Color.panel)
-                Canvas { context, size in
-                    for y in 1...8 {
-                        for x in 1...16 {
-                            let rect = CGRect(x: CGFloat(x) * size.width / 17 - 1,
-                                              y: CGFloat(y) * size.height / 9 - 1, width: 2, height: 2)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color.line))
-                        }
-                    }
-                }
-                if let point {
-                    Image(systemName: "scope").font(.title).foregroundStyle(Color.signal).position(point)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "move.3d").font(.title2).foregroundStyle(Color.signal)
-                        Text("Drag to aim").foregroundStyle(Color.soft).font(.subheadline)
-                    }
-                }
+                RoundedRectangle(cornerRadius: 10).fill(Color(rgb: 0x0b1921))
+                Rectangle().fill(Color(rgb: 0x29414f)).frame(width: 1)
+                Rectangle().fill(Color(rgb: 0x29414f)).frame(height: 1)
+                Circle().stroke(Color(rgb: 0x456170), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                    .frame(width: side * 0.84, height: side * 0.84)
+                Circle().stroke(Color.line, lineWidth: 2).frame(width: 44, height: 44)
+                Circle().fill(Color.signal).frame(width: 22, height: 22)
+                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                    .offset(x: moving ? vector.x * radius : 0, y: moving ? vector.y * radius : 0)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-            .highPriorityGesture(DragGesture(minimumDistance: 3)
-                .onChanged { update($0, size: geo.size, final: false) }
-                .onEnded { update($0, size: geo.size, final: true) })
+            .frame(width: side, height: side).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).updating($vector) { drag, value, _ in
+                value = AimVector(x: (drag.location.x - side / 2) / radius,
+                                  y: (drag.location.y - side / 2) / radius)
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Drag to aim")
+            .accessibilityHint("Hold farther from the center to move faster. Release to stop.")
         }
+        // Holding the pad continues to move at a constant rate, even without touch events.
+        // Never catch up after a missed tick. Releasing, changing selection or leaving cancels the loop.
+        .task(id: moving && phase == .active) {
+            guard moving && phase == .active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                guard !Task.isCancelled, moving, remote.enabled,
+                      remote.snapshot?.selected == state.selected, remote.snapshot?.preload == state.preload else { return }
+                let change = vector.delta(seconds: 0.05, fine: fine)
+                step("pan", change.pan)
+                step("tilt", change.tilt)
+            }
+        }
+        .id(fine)
     }
 
-    private func update(_ gesture: DragGesture.Value, size: CGSize, final: Bool) {
-        guard size.width > 0, size.height > 0 else { return }
-        point = final ? nil : gesture.location
-        guard final || Date().timeIntervalSince(last) > 0.065 else { return }
-        last = Date()
-        let x = (gesture.translation.width - sent.width) / size.width
-        let y = (sent.height - gesture.translation.height) / size.height
-        sent = final ? .zero : gesture.translation
-        // Gesture sensitivity is independent of fixture travel and mechanical limits.
-        for (attr, delta) in [("pan", x), ("tilt", y)] {
-            let change = Double(delta) * (fine ? 9 : 90)
-            if abs(change) >= 0.001 {
-                remote.send(Action(type: "value", attribute: attr, value: change, relative: true))
+    private func step(_ key: String, _ delta: Double) {
+        guard state.values.keys.contains(key), abs(delta) >= 0.0001 else { return }
+        remote.send(Action(type: "value", show_id: state.show_id, attribute: key, value: delta, relative: true))
+    }
+}
+
+private extension BeamGeometry {
+    func diagram(focus: Bool, zoom: Bool) -> some View {
+        Canvas { context, _ in
+            let start = CGPoint(x: left, y: center)
+            let upper = CGPoint(x: right, y: center - half)
+            let lower = CGPoint(x: right, y: center + half)
+            let edge = Color(rgb: 0x59d7fb)
+            let amber = Color(rgb: 0xffbe61)
+            context.fill(Path { path in
+                path.move(to: start); path.addLine(to: upper); path.addLine(to: lower); path.closeSubpath()
+            }, with: .color(Color(rgb: 0x48bded).opacity(0.15)))
+            context.stroke(Path { path in path.move(to: start); path.addLine(to: CGPoint(x: right, y: center)) },
+                           with: .color(Color(rgb: 0x456170)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            context.stroke(Path { path in path.move(to: upper); path.addLine(to: start); path.addLine(to: lower) },
+                           with: .color(edge), lineWidth: 2)
+            if focus {
+                let height = half * position + 10
+                let rect = CGRect(x: plane - 1.5, y: center - height, width: 3, height: height * 2)
+                context.fill(Path(rect), with: .color(amber))
+                let knob = Path(roundedRect: CGRect(x: plane - 13, y: center - 11, width: 26, height: 22), cornerRadius: 4)
+                context.fill(knob, with: .color(amber))
+                context.stroke(knob, with: .color(Color(rgb: 0xfff0d2)), lineWidth: 2)
+            }
+            if zoom {
+                for sign: CGFloat in [-1, 1] {
+                    let y = center + sign * reach
+                    context.stroke(Path { path in
+                        path.move(to: CGPoint(x: right, y: center + sign * half))
+                        path.addLine(to: CGPoint(x: right, y: y))
+                    }, with: .color(edge), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    let knob = Path(ellipseIn: CGRect(x: right - 9, y: y - 9, width: 18, height: 18))
+                    context.fill(knob, with: .color(.signal))
+                    context.stroke(knob, with: .color(Color(rgb: 0xcffaff)), lineWidth: 2)
+                }
             }
         }
     }
 }
 
-private struct AttributeControl: View {
-    let attribute: String
-    let range: ClosedRange<Double>?
-    let center: Double?
+private struct BeamEditor: View {
+    let state: Snapshot
     let fine: Bool
     @EnvironmentObject private var remote: Remote
+    @GestureState private var touching = false
+    @State private var grab: Grab?
     @State private var editing: Double?
     @State private var last = Date.distantPast
-    private var unit: String { ["focus", "dimmer"].contains(attribute) ? "%" : "°" }
+    @State private var submitted: Double?
+
+    private struct Grab {
+        let control: String
+        let initial: Double
+        let diagram: BeamGeometry
+        let fraction: CGFloat
+        let sign: CGFloat
+    }
+
+    private var focus: ClosedRange<Double>? {
+        state.values.keys.contains("focus") ? state.limits("focus") ?? 0...100 : nil
+    }
+    private var zoom: ClosedRange<Double>? {
+        state.values.keys.contains("zoom") ? state.limits("zoom") ?? 0...180 : nil
+    }
+
+    private func current(_ control: String) -> Double? {
+        if grab?.control == control, let editing { return editing }
+        return state.values[control] ?? nil
+    }
+
+    private func geometry(_ size: CGSize) -> BeamGeometry {
+        let zoomBounds = zoom ?? 0...60
+        let angle = current("zoom") ?? (zoomBounds.lowerBound + zoomBounds.upperBound) / 2
+        let low = focus?.lowerBound ?? 0
+        let span = (focus?.upperBound ?? 100) - low
+        let position = ((current("focus") ?? low + span / 2) - low) / span
+        return BeamGeometry(size: size, angle: angle, maximumAngle: zoomBounds.upperBound, position: position)
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(attribute.capitalized).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text((editing ?? center).map { String(format: "%.1f", $0) + unit } ?? "Mixed")
-                    .foregroundStyle(Color.signal).font(.subheadline.monospacedDigit().bold())
-            }.padding(.horizontal, 12)
-            HStack(spacing: 6) {
-                stepButton(-1)
-                if let range {
-                    Slider(value: Binding(get: {
-                        min(range.upperBound, max(range.lowerBound, editing ?? center ?? 0))
-                    }, set: { value in
-                        editing = value
-                        if Date().timeIntervalSince(last) > 0.065 { submit(value) }
-                    }), in: range, onEditingChanged: { active in
-                        if !active, let editing { submit(editing); self.editing = nil }
-                    }).accessibilityLabel(attribute.capitalized)
-                } else {
-                    Text("Relative adjustment").font(.caption).foregroundStyle(Color.soft)
-                        .frame(maxWidth: .infinity)
-                }
-                stepButton(1)
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                let diagram = geometry(proxy.size)
+                diagram.diagram(focus: focus != nil, zoom: zoom != nil)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .updating($touching) { _, flag, _ in flag = true }
+                        .onChanged { update($0, diagram, final: false) }
+                        .onEnded { update($0, diagram, final: true); release() })
+                    .onChange(of: touching) { if !touching { release() } }
             }
-        }.padding(.top, 10).background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 18) {
+                if zoom != nil { readoutLabel("zoom", unit: "°", color: Color(rgb: 0x59d7fb)) }
+                if focus != nil { readoutLabel("focus", unit: "%", color: Color(rgb: 0xffbe61)) }
+            }
+        }.padding(8).background(Color.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private func stepButton(_ sign: Double) -> some View {
-        Button {
-            remote.send(Action(type: "value", attribute: attribute, value: sign * (fine ? 0.1 : 1), relative: true))
-        } label: {
-            Image(systemName: sign < 0 ? "minus" : "plus").frame(width: 44, height: 44)
-        }.accessibilityLabel((sign < 0 ? "Decrease " : "Increase ") + attribute)
+    private func readoutLabel(_ name: String, unit: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Text(name.capitalized)
+            Text(readout(current(name), unit)).bold().monospacedDigit()
+        }
+        .foregroundStyle(color).font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
+        .accessibilityAdjustableAction { direction in
+            let delta = (direction == .increment ? 1.0 : -1.0) * (fine ? 0.1 : 1)
+            remote.send(Action(type: "value", show_id: state.show_id, attribute: name, value: delta, relative: true))
+        }
     }
 
-    private func submit(_ value: Double) {
-        guard let range else { return }
-        last = Date()
-        remote.send(Action(type: "value", attribute: attribute, value: min(range.upperBound, max(range.lowerBound, value))))
+    private func start(_ p: CGPoint, _ d: BeamGeometry) -> Grab? {
+        let distance = abs(p.y - d.center)
+        let handle = zoom != nil && hypot(p.x - d.right, distance - d.reach) <= 22
+        if !handle, let focus, abs(p.x - d.plane) <= 22, distance <= max(22, d.half * d.position + 10) {
+            let initial = current("focus") ?? (focus.lowerBound + focus.upperBound) / 2
+            return Grab(control: "focus", initial: initial, diagram: d, fraction: 1, sign: 1)
+        }
+        let fraction = min(1, max(0.2, (p.x - d.left) / d.length))
+        guard zoom != nil, handle || abs(distance - d.half * fraction) <= 22 else { return nil }
+        return Grab(control: "zoom", initial: d.angle, diagram: d, fraction: handle ? 1 : fraction,
+                    sign: p.y < d.center ? -1 : 1)
+    }
+
+    private func update(_ drag: DragGesture.Value, _ diagram: BeamGeometry, final: Bool) {
+        if grab == nil { grab = start(drag.startLocation, diagram) }
+        guard let grab else { return }
+        let d = grab.diagram
+        let distance = grab.control == "focus" ? drag.translation.width : drag.translation.height
+        guard abs(distance) > 2 || editing != nil else { return }
+        let value: Double
+        if grab.control == "focus", let focus {
+            value = d.focusDelta(drag.translation.width, initial: grab.initial, fine: fine, limits: focus)
+        } else if let zoom {
+            value = d.zoomDelta(grab.sign * drag.translation.height, fraction: grab.fraction, fine: fine, limits: zoom)
+        } else { return }
+        let next = (value * 100).rounded() / 100
+        guard abs(next - grab.initial) >= 0.005 || submitted != nil else { return }
+        editing = next
+        if next != submitted && (final || Date().timeIntervalSince(last) >= 1.0 / 30) {
+            submitted = next
+            last = Date()
+            remote.send(Action(type: "value", show_id: state.show_id, attribute: grab.control, value: next, relative: false))
+        }
+    }
+
+    private func release() {
+        grab = nil
+        editing = nil
+        submitted = nil
+        last = .distantPast
     }
 }

@@ -3,15 +3,30 @@ import SwiftUI
 struct SelectionLine: View {
     let state: Snapshot
     @EnvironmentObject private var remote: Remote
+
     var body: some View {
-        HStack {
-            Image(systemName: "lightbulb.max").foregroundStyle(Color.signal)
-            Text(state.selected.isEmpty ? "No fixtures selected" :
-                    state.selected.prefix(6).map(String.init).joined(separator: " + ") +
-                    (state.selected.count > 6 ? "  +\(state.selected.count - 6) more" : ""))
-                .font(.subheadline.monospacedDigit()).foregroundStyle(Color.soft).lineLimit(1)
-            Spacer()
-            Button("Clear") { remote.key("clear") }.font(.callout.weight(.medium)).frame(minHeight: 44)
+        let groups = state.selected_groups?.count ?? 0
+        let fixtures = state.selected_fixture_count ?? state.selected.count
+        HStack(spacing: 8) {
+            Text("\(groups) \(groups == 1 ? "group" : "groups") · \(fixtures) \(fixtures == 1 ? "fixture" : "fixtures") selected")
+                .font(.subheadline.monospacedDigit()).foregroundStyle(Color.soft)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            Button("Clear") { remote.key("clear") }
+                .font(.callout.weight(.medium)).frame(minWidth: 44, minHeight: 44)
+        }
+    }
+}
+
+struct StepFixtures: View {
+    @EnvironmentObject private var remote: Remote
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(["Prev", "Highlight", "Next"], id: \.self) { key in
+                Button(key) { remote.key(key.lowercased()) }
+                    .buttonStyle(DeskButton()).lineLimit(1).minimumScaleFactor(0.75)
+            }
         }
     }
 }
@@ -29,228 +44,301 @@ struct CommandView: View {
         [".", "0", "Clear", "Enter"]
     ]
     private let wire = ["+": "plus", "−": "minus", "⌫": "backspace", ".": "dot"]
+
     var body: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(spacing: 10) {
-                    SelectionLine(state: state)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Caption("Desk command")
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("›").foregroundStyle(Color.signal)
-                            Text(state.command.isEmpty ? "Ready" : state.command)
-                                .foregroundStyle(state.command.isEmpty ? Color.soft : .white)
-                                .lineLimit(3).minimumScaleFactor(0.7)
-                            Spacer()
-                        }.font(.system(.title2, design: .monospaced, weight: .semibold))
-                    }.padding(16).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
-                    HStack {
-                        TextField("Type a command", text: $draft)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().focused($editing)
-                            .submitLabel(.send).onSubmit(execute)
-                        Button(action: execute) {
-                            Image(systemName: "arrow.up.circle.fill").font(.title2).frame(width: 44, height: 44)
-                        }.accessibilityLabel("Execute command").disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }.padding(.leading, 14).background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
-                    Spacer(minLength: 0)
-                    ForEach(keys, id: \.self) { row in
-                        HStack(spacing: 9) {
-                            ForEach(row, id: \.self) { label in
-                                let numeric = Int(label) != nil || label == "."
-                                Button {
-                                    editing = false
-                                    if label == "Enter" && !draft.isEmpty { execute() }
-                                    else { remote.key(wire[label] ?? label.lowercased()) }
-                                } label: {
-                                    Text(label).font(.system(size: numeric ? 25 : 16, weight: .semibold, design: .rounded))
-                                        .frame(height: min(78, max(46, (geo.size.height - 310) / 5)))
-                                }
-                                .accessibilityLabel(label == "⌫" ? "Backspace" : label)
-                                .buttonStyle(DeskButton(fill: label == "Enter" ? .signal : (numeric ? .raised : .panel),
-                                                        ink: label == "Clear" ? .amber : (label == "Enter" ? .black : (numeric ? .white : .signal))))
+        VStack(spacing: 6) {
+            SelectionLine(state: state)
+            HStack(spacing: 6) {
+                Text("›").foregroundStyle(Color.signal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Caption("Desk command")
+                    TextField("FIXTURE", text: $draft)
+                    .accessibilityLabel("Desk command")
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().focused($editing)
+                    .onAppear { draft = state.command }
+                    .onChange(of: state.command) { if !editing { draft = state.command } }
+                    .onChange(of: editing) {
+                        draft = editing && state.command == "FIXTURE" ? "" : state.command
+                    }
+                    .submitLabel(.send).onSubmit(execute)
+                }.padding(.vertical, 8)
+                if editing {
+                    Button { editing = false } label: { Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Close keyboard")
+                    Button(action: execute) { Image(systemName: "arrow.up.circle.fill").font(.title2).frame(width: 44, height: 44) }
+                        .accessibilityLabel("Execute command")
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .font(.system(size: 17, weight: .semibold, design: .monospaced))
+            .padding(.leading, 12).padding(.trailing, 6).frame(minHeight: 48)
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(editing ? Color.signal : Color.line))
+            if editing {
+                Spacer(minLength: 0)
+            } else {
+                ForEach(keys, id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(row, id: \.self) { label in
+                            let numeric = Int(label) != nil || label == "."
+                            Button { remote.key(wire[label] ?? label.lowercased()) } label: {
+                                Text(label).font(.system(size: numeric ? 25 : 16, weight: .semibold, design: .rounded))
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .foregroundStyle(label == "Enter" ? Color.black : label == "Clear" ? .amber : numeric ? .white : .signal)
+                                    .background(label == "Enter" ? Color.signal : numeric ? .raised : .panel,
+                                                in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityLabel(label == "⌫" ? "Backspace" : label)
                         }
                     }
-                    HStack {
-                        ForEach(["Prev", "Highlight", "Next"], id: \.self) { key in
-                            Button(key) { remote.key(key.lowercased()) }.buttonStyle(DeskButton(fill: .panel, ink: .soft))
-                        }
-                    }
-                }.padding(.bottom, 12).frame(minHeight: geo.size.height)
-            }.scrollDismissesKeyboard(.immediately)
-        }
+                }
+            }
+            StepFixtures()
+        }.padding(.bottom, 8)
     }
+
     private func execute() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        remote.send(Action(type: "command", text: text))
-        draft = ""
+        remote.send(Action(type: "command", show_id: state.show_id, text: text))
         editing = false
     }
 }
 
+// Also used by the independent DMX address browser.
 struct SearchBar: View {
     @Binding var query: String
+    var close: (() -> Void)? = nil
+    @FocusState private var focused: Bool
+
     var body: some View {
-        HStack {
+        HStack(spacing: 4) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.soft)
             TextField("Find by number or name", text: $query).autocorrectionDisabled()
+                .textInputAutocapitalization(.never).focused($focused)
+                .submitLabel(.done).onSubmit { focused = false }
+                .onAppear { if close != nil { focused = true } }
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
                     .accessibilityLabel("Clear search")
             }
-        }.padding(.horizontal, 12).frame(minHeight: 44).background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
+            if focused {
+                Button { focused = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44)
+                }.accessibilityLabel("Close keyboard")
+            }
+            if let close {
+                Button { focused = false; query = ""; close() } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.accessibilityLabel("Close search")
+            }
+        }.padding(.leading, 10).frame(minHeight: 44).background(Color.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
-struct PoolTile: View {
+private struct PoolTile: View {
     let number: Int
     let name: String
     var selected = false
     let action: () -> Void
+
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(String(number)).font(.subheadline.monospacedDigit().bold()).foregroundStyle(Color.signal)
-                    Spacer()
-                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.signal) }
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .background(selected ? Color(rgb: 0x104952) : Color.panel)
+                .overlay(alignment: .topLeading) {
+                    Text(name.isEmpty ? "Untitled" : name)
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.leading).lineLimit(3)
+                        .padding(.top, 16).padding(7)
                 }
-                Text(name.isEmpty ? "Untitled" : name).foregroundStyle(.white).font(.subheadline.weight(.medium))
-                    .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: 34, alignment: .top)
-            }
-            .padding(11).background(selected ? Color.signal.opacity(0.15) : Color.panel, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(selected ? Color.signal : Color.line))
+                .overlay(alignment: .topTrailing) {
+                    Text(String(number)).font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(selected ? Color.signal : .soft).padding(7)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.signal).padding(7) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Color.signal : Color(rgb: 0x57636e),
+                                                                       lineWidth: selected ? 2 : 1))
+                .contentShape(Rectangle())
         }.accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+private let poolColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
 
 struct SelectView: View {
     let state: Snapshot
     @EnvironmentObject private var remote: Remote
     @State private var groups = false
-    @State private var add = false
     @State private var query = ""
+    @State private var searching = false
+    @State private var presets = false
+
     var body: some View {
-        let selected = Set(state.selected)
-        let items = (groups ? state.groups : state.fixtures).filter {
-            query.isEmpty || String($0.id).contains(query) || $0.name.localizedCaseInsensitiveContains(query)
-        }
-        VStack(spacing: 10) {
-            SelectionLine(state: state)
-            Picker("Select", selection: $groups) {
-                Text("Fixtures · \(state.fixtures.count)").tag(false)
-                Text("Groups · \(state.groups.count)").tag(true)
-            }.pickerStyle(.segmented).onChange(of: groups) { query = "" }
-            HStack {
-                SearchBar(query: $query)
-                Button { add.toggle() } label: {
-                    Label("Add", systemImage: add ? "checkmark.circle.fill" : "plus.circle")
-                        .font(.callout.bold()).foregroundStyle(add ? Color.signal : Color.soft)
-                        .padding(.horizontal, 10).frame(minHeight: 44).background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
-                }.accessibilityValue(add ? "On" : "Off")
-            }
-            ScrollView {
-                if items.isEmpty { ContentUnavailableView("No matches", systemImage: "magnifyingglass") }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 106), spacing: 8)], spacing: 8) {
-                    ForEach(items) { item in
-                        let picked = !groups && selected.contains(item.id)
-                        PoolTile(number: item.id, name: item.name, selected: picked) {
-                            remote.send(Action(type: groups ? "group" : "fixture", id: item.id,
-                                               add: add, remove: picked && add ? true : nil))
+        if presets {
+            PresetsView(state: state) { presets = false }
+        } else {
+            VStack(spacing: 6) {
+                SelectionLine(state: state)
+                if searching {
+                    SearchBar(query: $query) { searching = false }
+                } else {
+                    HStack(spacing: 6) {
+                        ForEach([false, true], id: \.self) { showGroups in
+                            let selected = showGroups == groups
+                            Button(showGroups ? "Groups" : "Fixtures") { groups = showGroups }
+                                .buttonStyle(DeskButton(fill: selected ? .signal : .panel, ink: selected ? .black : .white))
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                         }
+                        searchButton { searching = true }
                     }
-                }.padding(.vertical, 2)
-            }.scrollDismissesKeyboard(.immediately)
+                }
+                if groups {
+                    let picked = Set(state.selected_groups ?? [])
+                    let items = state.groups.filter { matches($0) }
+                    ScrollView {
+                        if items.isEmpty { Text("No matching groups").foregroundStyle(Color.soft) }
+                        LazyVGrid(columns: poolColumns, spacing: 6) {
+                            ForEach(items) { item in
+                                PoolTile(number: item.id, name: item.name, selected: picked.contains(item.id)) {
+                                    remote.send(Action(type: "group", show_id: state.show_id, id: item.id, add: false))
+                                }
+                            }
+                        }.padding(.bottom, 84)
+                    }.scrollDismissesKeyboard(.immediately)
+                } else {
+                    FixtureTable(state: state, items: state.fixtures.filter { matches($0) })
+                }
+            }.overlay(alignment: .bottomTrailing) {
+                Button { presets = true } label: {
+                    Image(systemName: "square.grid.2x2.fill").font(.title2)
+                        .frame(width: 56, height: 56).foregroundStyle(.black)
+                        .background(Color.signal, in: Circle()).shadow(color: .black.opacity(0.6), radius: 5)
+                }
+                .accessibilityLabel("Presets").accessibilityHint(state.selected.isEmpty ? "Select a fixture first." : "")
+                .disabled(state.selected.isEmpty).opacity(state.selected.isEmpty ? 0.45 : 1)
+                .padding(12)
+            }
         }
+    }
+
+    private func matches(_ item: NumberedItem) -> Bool {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty || String(item.id).contains(term) || item.name.localizedCaseInsensitiveContains(term)
     }
 }
 
-struct PresetsView: View {
+private struct FixtureTable: View {
     let state: Snapshot
+    let items: [NumberedItem]
+    @EnvironmentObject private var remote: Remote
+
+    var body: some View {
+        let selected = Set(state.selected)
+        let patch = Dictionary(grouping: state.patch ?? [], by: \.id)
+        VStack(spacing: 0) {
+            columns("ID", "Name", "Type", "DMX")
+                .font(.caption.bold()).foregroundStyle(Color.soft)
+                .frame(height: 32).background(Color.raised)
+            ScrollView {
+                if items.isEmpty { Text("No matching fixtures").foregroundStyle(Color.soft).padding() }
+                LazyVStack(spacing: 0) {
+                    ForEach(items) { item in
+                        let picked = selected.contains(item.id)
+                        let row = patch[item.id]?.first
+                        Button {
+                            remote.send(Action(type: "fixture", show_id: state.show_id, id: item.id,
+                                               add: true, remove: picked))
+                        } label: {
+                            columns(String(item.id), item.name, row?.fixture_type ?? "—", row?.location ?? "—")
+                                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                .frame(minHeight: 48)
+                                .foregroundStyle(Color.white)
+                                .background(picked ? Color(rgb: 0x104952) : Color.panel)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+                                .contentShape(Rectangle())
+                        }.accessibilityAddTraits(picked ? .isSelected : [])
+                    }
+                }.padding(.bottom, 84)
+            }.scrollDismissesKeyboard(.immediately)
+        }.clipShape(RoundedRectangle(cornerRadius: 7))
+    }
+
+    private func columns(_ id: String, _ name: String, _ model: String, _ address: String) -> some View {
+        HStack(spacing: 6) {
+            Text(id).fontWeight(.bold).foregroundStyle(Color.signal).frame(width: 44, alignment: .leading)
+            Text(name).frame(maxWidth: .infinity, alignment: .leading)
+            Text(model).frame(maxWidth: .infinity, alignment: .leading)
+            Text(address).frame(width: 68, alignment: .trailing)
+        }.lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).padding(.horizontal, 7)
+    }
+}
+
+private func searchButton(_ action: @escaping () -> Void) -> some View {
+    Button(action: action) { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
+        .background(Color.raised, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityLabel("Search")
+}
+
+private struct PresetsView: View {
+    let state: Snapshot
+    let close: () -> Void
     @EnvironmentObject private var remote: Remote
     @State private var family = ""
     @State private var query = ""
+    @State private var searching = false
+
     var body: some View {
         let families = Set(state.presets.map(\.family)).sorted()
         let visible = state.presets.filter {
             (family.isEmpty || $0.family == family) &&
                 (query.isEmpty || String($0.id).contains(query) || $0.name.localizedCaseInsensitiveContains(query))
         }
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             SelectionLine(state: state)
-            SearchBar(query: $query)
-            ScrollView(.horizontal, showsIndicators: false) {
+            if searching {
+                SearchBar(query: $query) { searching = false }
+            } else {
                 HStack {
+                    Button(action: close) { Label("Back", systemImage: "chevron.left").frame(minHeight: 44) }
+                        .accessibilityLabel("Back to selection")
+                    Text("Presets").font(.headline)
+                    Spacer()
+                    searchButton { searching = true }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
                     ForEach([""] + families, id: \.self) { item in
                         Button(item.isEmpty ? "All" : item.capitalized) { family = item }
                             .font(.callout.bold()).padding(.horizontal, 13).frame(minHeight: 44)
-                            .background(item == family ? Color.signal : Color.panel, in: Capsule())
-                            .foregroundStyle(item == family ? .black : .white)
+                            .background(item == family ? Color.signal : Color.panel, in: RoundedRectangle(cornerRadius: 7))
+                            .foregroundStyle(item == family ? Color.black : .white)
                     }
                 }
             }.fixedSize(horizontal: false, vertical: true)
             ScrollView {
-                if visible.isEmpty { ContentUnavailableView("No presets", systemImage: "square.grid.2x2") }
+                if visible.isEmpty { Text("No matching presets").foregroundStyle(Color.soft) }
                 ForEach(families, id: \.self) { category in
                     let matches = visible.filter { $0.family == category }
                     if !matches.isEmpty {
-                        Caption(category).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 106))]) {
+                        Caption(category).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                        LazyVGrid(columns: poolColumns, spacing: 6) {
                             ForEach(matches, id: \.identity) { preset in
                                 PoolTile(number: preset.id, name: preset.name) {
-                                    remote.send(Action(type: "preset", id: preset.id, family: preset.family))
-                                }
+                                    remote.send(Action(type: "preset", show_id: state.show_id, id: preset.id, family: preset.family))
+                                }.disabled(state.selected.isEmpty)
                             }
                         }
                     }
                 }
             }.scrollDismissesKeyboard(.immediately)
-        }
-    }
-}
-
-struct PlaybackView: View {
-    let state: Snapshot
-    @EnvironmentObject private var remote: Remote
-    @State private var page: Int?
-    var body: some View {
-        let pages = Set(state.playbacks.map(\.page)).sorted()
-        let selected = page.flatMap { pages.contains($0) ? $0 : nil } ?? pages.first
-        VStack(spacing: 12) {
-            HStack {
-                Text("Playbacks").font(.title2.bold())
-                Spacer()
-                if let selected {
-                    Menu("Page \(selected)  ⌄") {
-                        ForEach(pages, id: \.self) { id in Button("Page \(id)") { page = id } }
-                    }.frame(minHeight: 44)
-                }
-            }.padding(.top, 6)
-            ScrollView {
-                if pages.isEmpty { ContentUnavailableView("No triggerable playbacks", systemImage: "play.circle") }
-                LazyVStack(spacing: 10) {
-                    ForEach(state.playbacks.filter { $0.page == selected }, id: \.slot) { item in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Circle().fill(item.active ? Color.running : Color.line).frame(width: 8, height: 8)
-                                    Caption("PB \(item.page).\(item.slot)")
-                                }
-                                Text(item.name).fontWeight(.semibold).lineLimit(2)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            ForEach(item.buttons, id: \.self) { action in
-                                Button(action.uppercased()) {
-                                    remote.send(Action(type: "playback", page: item.page, slot: item.slot, action: action))
-                                }.buttonStyle(DeskButton(fill: action != "off" ? .signal : .raised,
-                                                         ink: action != "off" ? .black : .white))
-                                    .frame(width: 64)
-                                    .accessibilityLabel("\(action) \(item.name), playback \(item.page).\(item.slot)")
-                            }
-                        }.padding(14).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                }
-            }
-        }
+        }.onChange(of: state.selected.isEmpty) { if state.selected.isEmpty { close() } }
     }
 }
