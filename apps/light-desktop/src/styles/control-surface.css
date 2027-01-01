@@ -325,20 +325,12 @@
 .nested-modal > h3 {
 	padding-right: 48px;
 }
-.show-details .show-primary-actions {
-	margin: 8px -4px -4px;
-	padding-top: 8px;
-	border-top: 1px solid var(--line);
-}
 .show-navigation {
 	grid-template-columns: repeat(3, 1fr);
 }
 .show-navigation .shutdown-action {
 	grid-column: 3;
 	grid-row: 3;
-}
-.show-modal hr {
-	display: none;
 }
 .fixture-library-setup {
 	grid-template-rows: minmax(0, 1fr);

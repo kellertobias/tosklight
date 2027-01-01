@@ -59,12 +59,15 @@ async function expectSharedScrollbar(area: Locator) {
 }
 
 test("@ui Save switches between a revision and a new show as the name changes", async ({ api, desk, page }) => {
+	await page.setViewportSize({ width: 1024, height: 600 });
 	const name = `Save test ${crypto.randomUUID().slice(0, 8)}`;
 	const source = await api.createShow<ShowRecord>({ name });
 	await api.openShow(source.id, { transition: "hold_current" });
 	await desk.open(api.baseUrl);
 	await page.getByRole("button", { name: /Open show menu/ }).click();
 	const menu = page.getByRole("dialog", { name: "Show", exact: true });
+	await expect(menu.locator(":scope > hr")).toHaveCount(2);
+	await expect(menu.getByRole("button", { name: /Shut Down Desk/ })).toBeInViewport({ ratio: 1 });
 	const actions = menu.locator(".show-primary-actions").getByRole("button");
 	await expect(actions).toHaveCount(4);
 	for (const action of ["Save", "Load", "New Show", "Merge Show"]) {

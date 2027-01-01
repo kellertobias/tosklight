@@ -1530,10 +1530,8 @@ button {
 }
 .show-details {
 	display: grid;
-	gap: 6px;
-	padding: 10px;
-	border: 1px solid var(--line);
-	border-radius: 7px;
+	gap: 8px;
+	padding-top: 10px;
 }
 .show-details span {
 	display: flex;

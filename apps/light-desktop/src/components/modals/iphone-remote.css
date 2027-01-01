@@ -1,4 +1,4 @@
-.show-details > .show-health-entry:has(.iphone-remote-entry) {
+.show-health-entry:has(.iphone-remote-entry) {
 	grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
 	gap: 8px;
 }

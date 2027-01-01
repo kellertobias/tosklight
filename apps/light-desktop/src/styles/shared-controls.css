@@ -2300,7 +2300,6 @@ button:not(:disabled):active {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 8px;
-	margin-top: 12px;
 }
 .show-primary-actions button,
 .show-navigation button {
@@ -2310,10 +2309,28 @@ button:not(:disabled):active {
 	background: var(--panel2);
 	font-weight: 700;
 }
-.show-modal hr {
-	margin: 14px 0;
+.show-modal > hr {
+	margin: 10px 0;
 	border: 0;
-	border-top: 1px solid var(--line2);
+	border-top: 1px solid color-mix(in srgb, var(--blue) 40%, transparent);
+}
+@media (max-height: 660px) {
+	.show-modal > .show-details {
+		padding-top: 0;
+		gap: 6px;
+	}
+	.show-modal .show-details > .show-status-explanation {
+		padding-block: 4px;
+	}
+	.show-modal .show-status-explanation > .show-status-copy {
+		gap: 2px;
+	}
+	.show-modal .show-status-copy > .show-facts {
+		row-gap: 1px;
+	}
+	.show-modal > hr {
+		margin-block: 5px;
+	}
 }
 .show-navigation {
 	grid-template-columns: repeat(4, 1fr);

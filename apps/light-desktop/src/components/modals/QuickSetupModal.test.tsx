@@ -999,6 +999,28 @@ describe("QuickSetupModal operator actions", () => {
     expect(mocks.dispatch).toHaveBeenCalledWith({ type: "SET_MODAL", modal: "setupOpen", value: false });
   });
 
+	it("separates Show Health and Connect Remote from the status cards and both action rows", () => {
+		render(<QuickSetupModal />);
+		const menu = screen.getByRole("dialog", { name: "Show" });
+		const dividers = within(menu).getAllByRole("separator");
+		expect(dividers).toHaveLength(2);
+		const [above, below] = dividers;
+		expect(above.parentElement).toBe(menu);
+		const status = above.previousElementSibling;
+		expect(status).toContainElement(within(menu).getByRole("button", { name: /^Current show:/ }));
+		expect(status).toContainElement(within(menu).getByRole("group", { name: "Current desk" }));
+
+		const tools = above.nextElementSibling;
+		expect(tools).toContainElement(within(menu).getByRole("button", { name: /^Show Health/ }));
+		expect(tools).toContainElement(within(menu).getByRole("button", { name: "Connect Remote" }));
+		expect(tools?.nextElementSibling).toBe(below);
+		const actions = below.nextElementSibling;
+		for (const name of ["Save", "Load", "New Show", "Merge Show"]) {
+			expect(actions).toContainElement(within(menu).getByRole("button", { name }));
+		}
+		expect(actions?.nextElementSibling).toContainElement(within(menu).getByRole("button", { name: "Show Patch" }));
+	});
+
 	it("keeps show navigation ordered as Patch, DMX, Scheduler, then Setup", () => {
 		render(<QuickSetupModal />);
 		const navigation = screen

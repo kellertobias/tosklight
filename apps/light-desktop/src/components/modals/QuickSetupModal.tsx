@@ -612,6 +612,16 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 				<div className="show-status-explanation show-status-warning" role="status">{showStatus}</div>
 			)}
 			<CurrentDesk model={model} />
+		</div>
+	);
+}
+
+function QuickSetupShowActions({ model }: { model: QuickSetupModel }) {
+	const { activeShow } = model.view;
+	const { dialogs } = model;
+	return (
+		<>
+			<hr />
 			<div className="show-health-entry">
 				<ShowHealthEntry
 					onOpen={() => {
@@ -630,6 +640,7 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 					/>
 				)}
 			</div>
+			<hr />
 			<div className="show-primary-actions">
 				<Button disabled={!activeShow} onClick={() => dialogs.setSaveAsOpen(true)}>
 					<ShowActionIcon path="M4 3h12l5 5v13H3V3h1ZM8 3v6h8V3M7 21v-8h10v8" /> Save
@@ -644,7 +655,7 @@ function QuickSetupShowDetails({ model }: { model: QuickSetupModel }) {
 					<ShowActionIcon path="M5 20v-3c0-5 7-4 7-9V3m7 17v-3c0-5-7-4-7-9M8 7l4-4 4 4" /> Merge Show
 				</Button>
 			</div>
-		</div>
+		</>
 	);
 }
 
@@ -724,6 +735,7 @@ function QuickSetupModalView({ model }: { model: QuickSetupModel }) {
 				>
 					<QuickSetupTitleBar model={model} />
 					<QuickSetupShowDetails model={model} />
+					<QuickSetupShowActions model={model} />
 					<QuickSetupNavigation model={model} />
 					<QuickSetupDialogs model={model} />
 				</section>
