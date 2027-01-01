@@ -23,6 +23,20 @@ pub(super) fn dispatch_live_action(
     acknowledge_live_action(state, timing, response)
 }
 
+/// The phone resolves its target under a shared show permit. A second read
+/// acquisition can fail behind a queued writer even while the permit is valid.
+pub(super) fn dispatch_pinned_phone_action(
+    state: &AppState,
+    session: &Session,
+    frame: LiveActionFrame,
+    socket: &software_playback_sources::SoftwarePlaybackSocket,
+    _permit: &ActiveShowPermit,
+) -> WsResponse {
+    let timing = begin_live_action_timing(state, session, &frame);
+    let response = dispatch_live_action_inner(state, session, frame, true, Some(socket), None);
+    acknowledge_live_action(state, timing, response)
+}
+
 /// Production Dynamic and Timecode actions wait for active-show admission before
 /// resolving their targets. A queued action never migrates into a newly opened show.
 pub(super) async fn dispatch_live_action_live(
@@ -249,7 +263,7 @@ fn dispatch_live_action_inner(
     state: &AppState,
     session: &Session,
     frame: LiveActionFrame,
-    dynamic_activation_held: bool,
+    activation_held: bool,
     socket: Option<&software_playback_sources::SoftwarePlaybackSocket>,
     resources: Option<preload::PreloadResources>,
 ) -> WsResponse {
@@ -267,7 +281,7 @@ fn dispatch_live_action_inner(
         frame.action,
         &context,
         &ports,
-        dynamic_activation_held,
+        activation_held,
         socket,
     );
     match result.response {
@@ -316,7 +330,7 @@ fn dispatch_action(
     action: LiveAction,
     context: &light_application::ActionContext,
     ports: &command_http::ServerProgrammingPorts<'_>,
-    dynamic_activation_held: bool,
+    activation_held: bool,
     socket: Option<&software_playback_sources::SoftwarePlaybackSocket>,
 ) -> ActionOutput {
     match action {
@@ -361,18 +375,22 @@ fn dispatch_action(
         LiveAction::ProgrammerPreloadLifecycle(request) => {
             dispatch_preload_lifecycle(state, context, ports, request)
         }
-        LiveAction::ProgrammerPreloadValues(request) => run_typed_with_activation(state, || {
-            ws_programmer_preload_values_action(
-                state,
-                &action_request(request, context),
-                context,
-                ports,
-            )
-        }),
+        LiveAction::ProgrammerPreloadValues(request) => {
+            run_typed_with_optional_activation(state, !activation_held, || {
+                ws_programmer_preload_values_action(
+                    state,
+                    &action_request(request, context),
+                    context,
+                    ports,
+                )
+            })
+        }
         LiveAction::PresetRecall(request) => run_typed_with_activation(state, || {
             ws_preset_recall_action(state, &action_request(request, context), context, ports)
         }),
-        LiveAction::CommandKey(request) => dispatch_key(state, session, context, ports, request),
+        LiveAction::CommandKey(request) => {
+            dispatch_key(state, session, context, ports, request, activation_held)
+        }
         LiveAction::CommandLineReplace(request) => {
             dispatch_command_line_replace(state, request, context, ports)
         }
@@ -393,15 +411,17 @@ fn dispatch_action(
             &request.surface_id,
             Some(request.page),
         ),
-        LiveAction::Playback(request) => run_interaction(state, session, context, || {
-            ActionOutput::plain(ws_playback_action(
-                state,
-                session,
-                &action_request(request, context),
-                Some(context),
-                socket,
-            ))
-        }),
+        LiveAction::Playback(request) => {
+            run_interaction_with_activation(state, session, context, activation_held, || {
+                ActionOutput::plain(ws_playback_action(
+                    state,
+                    session,
+                    &action_request(request, context),
+                    Some(context),
+                    socket,
+                ))
+            })
+        }
         LiveAction::Macro(request) => run_interaction(state, session, context, || {
             ActionOutput::plain(super::macros_v2::run_macro_live_action(
                 state, session, request,
@@ -422,9 +442,13 @@ fn dispatch_action(
                 &action_request(request, context),
             ))
         }),
-        LiveAction::CommandLineExecute(request) => {
-            dispatch_command_execute(state, session, context, &action_request(request, context))
-        }
+        LiveAction::CommandLineExecute(request) => dispatch_command_execute(
+            state,
+            session,
+            context,
+            &action_request(request, context),
+            activation_held,
+        ),
         LiveAction::ProgrammerUndo => dispatch_programmer_undo(state, session, context),
         LiveAction::FixtureFreeze(request) => ActionOutput::plain(
             super::fixture_freeze::toggle_selected(state, session, &request, context)
@@ -444,13 +468,9 @@ fn dispatch_action(
         LiveAction::FixtureControls(request) => {
             dispatch_fixture_controls(state, session, request, context)
         }
-        dynamic_action => dispatch_dynamic_action(
-            state,
-            session,
-            context,
-            dynamic_activation_held,
-            dynamic_action,
-        ),
+        dynamic_action => {
+            dispatch_dynamic_action(state, session, context, activation_held, dynamic_action)
+        }
     }
 }
 
@@ -460,8 +480,9 @@ fn dispatch_key(
     context: &light_application::ActionContext,
     ports: &command_http::ServerProgrammingPorts<'_>,
     request: light_wire::v2::command_line::CommandKeyRequest,
+    activation_held: bool,
 ) -> ActionOutput {
-    run_typed_with_activation(state, || {
+    run_typed_with_optional_activation(state, !activation_held, || {
         let response = command_http::run_key(
             state,
             session,
@@ -529,8 +550,12 @@ fn dispatch_command_execute(
     session: &Session,
     context: &light_application::ActionContext,
     request: &WsActionRequest,
+    activation_held: bool,
 ) -> ActionOutput {
-    let _activation = match try_programming_activation(state) {
+    let _activation = match (!activation_held)
+        .then(|| try_programming_activation(state))
+        .transpose()
+    {
         Ok(activation) => activation,
         Err(error) => return ActionOutput::plain(Err(error)),
     };
@@ -564,10 +589,10 @@ fn dispatch_dynamic_action(
     state: &AppState,
     session: &Session,
     context: &light_application::ActionContext,
-    dynamic_activation_held: bool,
+    activation_held: bool,
     action: LiveAction,
 ) -> ActionOutput {
-    run_interaction_with_activation(state, session, context, dynamic_activation_held, || {
+    run_interaction_with_activation(state, session, context, activation_held, || {
         let result = match action {
             LiveAction::DynamicPreview(request) => {
                 super::dynamics_http::preview_action(state, session, context, request)

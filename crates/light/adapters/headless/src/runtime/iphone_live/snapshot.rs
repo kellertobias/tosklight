@@ -408,16 +408,38 @@ fn readouts(
             .or_else(|| snapshot.fixture_defaults.value(id, key))
     };
     let intensity = AttributeKey::intensity();
-    let dimmer = common(
-        programmer
-            .selected
-            .iter()
-            .map(|&id| match value(id, &intensity) {
-                Some(AttributeValue::Normalized(amount)) => Some(*amount * 100.),
-                None => Some(0.),
-                _ => None,
-            }),
-    );
+    // A group-owned intensity does not create per-fixture programmer entries.
+    // Read the same owner the command edits, before the group master scales it.
+    let groups = programmer
+        .selection_expression
+        .as_ref()
+        .map(light_programmer::SelectionExpression::live_group_owners)
+        .unwrap_or_default();
+    let group_levels = groups
+        .iter()
+        .map(|id| {
+            pending
+                .then(|| programmer.preload_group_pending.get(id)?.get(&intensity))
+                .flatten()
+                .or_else(|| programmer.group_values.get(id)?.get(&intensity))
+                .and_then(|entry| entry.value.normalized())
+                .map(|v| v * 100.)
+        })
+        .collect::<Vec<_>>();
+    let dimmer = if group_levels.iter().any(Option::is_some) {
+        common(group_levels.into_iter())
+    } else {
+        common(
+            programmer
+                .selected
+                .iter()
+                .map(|&id| match value(id, &intensity) {
+                    Some(AttributeValue::Normalized(amount)) => Some(*amount * 100.),
+                    None => Some(0.),
+                    _ => None,
+                }),
+        )
+    };
     values.insert("dimmer".into(), dimmer);
     ranges.insert("dimmer".into(), [0., 100.]);
     for slot in pages

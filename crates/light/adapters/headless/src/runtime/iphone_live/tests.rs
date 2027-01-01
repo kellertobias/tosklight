@@ -150,6 +150,57 @@ async fn desk_keypad_and_ordered_selection_survive_reconnection() {
 }
 
 #[tokio::test]
+async fn admitted_gesture_finishes_before_a_waiting_show_writer() {
+    use light_wire::v2::live_action::{
+        CommandLineExecuteLiveActionRequest, LiveAction, LiveActionFrame, LiveActionMessageType,
+    };
+    let desk = Desk::new();
+    desk.apply(json!({"type":"fixture","id":3})).await;
+    let permit = desk.state.active_show.acquire_shared().await;
+    let mut writer = Box::pin(desk.state.active_show.acquire());
+    assert!(matches!(
+        futures_util::poll!(&mut writer),
+        std::task::Poll::Pending
+    ));
+    assert!(desk.state.active_show.try_acquire().is_err());
+    let frame = LiveActionFrame {
+        message_type: LiveActionMessageType::Action,
+        protocol_version: 2,
+        request_id: Uuid::new_v4().to_string(),
+        session_id: desk.session.id.0,
+        action: LiveAction::CommandLineExecute(CommandLineExecuteLiveActionRequest {
+            value: "AT 49.5%".into(),
+            pool_tap: None,
+        }),
+    };
+    let response = ws_dispatch::dispatch_pinned_phone_action(
+        &desk.state,
+        &desk.session,
+        frame,
+        &desk.surface.socket,
+        &permit,
+    );
+    assert!(response.ok, "{:?}", response.error);
+    drop(permit);
+    drop(writer.await);
+    assert_eq!(desk.live().await["values"]["dimmer"], 49.5);
+}
+
+#[tokio::test]
+async fn group_fader_displays_the_unscaled_group_programmer_level() {
+    let desk = Desk::new();
+    desk.apply(json!({"type":"group","id":1})).await;
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":35.5}))
+        .await;
+    assert_eq!(desk.live().await["values"]["dimmer"], 35.5);
+    desk.apply(json!({"type":"group","id":2,"add":true})).await;
+    assert!(desk.live().await["values"]["dimmer"].is_null());
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":42.5}))
+        .await;
+    assert_eq!(desk.live().await["values"]["dimmer"], 42.5);
+}
+
+#[tokio::test]
 async fn position_and_intensity_use_the_active_programmer_in_display_units() {
     let desk = Desk::new();
     desk.apply(json!({"type":"command","text":"FIXTURE 3"}))

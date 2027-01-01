@@ -75,12 +75,13 @@ pub(super) async fn dispatch(
         session_id: session.id.0,
         action,
     };
-    let response = if matches!(request.action, LiveAction::Playback(_)) {
-        ws_dispatch::dispatch_live_action_on_socket(state, session, request, Some(&surface.socket))
-            .await
-    } else {
-        ws_dispatch::dispatch_live_action_live(state, session, request).await
-    };
+    let response = ws_dispatch::dispatch_pinned_phone_action(
+        state,
+        session,
+        request,
+        &surface.socket,
+        &_active,
+    );
     if !response.ok {
         return Err(response.error.unwrap_or_else(|| "Action failed".into()));
     }
