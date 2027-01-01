@@ -925,6 +925,63 @@ jobs:
           path: .artifacts/test/results/storybook
           if-no-files-found: ignore
 
+  android:
+    name: Build / Android Remote
+    needs: metadata
+    if: ${{ !cancelled() && (needs.metadata.result == 'success' || needs.metadata.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and test the Android release
+        env:
+          LIGHT_RELEASE_VERSION: ${{ needs.metadata.outputs.version || '0.0.1' }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+          bash apps/android-remote/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: unsigned-android-${{ github.sha }}
+          path: .artifacts/build/android/outputs/apk/release/ToskLightRemote-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  android-sign:
+    name: Sign / Android Remote
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [metadata, android]
+    environment: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned-android-${{ github.sha }}
+          path: .artifacts/build/android/outputs/apk/release
+      - name: Prepare Android signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign and verify the APK
+        env:
+          LIGHT_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash apps/android-remote/sign.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-android
+          path: .artifacts/release/tosklight-remote-android.apk
+          if-no-files-found: error
+
   iphone:
     name: Build / iPhone Remote
     needs: metadata
@@ -1712,6 +1769,7 @@ jobs:
       - demo-show
       - documentation
       - iphone
+      - android-sign
       - build
     runs-on: ubuntu-22.04
     permissions:
@@ -1764,12 +1822,14 @@ jobs:
             "tosklight-bundle-linux_amd64.zip" \
             "tosklight-bundle-linux_arm64.zip" \
             "tosklight-bundle-windows_amd64.zip" \
+            "tosklight-remote-android.apk" \
             "tosklight-remote-iphone-xcode.zip" \
             "assets-demo-show.show" \
             "report-release-metadata.json"
           do
             test -f ".artifacts/release/$required"
           done
+          unzip -tq .artifacts/release/tosklight-remote-android.apk
           unzip -Z1 .artifacts/release/tosklight-remote-iphone-xcode.zip |
             grep -Fx "ToskLightRemote/ToskLightRemote.xcodeproj/project.pbxproj" >/dev/null
           for slug in macos_arm64 linux_amd64 linux_arm64 windows_amd64; do

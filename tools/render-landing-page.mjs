@@ -186,7 +186,7 @@ writeFileSync(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#07090d" />
-    <meta name="description" content="Download ToskLight for macOS, Windows, Linux and Raspberry Pi, or get the ToskLight Remote Xcode project for iPhone." />
+    <meta name="description" content="Download ToskLight for macOS, Windows, Linux and Raspberry Pi, or get ToskLight Remote for Android and iPhone." />
     <title>Download ToskLight</title>
     <link rel="icon" href="../icon.png" type="image/png" />
     <link rel="stylesheet" href="../site.css" />
@@ -206,7 +206,7 @@ writeFileSync(
       <header class="download-hero shell">
         <p class="eyebrow">Current test release · v${escapeHtml(version)}</p>
         <h1>Download ToskLight.</h1>
-        <p>One desktop ZIP includes ToskLight Launcher, Control, Architect and Pixel. You can also <a href="#iphone">get ToskLight Remote for iPhone</a>. Check each application's status before using a test build on site.</p>
+        <p>One desktop ZIP includes ToskLight Launcher, Control, Architect and Pixel. You can also get ToskLight Remote for <a href="#android">Android</a> or <a href="#iphone">iPhone</a>. Check each application's status before using a test build on site.</p>
       </header>
       <section class="download-status shell" aria-label="Product release status">
         <article><img src="../product-icons/tosklight-control.png" alt="" /><div><span class="status status-development"><i></i>Currently in development</span><strong>ToskLight Control</strong></div></article>
@@ -225,6 +225,18 @@ writeFileSync(
           <a class="button button-primary platform-download" id="platform-download" href="${escapeHtml(downloadUrl(initialPlatform.file))}" download>Download for ${escapeHtml(initialPlatform.title)}</a>
           <p class="platform-suite"><strong>Open ToskLight Launcher</strong> to choose Control, Architect or Pixel. Keep the suite together when moving it. Each ZIP also includes a standalone server for browser control.</p>
         </div>
+        <section class="remote-install" id="android" aria-labelledby="android-title">
+          <div>
+            <h2 id="android-title">ToskLight Remote for Android</h2>
+            <p>Run commands, focus fixtures and operate playback buttons and faders. Open a show file or check DIP switches offline.</p>
+            <p><a class="button button-primary" href="${escapeHtml(downloadUrl("tosklight-remote-android.apk"))}" download>Download Android APK</a></p>
+          </div>
+          <div>
+            <strong>Requires Android 10 or later.</strong>
+            <p>Open the signed APK on your phone. If prompted, allow installs for the app you used to open it. You can turn that permission off after installation.</p>
+            <p>Join the desk’s Wi-Fi. In Control, choose <strong>Show → Connect Remote → Pair Remote</strong>. Scan the code with ToskLight Remote.</p>
+          </div>
+        </section>
         <section class="remote-install" id="iphone" aria-labelledby="iphone-title">
           <div>
             <h2 id="iphone-title">ToskLight Remote for iPhone</h2>
@@ -234,7 +246,7 @@ writeFileSync(
           <div>
             <strong>Requires a Mac with Xcode and an iPhone running iOS 17 or later.</strong>
             <p>Unzip the project on your Mac and open <code>ToskLightRemote.xcodeproj</code>. In Signing &amp; Capabilities, select your Apple development team. Choose your iPhone as the destination and click Run.</p>
-            <p>For live control, connect both devices to the same network. In ToskLight Control, choose <strong>Show → iPhone Remote → Pair iPhone</strong> and scan the code with the app.</p>
+            <p>For live control, connect both devices to the same network. In ToskLight Control, choose <strong>Show → Connect Remote → Pair Remote</strong> and scan the code with the app.</p>
           </div>
         </section>
         <section class="homebrew-install" id="homebrew" aria-labelledby="homebrew-title">
@@ -472,7 +484,7 @@ page = page.replace(/<img\b(?=[^>]*\bsrc="screenshots\/([^" ]+\.png)")[^>]*>/gu,
 });
 writeFileSync(target, page);
 const assetCount =
-  PORTABLE_ASSETS.length + PLATFORMS.length + 1; // iPhone Xcode project
+  PORTABLE_ASSETS.length + PLATFORMS.length + 2; // Android APK and iPhone Xcode project
 console.log(
   `Stamped ${target} with version ${version}, ${GALLERY.length} screenshots, ` +
     `${assetCount} download links for ${tag}`,

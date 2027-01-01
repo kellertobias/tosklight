@@ -33,6 +33,16 @@ test("the published download picker offers a complete suite for every desktop pl
 		["Linux x86_64", "Linux", "linux_amd64", "linux"],
 		["Linux aarch64", "Linux", "linux_arm64", "raspberry-pi"],
 	];
+	for (const [platform, userAgent, id] of [
+		["Linux aarch64", "Mozilla/5.0 (Linux; Android 15)", "android"],
+		["iPhone", "Mozilla/5.0 (iPhone)", "iphone"],
+	]) {
+		const { window } = new JSDOM(page, { runScripts: "outside-only" });
+		t.after(() => window.close());
+		Object.defineProperties(window.navigator, { platform: { value: platform }, userAgent: { value: userAgent } });
+		window.eval(script);
+		assert.equal(window.document.querySelector("#downloads").firstElementChild.id, id);
+	}
 	for (const [platform, os, expected] of platforms) {
 		const { window } = new JSDOM(page, { runScripts: "outside-only" });
 		t.after(() => window.close());
@@ -48,10 +58,14 @@ test("the published download picker offers a complete suite for every desktop pl
 		assert.equal(download.href, url(expected));
 		assert.match(window.document.querySelector(".platform-suite").textContent, /Launcher.*Control.*Architect.*Pixel/u);
 		assert.match(window.document.querySelector("#homebrew").textContent, /ToskLight Launcher/u);
+		const android = window.document.querySelector("#android");
+		assert.equal(android.querySelector("a[download]").href,
+			"https://github.com/kellertobias/tosklight/releases/download/v1.23.4/tosklight-remote-android.apk");
+		assert.match(android.textContent, /Android 10.*Connect Remote.*Pair Remote/su);
 		const remote = window.document.querySelector("#iphone");
 		assert.equal(remote.querySelector("a[download]").href,
 			"https://github.com/kellertobias/tosklight/releases/download/v1.23.4/tosklight-remote-iphone-xcode.zip");
-		assert.match(remote.textContent, /Xcode.*Apple development team.*Pair iPhone/su);
+		assert.match(remote.textContent, /Xcode.*Apple development team.*Pair Remote/su);
 		for (const [, , slug, id] of platforms) {
 			select.value = id;
 			select.dispatchEvent(new window.Event("change"));

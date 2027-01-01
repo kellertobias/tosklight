@@ -32,7 +32,12 @@ if (
 	platformNote
 ) {
 	const detectedPlatform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
-	if (detectedPlatform.includes("mac")) platformSelect.value = "macos";
+	const mobile = [detectedPlatform, navigator.userAgent].join(" ");
+	const remote = /android/iu.test(mobile) ? "android" : /iphone/iu.test(mobile) ? "iphone" : null;
+	if (remote) {
+		const section = document.getElementById(remote);
+		if (section) document.getElementById("downloads")?.prepend(section);
+	} else if (detectedPlatform.includes("mac")) platformSelect.value = "macos";
 	else if (detectedPlatform.includes("win")) platformSelect.value = "windows";
 	else if (detectedPlatform.includes("linux")) {
 		// Chromium can report just "Linux" while the legacy fields still identify the CPU.

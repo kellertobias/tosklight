@@ -715,6 +715,7 @@ test("release packaging and Pages cover the supported product matrix", () => {
 		"tosklight-bundle-linux_amd64.zip",
 		"tosklight-bundle-linux_arm64.zip",
 		"tosklight-remote-iphone-xcode.zip",
+		"tosklight-remote-android.apk",
 		"assets-demo-show.show",
 		"report-release-metadata.json",
 		"report-checksums.txt",
