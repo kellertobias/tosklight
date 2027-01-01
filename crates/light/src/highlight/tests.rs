@@ -8,6 +8,7 @@ use uuid::Uuid;
 #[derive(Default)]
 struct RecordingPorts {
     calls: Mutex<Vec<&'static str>>,
+    highlighted: Mutex<Vec<FixtureId>>,
     environment: Mutex<Option<HighlightEnvironment>>,
 }
 
@@ -56,8 +57,9 @@ impl HighlightPorts for RecordingPorts {
     fn synchronize_output(
         &self,
         _context: &ActionContext,
-        _fixtures: &[FixtureId],
+        fixtures: &[FixtureId],
     ) -> Result<(), ActionError> {
+        *self.highlighted.lock() = fixtures.to_vec();
         self.calls.lock().push("output");
         Ok(())
     }
@@ -153,6 +155,7 @@ fn stepping_persists_selection_before_output_and_publication() {
         .unwrap();
 
     assert!(result.selection_changed);
+    assert_eq!(*ports.highlighted.lock(), [first]);
     assert_eq!(
         *ports.calls.lock(),
         [

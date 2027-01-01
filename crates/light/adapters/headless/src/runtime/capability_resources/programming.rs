@@ -83,6 +83,7 @@ impl ProgrammingResource {
                         HighlightResource::detached_registry(),
                     ),
                     command_history: Arc::new(Mutex::new(HashMap::new())),
+                    direct_input: self.direct_input,
                     pending_episodes: self.pending_episodes.clone(),
                 };
                 operation(&detached)
@@ -207,6 +208,7 @@ impl ProgrammingResource {
                         HighlightResource::detached_registry(),
                     ),
                     command_history: Arc::clone(&self.command_history),
+                    direct_input: self.direct_input,
                     pending_episodes: self.pending_episodes.clone(),
                 };
                 operation(&staged)

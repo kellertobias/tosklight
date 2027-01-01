@@ -209,7 +209,8 @@ private fun HeldButton(label: String, description: String, modifier: Modifier, p
 /** Filled touch fader shared by Focus's vertical Dimmer and horizontal playback levels. */
 @Composable
 internal fun DeskFader(
-    label: String, value: Float?, modifier: Modifier, vertical: Boolean = false, change: (Float) -> Unit
+    label: String, value: Float?, modifier: Modifier, vertical: Boolean = false,
+    format: (Float) -> String = { "${(it * 100).roundToInt()}%" }, change: (Float) -> Unit
 ) {
     val deliver by rememberUpdatedState(change)
     var draft by remember { mutableStateOf<Float?>(null) }
@@ -277,7 +278,7 @@ internal fun DeskFader(
             Text(label, Modifier.align(if (vertical) Alignment.TopStart else Alignment.CenterStart)
                 .padding(end = if (vertical) 0.dp else 70.dp).padding(4.dp),
                 color = Color(0xFFE0EDF2), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(level?.let { "${(it * 100).roundToInt()}%" } ?: "Mixed",
+            Text(level?.let(format) ?: "Mixed",
                 Modifier.align(if (vertical) Alignment.BottomStart else Alignment.CenterEnd).padding(4.dp),
                 fontSize = if (level == null) 15.sp else 19.sp, color = Color.White, fontWeight = FontWeight.Bold)
         }

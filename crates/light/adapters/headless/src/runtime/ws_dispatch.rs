@@ -33,7 +33,16 @@ pub(super) fn dispatch_pinned_phone_action(
     _permit: &ActiveShowPermit,
 ) -> WsResponse {
     let timing = begin_live_action_timing(state, session, &frame);
-    let response = dispatch_live_action_inner(state, session, frame, true, Some(socket), None);
+    // The phone shares the desk programmer, but its touch input is immediate.
+    // Use request-local policy so no concurrent desk gesture or playback changes.
+    let mut phone = state.clone();
+    if matches!(
+        frame.action,
+        LiveAction::CommandKey(_) | LiveAction::CommandLineExecute(_)
+    ) {
+        phone.programming.use_direct_input();
+    }
+    let response = dispatch_live_action_inner(&phone, session, frame, true, Some(socket), None);
     acknowledge_live_action(state, timing, response)
 }
 

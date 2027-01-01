@@ -78,6 +78,7 @@ pub use highlight::{
 pub use lifecycle_projection::{ProgrammerLifecycleSession, ProgrammerLifecycleSummary};
 pub use normal_values::{
     NormalPresetRecallTransition, NormalProgrammerValueMutation, NormalProgrammerValueTiming,
+    preset_fade_millis,
 };
 pub use output_capture::{
     ProgrammerOutputSourceCapture, ProgrammerPreloadOutputSource, ProgrammerPreloadPendingOutput,

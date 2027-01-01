@@ -242,6 +242,10 @@ fn declared_optics(
 
 /// Position keeps its declared pose; Color, Zoom and Focus start from their declared default.
 impl light_playback::FamilyStartSource for DeclaredFamilyStarts {
+    fn wheel_only_color(&self, fixture: FixtureId) -> bool {
+        self.projections.wheel_only_color(fixture)
+    }
+
     fn authored_scalar_default(&self, fixture: FixtureId, attribute: &AttributeKey) -> Option<f32> {
         self.projections.owner(fixture)?;
         self.snapshot

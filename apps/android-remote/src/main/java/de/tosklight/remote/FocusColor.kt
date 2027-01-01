@@ -8,122 +8,80 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-internal fun JSONObject.hasColor() = has("red") && has("green") && has("blue")
+internal class FocusColor(
+    val values: JSONObject,
+    val channels: List<ColorChannel>,
+    val point: WheelPoint?,
+    val lastHue: Float,
+    val send: (JSONObject) -> Unit,
+    val choose: (WheelPoint) -> Unit
+)
 
-internal data class DeskRgb(val red: Float, val green: Float, val blue: Float) {
-    val swatch get() = Color(red, green, blue)
-    fun action() = JSONObject().put("type", "color")
-        .put("red", red.toDouble()).put("green", green.toDouble()).put("blue", blue.toDouble())
-
-    fun point(): Offset {
-        val peak = maxOf(red, green, blue)
-        val spread = peak - minOf(red, green, blue)
-        if (spread == 0f) return Offset(0f, 1f)
-        val sector = when (peak) {
-            red -> (green - blue) / spread
-            green -> (blue - red) / spread + 2f
-            else -> (red - green) / spread + 4f
-        }
-        return Offset((if (sector < 0f) sector + 6f else sector) / 6f, 1f - spread / peak)
-    }
-
-    companion object {
-        fun read(values: JSONObject): DeskRgb? {
-            fun channel(name: String) = values.readout(name)?.toFloat()?.coerceIn(0f, 1f)
-            return DeskRgb(channel("red") ?: return null, channel("green") ?: return null,
-                channel("blue") ?: return null)
-        }
-
-        /** Same plane as Control: hue left to right, saturation bottom to top. Dimmer is independent. */
-        fun at(point: Offset): DeskRgb {
-            val h = point.x.coerceIn(0f, 1f) * 6f
-            val low = point.y.coerceIn(0f, 1f)
-            val fraction = h - h.toInt()
-            val rising = low + (1f - low) * fraction
-            val falling = 1f - (1f - low) * fraction
-            return when (h.toInt() % 6) {
-                0 -> DeskRgb(1f, rising, low)
-                1 -> DeskRgb(falling, 1f, low)
-                2 -> DeskRgb(low, 1f, rising)
-                3 -> DeskRgb(low, falling, 1f)
-                4 -> DeskRgb(rising, low, 1f)
-                else -> DeskRgb(1f, low, falling)
-            }
-        }
+@Composable
+internal fun rememberFocusColor(values: JSONObject, ranges: JSONObject?, send: (JSONObject) -> Unit): FocusColor {
+    // At white the RGB readback has lost hue. Keep it across the inline and expanded views
+    // so increasing Saturation again returns to the color the operator just picked.
+    var lastHue by remember { mutableFloatStateOf(0f) }
+    val point = DeskRgb.read(values)?.point(lastHue)
+    if (point != null && point.saturation > 0f) LaunchedEffect(point.hue) { lastHue = point.hue }
+    return FocusColor(values, ColorChannel.available(values, ranges), point, lastHue, send) { value ->
+        lastHue = value.hue
+        send(value.rgb().action())
     }
 }
 
 @Composable
-internal fun ColorButton(values: JSONObject, modifier: Modifier, send: (JSONObject) -> Unit) {
-    val current = DeskRgb.read(values)
+internal fun ColorButton(picker: FocusColor, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
-    Surface(onClick = { open = true }, modifier = modifier.height(58.dp),
+    Surface(onClick = { open = true }, modifier = modifier.height(48.dp),
         color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(7.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Color", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            if (current == null) Text("Mixed", fontSize = 12.sp)
-            else Box(Modifier.fillMaxWidth().height(16.dp).background(current.swatch, RoundedCornerShape(4.dp)))
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            val color = picker.point?.rgb()?.swatch
+            Box(Modifier.size(16.dp).background(color ?: MaterialTheme.colorScheme.outline, CircleShape)
+                .semantics { if (color == null) stateDescription = "Mixed" })
+            Text("Color", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
         }
     }
-    if (open) ColorPicker(current, { send(it.action()) }) { open = false }
+    if (open) ColorPicker(picker) { open = false }
 }
 
 private val quickColors = listOf("Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "Open")
 
 @Composable
-private fun ColorPicker(current: DeskRgb?, change: (DeskRgb) -> Unit, close: () -> Unit) {
-    var drag by remember { mutableStateOf<Offset?>(null) }
-    val point = drag ?: current?.point()
-    val preview = drag?.let { DeskRgb.at(it) } ?: current
-    val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = close) {
-        Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, colors.primary)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Color", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = close) { Text("Done") }
-                }
-                ColorPlane(point, { drag = it }, change)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (preview != null) Box(Modifier.size(32.dp)
-                        .background(preview.swatch, RoundedCornerShape(4.dp)))
-                    Text(colorReadout(point), fontSize = 14.sp)
-                }
-                for (row in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (i in row * 4 until minOf(row * 4 + 4, quickColors.size)) {
-                        val rgb = DeskRgb.at(if (i == 6) Offset(0f, 1f) else Offset(i / 6f, 0f))
-                        Surface(onClick = { change(rgb) },
-                            modifier = Modifier.weight(if (i == 6) 2f else 1f).height(48.dp)
-                                .semantics { contentDescription = quickColors[i] },
-                            color = rgb.swatch, shape = RoundedCornerShape(6.dp)) {
-                            if (i == 6) Box(contentAlignment = Alignment.Center) {
-                                Text("Open", color = Color.Black, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+private fun QuickColors(picker: FocusColor) {
+    for (row in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (i in row * 4 until minOf(row * 4 + 4, quickColors.size)) {
+            val point = if (i == 6) WheelPoint(picker.lastHue, 0f) else WheelPoint(i / 6f, 1f)
+            Surface(onClick = { picker.choose(point) },
+                modifier = Modifier.weight(if (i == 6) 2f else 1f).height(48.dp)
+                    .semantics { contentDescription = quickColors[i] },
+                color = point.rgb().swatch, shape = RoundedCornerShape(6.dp)) {
+                if (i == 6) Box(contentAlignment = Alignment.Center) {
+                    Text("Open", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -131,59 +89,97 @@ private fun ColorPicker(current: DeskRgb?, change: (DeskRgb) -> Unit, close: () 
 }
 
 @Composable
-internal fun ColumnScope.InlineColor(values: JSONObject, send: (JSONObject) -> Unit) {
-    var drag by remember { mutableStateOf<Offset?>(null) }
-    val point = drag ?: DeskRgb.read(values)?.point()
-    ColorPlane(point, { drag = it }, { send(it.action()) }, Modifier.fillMaxWidth().weight(1f))
-    Text(colorReadout(point), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ColorPicker(picker: FocusColor, close: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(10.dp).widthIn(max = 440.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, colors.primary)) {
+            BoxWithConstraints(Modifier.padding(12.dp)) {
+                // Reserve space for the heading, controls and swatches before sizing the wheel.
+                // Only compact landscape or split-screen windows need to scroll.
+                val controls = 4 + picker.channels.size
+                val wheel = (maxHeight - (controls * 54).dp).coerceIn(120.dp, maxWidth.coerceAtLeast(120.dp))
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Color", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        picker.point?.let {
+                            Text("${(it.hue * 360).roundToInt() % 360}°", fontSize = 14.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.size(28.dp).background(it.rgb().swatch, RoundedCornerShape(4.dp)))
+                        } ?: Text("Mixed")
+                        TextButton(onClick = close) { Text("Done") }
+                    }
+                    ColorWheel(picker, Modifier.fillMaxWidth().height(wheel))
+                    Saturation(picker)
+                    for (channel in picker.channels) key(channel.key) {
+                        DeskFader(channel.label, channel.level(picker.values), Modifier.fillMaxWidth().height(48.dp),
+                            format = channel::display) { picker.send(channel.action(it)) }
+                    }
+                    QuickColors(picker)
+                }
+            }
+        }
+    }
 }
 
-private fun colorReadout(point: Offset?) = if (point == null) "Mixed" else
-    "Hue ${(point.x * 360).roundToInt()}°  ·  Saturation ${((1f - point.y) * 100).roundToInt()}%"
+@Composable
+internal fun ColumnScope.InlineColor(picker: FocusColor) {
+    ColorWheel(picker, Modifier.fillMaxWidth().weight(1f))
+    Saturation(picker)
+}
 
 @Composable
-private fun ColorPlane(point: Offset?, preview: (Offset?) -> Unit, change: (DeskRgb) -> Unit,
-                       modifier: Modifier = Modifier.fillMaxWidth().aspectRatio(1.2f)) {
-    val send by rememberUpdatedState(change)
-    val spectrum = remember { Brush.horizontalGradient((0..6).map { DeskRgb.at(Offset(it / 6f, 0f)).swatch }) }
-    val white = remember { Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White)) }
-    Canvas(modifier.clip(RoundedCornerShape(6.dp))
-        .semantics { contentDescription = "Color picker. Hue left to right, saturation bottom to top." }
+private fun Saturation(picker: FocusColor) {
+    DeskFader("Saturation", picker.point?.saturation, Modifier.fillMaxWidth().height(48.dp)) {
+        picker.choose(WheelPoint(picker.point?.hue ?: picker.lastHue, it))
+    }
+}
+
+@Composable
+private fun ColorWheel(picker: FocusColor, modifier: Modifier) {
+    val current by rememberUpdatedState(picker)
+    var drag by remember { mutableStateOf<WheelPoint?>(null) }
+    val point = drag ?: picker.point
+    val spectrum = remember { Brush.sweepGradient((0..6).map { WheelPoint(it / 6f, 1f).rgb().swatch }) }
+    Canvas(modifier
+        .semantics { contentDescription = "Color picker. Red at the top, white at the center." }
         .pointerInput(Unit) {
             awaitEachGesture {
                 var touch = awaitFirstDown()
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = minOf(center.x, center.y)
+                if (radius <= 0f || (touch.position - center).getDistance() > radius) return@awaitEachGesture
                 var last = 0L
-                var sent: DeskRgb? = null
+                var sent: WheelPoint? = null
                 try {
                     while (true) {
                         touch.consume()
-                        val position = Offset((touch.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                            (touch.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
-                        preview(position)
-                        val rgb = DeskRgb.at(position)
+                        val next = WheelPoint.at(touch.position - center, radius, drag?.hue ?: current.lastHue)
+                        drag = next
                         val now = SystemClock.uptimeMillis()
-                        if (sent != rgb && (sent == null || !touch.pressed || now - last >= SAMPLE_MS)) {
-                            send(rgb)
+                        if (next != sent && (sent == null || !touch.pressed || now - last >= SAMPLE_MS)) {
+                            current.choose(next)
                             last = now
-                            sent = rgb
+                            sent = next
                         }
                         if (!touch.pressed) break
                         touch = awaitPointerEvent().changes.firstOrNull { it.id == touch.id } ?: break
                         if (touch.isConsumed) break
                     }
                 } finally {
-                    preview(null)
+                    drag = null
                 }
             }
         }) {
-        drawRect(spectrum)
-        drawRect(white)
+        val radius = size.minDimension / 2
+        if (radius <= 0f) return@Canvas
+        rotate(-90f) { drawCircle(spectrum, radius) }
+        drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center, radius), radius)
         if (point != null) {
-            val margin = 10.dp.toPx().coerceAtMost(size.minDimension / 2)
-            val center = Offset((point.x * size.width).coerceIn(margin, size.width - margin),
-                (point.y * size.height).coerceIn(margin, size.height - margin))
-            drawCircle(Color.Black, 8.dp.toPx(), center, style = Stroke(4.dp.toPx()))
-            drawCircle(Color.White, 8.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+            val marker = center + point.offset(radius - 10.dp.toPx().coerceAtMost(radius))
+            drawCircle(Color.Black, 8.dp.toPx(), marker, style = Stroke(4.dp.toPx()))
+            drawCircle(Color.White, 8.dp.toPx(), marker, style = Stroke(2.dp.toPx()))
         }
     }
 }

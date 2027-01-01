@@ -10,15 +10,27 @@ struct PickerPoint: Equatable {
         self.saturation = min(1, max(0, saturation))
     }
 
-    init(_ point: CGPoint, in size: CGSize) {
-        self.init(hue: point.x / max(1, size.width), saturation: 1 - point.y / max(1, size.height))
+    /// Like the desk, red is at twelve o'clock and hue increases clockwise.
+    init(_ point: CGPoint, in size: CGSize, previousHue: Double = 0) {
+        let dx = point.x - size.width / 2
+        let dy = point.y - size.height / 2
+        let distance = hypot(dx, dy)
+        let turns = atan2(dx, -dy) / (2 * .pi)
+        self.init(hue: distance == 0 ? previousHue : turns < 0 ? turns + 1 : turns,
+                  saturation: distance / max(1, min(size.width, size.height) / 2))
     }
 
-    init?(values: [String: Double?]) {
+    func position(in size: CGSize) -> CGPoint {
+        let radius = min(size.width, size.height) * saturation / 2
+        let angle = hue * 2 * .pi
+        return CGPoint(x: size.width / 2 + sin(angle) * radius, y: size.height / 2 - cos(angle) * radius)
+    }
+
+    init?(values: [String: Double?], previousHue: Double = 0) {
         guard let r = values["red"] ?? nil, let g = values["green"] ?? nil, let b = values["blue"] ?? nil else { return nil }
         let peak = max(r, g, b)
         let span = peak - min(r, g, b)
-        guard span > 0, peak > 0 else { self.init(hue: 0, saturation: 0); return }
+        guard span > 0, peak > 0 else { self.init(hue: previousHue, saturation: 0); return }
         let sector = peak == r ? (g - b) / span : peak == g ? 2 + (b - r) / span : 4 + (r - g) / span
         self.init(hue: (sector < 0 ? sector + 6 : sector) / 6, saturation: span / peak)
     }
@@ -30,6 +42,43 @@ struct PickerPoint: Equatable {
             return 1 - saturation * max(0, min(k, 4 - k, 1))
         }
         return Action(type: "color", show_id: desk.show_id, red: channel(5), green: channel(3), blue: channel(1))
+    }
+}
+
+/// The desk advertises only the controls applicable to the selection, in display units.
+struct ColorFader: Identifiable {
+    let id: String
+    let label: String
+    let limits: ClosedRange<Double>
+    let fraction: Double?
+
+    static func available(_ desk: Snapshot) -> [ColorFader] {
+        guard desk.hasColor else { return [] }
+        return [("white_blend", "White Blend"), ("temperature", "Temperature"), ("duv", "Duv")]
+            .compactMap { (id, label) in
+                guard desk.values.keys.contains(id), let limits = desk.limits(id) else { return nil }
+                let fraction = (desk.values[id] ?? nil).map {
+                    ($0 - limits.lowerBound) / (limits.upperBound - limits.lowerBound)
+                }
+                return ColorFader(id: id, label: label, limits: limits, fraction: fraction)
+            }
+    }
+
+    private func value(_ amount: Double) -> Double {
+        limits.lowerBound + amount * (limits.upperBound - limits.lowerBound)
+    }
+
+    func format(_ amount: Double) -> String {
+        let pattern = id == "temperature" ? "%.0f K" : id == "duv" ? "%+.4f" : "%.0f%%"
+        return String(format: pattern, value(amount))
+    }
+
+    func action(_ desk: Snapshot, fraction: Double) -> Action? {
+        guard !desk.locked, !desk.selected.isEmpty, desk.hasColor, desk.values.keys.contains(id),
+              desk.limits(id) == limits, (0...1).contains(fraction) else { return nil }
+        let amount = value(fraction)
+        return Action(type: "value", show_id: desk.show_id, attribute: id,
+                      value: id == "temperature" ? amount.rounded() : amount, relative: false)
     }
 }
 
@@ -55,7 +104,8 @@ struct AimVector: Equatable {
         let duration = min(0.05, max(0, seconds)) * (fine ? 0.1 : 1)
         func response(_ axis: Double) -> Double {
             let ratio = max(0, abs(axis) - Self.deadZone) / (1 - Self.deadZone)
-            return ratio * ratio * duration * (axis < 0 ? -1 : 1)
+            let squared = ratio * ratio
+            return squared * squared * duration * (axis < 0 ? -1 : 1)
         }
         return (response(x) * 120, response(-y) * 90)
     }

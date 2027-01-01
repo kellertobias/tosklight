@@ -26,6 +26,11 @@ pub type SnapOverride<'a> = &'a dyn Fn(FixtureId, &AttributeKey) -> bool;
 /// GO captures mid-fade all read the same start, so an interrupted fade continues from where it
 /// was rather than jumping back.
 pub trait FamilyStartSource: Send + Sync {
+    /// A complete Color value can resolve solely to fixed slots on this destination.
+    fn wheel_only_color(&self, _fixture: FixtureId) -> bool {
+        false
+    }
+
     fn family_start(&self, fixture: FixtureId, attribute: &AttributeKey) -> Option<AttributeValue>;
 
     /// An explicitly authored show default for a scalar fading in over no Cue value. Ordinary

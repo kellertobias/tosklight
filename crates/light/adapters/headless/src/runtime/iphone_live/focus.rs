@@ -125,17 +125,123 @@ pub(super) fn controls(snapshot: &EngineSnapshot, selected: &[FixtureId]) -> Con
     result
 }
 
-pub(super) fn rgb(value: &AttributeValue) -> Option<[f32; 3]> {
+pub(super) const COLOR_FIELDS: [(&str, [f32; 2]); 6] = [
+    ("red", [0., 1.]),
+    ("green", [0., 1.]),
+    ("blue", [0., 1.]),
+    ("white_blend", [0., 100.]),
+    ("temperature", [1000., 20000.]),
+    ("duv", [-0.03, 0.03]),
+];
+
+pub(super) fn color_readouts(value: &AttributeValue) -> Option<[f32; 6]> {
     let xyz = match value {
         AttributeValue::ColorProgram(program) => match program.as_ref() {
-            ColorProgram::Semantic { intent } => return Some(intent.recipe.rgb),
+            ColorProgram::Semantic { intent } => {
+                let [r, g, b] = intent.recipe.rgb;
+                return Some([
+                    r,
+                    g,
+                    b,
+                    intent.white_blend * 100.,
+                    intent.white_target.kelvin,
+                    intent.white_target.duv,
+                ]);
+            }
             ColorProgram::Direct { portable, .. } => portable.visible.as_ref()?.xyz,
         },
         AttributeValue::ColorXyz(xyz) => *xyz,
         _ => return None,
     };
     let (r, g, b) = light_core::xyz_to_srgb(xyz);
-    Some([r, g, b])
+    Some([r, g, b, 0., 6500., 0.])
+}
+
+pub(super) fn white_control(
+    state: &AppState,
+    session: &Session,
+    request_id: &str,
+    attribute: PhoneAttribute,
+    value: f32,
+    relative: bool,
+) -> Result<LiveAction, String> {
+    use light_wire::v2::programming_intent::{
+        ProgrammingColorComponent as C, ProgrammingComponent, ProgrammingComponentEdit,
+        ProgrammingScalarEdit, ProgrammingScalarIntent,
+    };
+    let (component, index, scale) = match attribute {
+        PhoneAttribute::WhiteBlend => (C::WhiteBlend, 3, 100.),
+        PhoneAttribute::Temperature => (C::Temperature, 4, 1.),
+        PhoneAttribute::Duv => (C::Duv, 5, 1.),
+        _ => return Err("Expected a white balance control.".into()),
+    };
+    let (name, [min, max]) = COLOR_FIELDS[index];
+    if relative || !(min..=max).contains(&value) {
+        return Err(format!("Set {name} between {min} and {max}."));
+    }
+    let registry = state.programming.programmers();
+    let expected_capture_mode_revision = registry.capture_mode_revision();
+    let programmer = registry.get(session.id).ok_or("No programmer")?;
+    let targets = controls(&state.output.snapshot(), &programmer.selected).colors;
+    if targets.is_empty() {
+        return Err("Select a fixture with Color.".into());
+    }
+    let group_ids = programmer
+        .selection_expression
+        .as_ref()
+        .map(light_programmer::SelectionExpression::live_group_owners)
+        .unwrap_or_default();
+    let group_id = (group_ids.len() == 1).then(|| group_ids[0].clone());
+    let fixture_ids = if group_id.is_some() {
+        vec![]
+    } else {
+        targets.into_iter().map(|id| id.0).collect()
+    };
+    let edits = vec![ProgrammingComponentEdit::Scalar {
+        component: ProgrammingComponent::Color(component),
+        operation: ProgrammingScalarEdit::Set(ProgrammingScalarIntent::Value(value / scale)),
+    }];
+    if programmer.blind && programmer.preload_capture_programmer {
+        use pending::*;
+        Ok(LiveAction::ProgrammerPreloadValues(
+            ProgrammingPreloadValuesActionRequest {
+                request_id: request_id.into(),
+                expected_revision: registry.preload_values_revision(),
+                expected_capture_mode_revision,
+                action: ProgrammingPreloadValuesAction::ApplyIntent {
+                    fixture_ids,
+                    group_id,
+                    attribute: "color".into(),
+                    operation: ProgrammingPreloadValueOperation::ComponentEdits { edits },
+                    undo_group: None,
+                    timing: Default::default(),
+                    displayed_source: None,
+                    native_reference: None,
+                    explicit_color_start: None,
+                },
+            },
+        ))
+    } else {
+        use normal::*;
+        Ok(LiveAction::ProgrammingValues(
+            ProgrammingValuesActionRequest {
+                request_id: request_id.into(),
+                expected_revision: registry.normal_values_revision(),
+                expected_capture_mode_revision,
+                action: ProgrammingValuesAction::ApplyIntent {
+                    fixture_ids,
+                    group_id,
+                    attribute: "color".into(),
+                    operation: ProgrammingValueOperation::ComponentEdits { edits },
+                    undo_group: None,
+                    timing: Default::default(),
+                    displayed_source: None,
+                    native_reference: None,
+                    explicit_color_start: None,
+                },
+            },
+        ))
+    }
 }
 
 pub(super) fn machine_level(

@@ -300,3 +300,6 @@ fn colour_heads_read_their_channels_through_compiled_addresses() {
         "the colour heads rendered dark: {lit} of 30 channels lit"
     );
 }
+
+#[path = "wheel_color_timing.rs"]
+mod wheel_color_timing;

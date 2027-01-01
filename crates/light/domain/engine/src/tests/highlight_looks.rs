@@ -136,8 +136,7 @@ fn unsupported_semantic_highlight_color_leaves_the_fixture_value_unchanged() {
     );
 }
 
-#[test]
-fn fixture_highlight_override_renders_an_individual_blue_identification_look() {
+fn rgb_highlight_fixture() -> (PatchedFixture, FixtureId) {
     let mut profile = FixtureProfile::blank();
     profile.manufacturer = "Test".into();
     profile.name = "RGB Highlight".into();
@@ -263,6 +262,69 @@ fn fixture_highlight_override_renders_an_individual_blue_identification_look() {
         highlight_overrides: BTreeMap::from([(red_id, 0), (green_id, 0), (blue_id, 255)]),
         freeze: Default::default(),
     };
+    (fixture, fixture_id)
+}
+
+#[test]
+fn semantic_low_light_replaces_live_cue_channels_and_restores_them_exactly() {
+    let (fixture, id) = rgb_highlight_fixture();
+    let cue = test_cue_list(
+        "Red",
+        [
+            ("intensity", 0.8),
+            ("color.red", 1.0),
+            ("color.green", 0.0),
+            ("color.blue", 0.0),
+        ]
+        .into_iter()
+        .map(|(key, value)| {
+            CueChange::set(
+                id,
+                AttributeKey(key.into()),
+                AttributeValue::Normalized(value),
+            )
+        })
+        .collect(),
+    );
+    let engine = Engine::new(ProgrammerRegistry::default());
+    engine
+        .replace_snapshot(EngineSnapshot {
+            fixtures: vec![fixture].into(),
+            playback_pages: vec![playback_page(1, [(1, test_playback(1, cue.id))])].into(),
+            cue_lists: vec![cue].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    engine
+        .set_highlight_look(light_fixture::HighlightLook::default())
+        .unwrap();
+    execute_address(&engine, playback_address(1, 1), PlaybackAction::Go);
+    let dmx = || engine.render(Default::default()).unwrap().universes[&1];
+    let ordinary = dmx();
+    assert_eq!(&ordinary[..4], &[204, 255, 0, 0]);
+    engine.set_highlight_layers([HighlightOutputLayer {
+        fixture_id: id,
+        role: HighlightOutputRole::LowLight,
+        suppressed_attributes: HashSet::new(),
+    }]);
+    let low = dmx();
+    assert_eq!(low[0], 26);
+    assert!(
+        low[3] > low[1] && low[3] > low[2],
+        "expected blue, got {:?}",
+        &low[..4]
+    );
+    engine.set_highlighted_fixtures([id]);
+    let high = dmx();
+    assert_eq!(high[0], 255);
+    assert!(high[1] > 0 && high[2] > 0 && high[3] > 0);
+    engine.clear_highlighted_fixtures();
+    assert_eq!(dmx(), ordinary);
+}
+
+#[test]
+fn fixture_highlight_override_renders_an_individual_blue_identification_look() {
+    let (fixture, fixture_id) = rgb_highlight_fixture();
     let engine = Engine::new(ProgrammerRegistry::default());
     engine
         .replace_snapshot(EngineSnapshot {

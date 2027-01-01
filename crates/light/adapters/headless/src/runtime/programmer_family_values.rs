@@ -418,12 +418,16 @@ pub(super) fn apply_family_values_to_selection(
         FamilyValueSource::CommandLine => ports.without_persistence(),
         FamilyValueSource::Osc => ports,
     };
-    let timing = light_application::ProgrammingValueTiming {
-        fade: timing.fade,
-        fade_millis: timing.fade_millis,
-        delay_millis: timing.delay_millis,
-    };
     for owner in &owners {
+        let timing = light_application::ProgrammingValueTiming {
+            fade: timing.fade,
+            fade_millis: if timing.inherited_fade && owner.owner == ProgrammingOwner::Color {
+                None
+            } else {
+                timing.fade_millis
+            },
+            delay_millis: timing.delay_millis,
+        };
         // A live group of cells does not include their yokes. Address the actual
         // Position owners in this case without replacing the selection or group.
         let shared_position = owner.owner == ProgrammingOwner::Position

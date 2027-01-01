@@ -172,6 +172,34 @@ async fn color_tuples_spread_relative_and_undo_through_the_command_line() {
 }
 
 #[tokio::test]
+async fn typed_color_distinguishes_an_explicit_time_from_the_same_programmer_fade() {
+    let Rig { scenario, .. } = rig().await;
+    scenario.state.installation.update_configuration(|config| {
+        config.command_line_at_uses_programmer_fade = true;
+        config.programmer_fade_millis = 2_000;
+    });
+    for (id, command, expected) in [
+        ("implicit", "FIXTURE 1 AT COLOR 100 DIV 0 DIV 0", None),
+        (
+            "explicit",
+            "FIXTURE 1 AT COLOR 0 DIV 0 DIV 100 TIME 2",
+            Some(2_000),
+        ),
+    ] {
+        accepted(&scenario, id, command).await;
+        let programmer = scenario.state.programming.get(scenario.session.id).unwrap();
+        let color = programmer
+            .values
+            .iter()
+            .find(|value| value.attribute == light_core::AttributeKey::color())
+            .unwrap();
+        assert!(color.fade);
+        assert_eq!(color.fade_millis, expected);
+    }
+    let _ = std::fs::remove_dir_all(&scenario.data_dir);
+}
+
+#[tokio::test]
 async fn a_live_group_takes_a_typed_color_spread_as_its_own_value() {
     let Rig { scenario, .. } = rig().await;
     accepted(

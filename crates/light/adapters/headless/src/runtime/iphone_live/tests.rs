@@ -372,9 +372,14 @@ async fn preset_pool_recall_uses_number_and_family() {
         json!({"family":"intensity","id":12,"name":"Mid"})
     );
     desk.apply(json!({"type":"fixture","id":7})).await;
+    desk.state.installation.update_configuration(|c| {
+        c.programmer_fade_millis = 10000;
+    });
     desk.apply(json!({"type":"preset","family":"intensity","id":12}))
         .await;
     assert_eq!(desk.live().await["values"]["dimmer"], 50.);
+    let programmer = desk.state.programming.get(desk.session.id).unwrap();
+    assert_eq!(programmer.values[0].fade_millis, Some(0));
 }
 
 #[tokio::test]
@@ -566,6 +571,51 @@ fn demo_desk() -> Desk {
 }
 
 #[tokio::test]
+async fn phone_highlight_navigation_lights_only_the_current_step_over_live_levels() {
+    let desk = demo_desk();
+    let snapshot = desk.state.output.snapshot();
+    let addresses = [2, 1, 3].map(|id| {
+        let fixture = snapshot
+            .fixtures
+            .iter()
+            .find(|f| f.fixture_number == Some(id))
+            .unwrap();
+        (
+            fixture.universe.unwrap(),
+            usize::from(fixture.address.unwrap() - 1),
+        )
+    });
+    let levels = || {
+        let frame = desk.state.output.render(Default::default()).unwrap();
+        addresses.map(|(universe, slot)| frame.universes[&universe][slot])
+    };
+    desk.apply(json!({"type":"fixture","id":2})).await;
+    desk.apply(json!({"type":"fixture","id":1,"add":true}))
+        .await;
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":80}))
+        .await;
+    assert_eq!(levels(), [204, 204, 0]);
+    for (key, expected) in [
+        ("highlight", [255, 255, 0]),
+        ("next", [255, 26, 0]),
+        ("prev", [26, 255, 0]),
+        ("all", [255, 255, 0]),
+    ] {
+        desk.apply(json!({"type":"key","key":key})).await;
+        assert_eq!(levels(), expected, "{key}");
+    }
+    assert_eq!(desk.live().await["selected"], json!([2, 1]));
+    desk.apply(json!({"type":"key","key":"prev"})).await;
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":60}))
+        .await;
+    assert_eq!(levels(), [26, 153, 0]);
+    desk.apply(json!({"type":"key","key":"next"})).await;
+    assert_eq!(levels(), [255, 26, 0]);
+    desk.apply(json!({"type":"key","key":"highlight"})).await;
+    assert_eq!(levels(), [204, 153, 0]);
+}
+
+#[tokio::test]
 async fn phone_focus_controls_follow_dimmer_led_and_machine_selection() {
     let desk = demo_desk();
     desk.apply(json!({"type":"fixture","id":1})).await;
@@ -625,6 +675,82 @@ async fn phone_focus_controls_follow_dimmer_led_and_machine_selection() {
     assert_eq!(adjusted["values"]["dimmer"], mixed["values"]["dimmer"]);
     assert!(
         desk.dispatch(json!({"type":"value","attribute":"fog","value":101}))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn phone_touches_bypass_programmer_fade_without_changing_shared_desk_timing() {
+    let desk = demo_desk();
+    desk.state.installation.update_configuration(|c| {
+        c.command_line_at_uses_programmer_fade = true;
+        c.programmer_fade_millis = 10000;
+    });
+    desk.state
+        .output
+        .set_control_timing([120.; 5], 10000, 3000, 0);
+    desk.apply(json!({"type":"fixture","id":1})).await;
+    for (action, level) in [
+        (
+            json!({"type":"value","attribute":"dimmer","value":100}),
+            255,
+        ),
+        (json!({"type":"value","attribute":"dimmer","value":0}), 0),
+        (json!({"type":"command","text":"AT 100"}), 255),
+    ] {
+        desk.apply(action).await;
+        let frame = desk
+            .state
+            .output
+            .engine()
+            .render(light_engine::RenderOptions::default())
+            .unwrap();
+        assert_eq!(frame.universes[&1][0], level);
+    }
+    for key in ["at", "0", "enter"] {
+        desk.apply(json!({"type":"key","key":key})).await;
+    }
+    let frame = desk
+        .state
+        .output
+        .engine()
+        .render(light_engine::RenderOptions::default())
+        .unwrap();
+    assert_eq!(frame.universes[&1][0], 0);
+    assert!(!desk.state.programming.direct_input());
+    assert_eq!(
+        programmer_value_timing(&desk.state, CommandTiming::default()).fade_millis,
+        Some(10000)
+    );
+    desk.apply(json!({"type":"fixture","id":401})).await;
+    desk.apply(json!({"type":"color","red":1.0,"green":0.25,"blue":0.0}))
+        .await;
+    for (attribute, value) in [
+        ("white_blend", 25.0),
+        ("temperature", 3200.),
+        ("duv", -0.01),
+    ] {
+        desk.apply(json!({"type":"value","attribute":attribute,"value":value}))
+            .await;
+    }
+    let live = desk.live().await;
+    for (key, value) in [
+        ("red", 1.0),
+        ("green", 0.25),
+        ("blue", 0.),
+        ("white_blend", 25.0),
+        ("temperature", 3200.),
+        ("duv", -0.01),
+    ] {
+        assert!(
+            (live["values"][key].as_f64().unwrap() - value).abs() < 0.0001,
+            "{key} {}",
+            live["values"]
+        );
+    }
+    assert!(
+        desk.dispatch(json!({"type":"value","attribute":"duv","value":0.04}))
             .await
             .is_err()
     );

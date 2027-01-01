@@ -91,6 +91,10 @@ fn next_projects_high_and_low_layers_and_explicit_attributes_survive_navigation(
     );
 
     let next_again = registry.action(HighlightAction::Next, &stepped, &fixtures, &groups, false);
+    let previous = &next_again.output_layers[0];
+    assert_eq!(previous.fixture_id, ids[0]);
+    assert_eq!(previous.role, HighlightOutputRole::LowLight);
+    assert!(previous.suppressed_attributes.is_empty());
     let write = next_again.working_selection.as_ref().unwrap();
     let stepped_again = selection(write.selected.clone(), write.expression.clone(), 3);
     registry.acknowledge_internal_selection(desk, &stepped_again);

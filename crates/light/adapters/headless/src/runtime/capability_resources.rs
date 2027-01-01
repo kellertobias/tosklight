@@ -215,6 +215,8 @@ impl InstallationResource {
 
 #[derive(Clone)]
 pub(in crate::runtime) struct ProgrammingResource {
+    // Belongs to a single dispatch clone, never to the shared desk session.
+    direct_input: bool,
     programmers: ProgrammerRegistry,
     service: ProgrammingService,
     command_history: Arc<Mutex<HashMap<Uuid, VecDeque<CommandHistoryEntry>>>>,
@@ -292,6 +294,14 @@ impl AttributeConfigurationResource {
 }
 
 impl ProgrammingResource {
+    pub(in crate::runtime) fn use_direct_input(&mut self) {
+        self.direct_input = true;
+    }
+
+    pub(in crate::runtime) fn direct_input(&self) -> bool {
+        self.direct_input
+    }
+
     pub(in crate::runtime) fn new(
         programmers: ProgrammerRegistry,
         service: ProgrammingService,
@@ -299,6 +309,7 @@ impl ProgrammingResource {
         Self {
             programmers,
             service,
+            direct_input: false,
             command_history: Arc::default(),
             pending_episodes: Default::default(),
         }

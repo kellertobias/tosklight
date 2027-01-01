@@ -8,7 +8,7 @@ The phone discovers desks via DNS-SD (`_tosklight._tcp`) and reconnects to the s
 
 On **Command** and **Focus**, step with **Prev** and **Next**, then tap **All** to restore the full selection in order. **Highlight** stays on if you were using it.
 
-On **Focus**, tap **Color** and drag on the plane to change hue horizontally and saturation vertically. **Open** selects white. Dimmer stays independent. Fog and Fan each have their own fader when the selected fixtures support them.
+On **Focus**, hold the aim pad outside its center to move slowly, then drag farther out to accelerate. **Fine ×0.1** reduces the rate. Tap **Color** to open the color wheel. Hue runs clockwise from red at the top. Drag toward the center for less saturation or use **Saturation** below the wheel. **Open** selects white. Supported desks also offer **White Blend**, **Temperature** and **Duv** below the wheel. Dimmer stays independent. Fog and Fan each have their own fader when the selected fixtures support them.
 
 **Patch** and **DIP calculator** are available under Settings or on the pairing screen. Use **Save offline** or open an exported `.show` before leaving the network. The saved copy stays on this device until replaced or deleted, even after revocation.
 

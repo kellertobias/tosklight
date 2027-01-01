@@ -76,11 +76,17 @@ impl ContributionContext<'_> {
         }
         let fixture_id = attribute.fixture_id();
         let key = attribute.attribute();
-        // The compiled cue already knows; a caller only overrides it deliberately.
+        // Color on a wheel-only head must choose the final slot at the delay
+        // boundary, rather than resolving every intermediate hue to another slot.
+        let timing = attribute.timing(frame.target_index);
         let snap = match self.is_snap {
             Some(is_snap) => is_snap(fixture_id, key),
             None => attribute.uses_snap_transition(),
-        };
+        } || (key == AttributeKey::color_ref()
+            && (frame.cue_list.force_cue_timing || timing.and_then(|t| t.0).is_none())
+            && self
+                .family_start
+                .is_some_and(|s| s.wheel_only_color(fixture_id)));
         let authored_scalar = match (previous, target, self.family_start) {
             (None, Some(AttributeValue::Normalized(_)), Some(start)) => start
                 .authored_scalar_default(fixture_id, key)
@@ -92,7 +98,7 @@ impl ContributionContext<'_> {
             attribute.is_intensity(),
             previous.or(authored_scalar.as_ref()),
             target,
-            attribute.timing(frame.target_index),
+            timing,
             snap,
         );
         // A semantic family fading in over nothing starts from the fixture's declared default

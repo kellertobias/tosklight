@@ -39,11 +39,50 @@ final class LiveControlTests: XCTestCase {
             XCTAssertEqual(readback.hue, point.hue, accuracy: 1e-6)
             XCTAssertEqual(readback.saturation, point.saturation, accuracy: 1e-6)
         }
+    }
+
+    func testColorWheelMapsNoonClockwiseAndPreservesHueThroughWhite() throws {
+        let state = desk(values: ["red": 0, "green": 1, "blue": 0])
         let size = CGSize(width: 300, height: 100)
-        let green = try XCTUnwrap(PickerPoint(CGPoint(x: 100, y: -4), in: size).action(state))
-        XCTAssertEqual([green.red, green.green, green.blue], [0, 1, 0])
-        let white = try XCTUnwrap(PickerPoint(CGPoint(x: 330, y: 120), in: size).action(state))
+        let red = try XCTUnwrap(PickerPoint(CGPoint(x: 150, y: -40), in: size).action(state))
+        XCTAssertEqual([red.red, red.green, red.blue], [1, 0, 0])
+        let east = PickerPoint(CGPoint(x: 175, y: 50), in: size)
+        XCTAssertEqual(east.hue, 0.25, accuracy: 1e-6)
+        XCTAssertEqual(east.saturation, 0.5, accuracy: 1e-6)
+        for index in 0..<12 {
+            let point = PickerPoint(hue: Double(index) / 12, saturation: 0.85)
+            let readback = PickerPoint(point.position(in: size), in: size)
+            XCTAssertEqual(readback.hue, point.hue, accuracy: 1e-6)
+            XCTAssertEqual(readback.saturation, point.saturation, accuracy: 1e-6)
+        }
+        let center = PickerPoint(CGPoint(x: 150, y: 50), in: size, previousHue: east.hue)
+        XCTAssertEqual(center.hue, east.hue)
+        let white = try XCTUnwrap(center.action(state))
         XCTAssertEqual([white.red, white.green, white.blue], [1, 1, 1])
+        let whiteReadback = PickerPoint(values: ["red": 1, "green": 1, "blue": 1], previousHue: east.hue)
+        XCTAssertEqual(whiteReadback, center)
+    }
+
+    func testPickerFadersRequireAdvertisedDeskRangesAndSendNativeUnits() throws {
+        let values: [String: Double?] = ["red": 1, "green": 1, "blue": 1, "white_blend": nil,
+                                         "temperature": 5750, "duv": 0]
+        XCTAssertTrue(ColorFader.available(desk(values: values)).isEmpty)
+        let state = Snapshot(show_id: show, show_name: "Test", fixtures: [], patch: nil, groups: [],
+                             presets: [], playbacks: [], selected: [5], command: "", values: values,
+                             ranges: ["white_blend": [0, 100], "temperature": [1000, 20000], "duv": [-0.03, 0.03]],
+                             locked: false, preload: true)
+        let faders = ColorFader.available(state)
+        XCTAssertEqual(faders.map(\.id), ["white_blend", "temperature", "duv"])
+        XCTAssertEqual(faders.map(\.fraction), [nil, 0.25, 0.5])
+        for (fader, expected) in zip(faders, [25.0, 5750, -0.015]) {
+            let action = try XCTUnwrap(fader.action(state, fraction: 0.25))
+            XCTAssertEqual(action.attribute, fader.id)
+            XCTAssertEqual(action.type, "value")
+            XCTAssertEqual(action.relative, false)
+            XCTAssertEqual(try XCTUnwrap(action.value), expected, accuracy: 1e-6)
+            XCTAssertNil(fader.action(state, fraction: 1.01))
+            XCTAssertNil(fader.action(desk(locked: true, values: values), fraction: 0.1))
+        }
     }
 
     func testAddressChangesRequireLiveExactRowAndUnchangedRevision() throws {

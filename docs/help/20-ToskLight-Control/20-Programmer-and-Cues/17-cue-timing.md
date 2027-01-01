@@ -4,6 +4,10 @@ Open a Cuelist, then touch an In/Out Fade or Delay cell to enter its time. Out F
 
 Record a Cue master fade from the command line with `[REC][CUE][CUE] 4 [CUE] 2.1 [TIME] 3 [ENT]`. This stores Cue 2.1 in Cuelist 4 with a three-second In Fade. [Per-value TIME](01-command-line.md#recording-fade-and-delay-times) stores separate timing on each programmed value.
 
+## Color wheels
+
+On a head that uses only fixed wheel slots for color, a Color change jumps to the destination slot after any programmed delay. A general Cue fade, Programmer Fade or Preload GO fade will not sweep through intermediate colors. Store a per-value Color fade to request a timed transition. Continuously mixed color on LED and CMY heads still fades.
+
 ## Incoming and outgoing timing
 
 When moving from Cue 1 to Cue 2, **Cue 2's In Fade and In Delay** govern incoming changes. **Cue 1's Out Fade and Out Delay** govern decreasing or released Intensity. Editing Cue 2's Out timing changes what happens when you later leave Cue 2; it does not change the fall from Cue 1 into Cue 2. Other attributes use incoming timing.
@@ -16,7 +20,7 @@ Cue timing is the fallback for values without their own fade or delay. A stored 
 
 For a sequence Cue whose In Fade is zero, the desk's **Cue Fade** supplies the fallback. Explicit nonzero Cue In Fade remains its own time. Out Fade can link to the desk's **Release** master, and Out Delay can link to that Cue's effective **In Fade**. Linked cells show the source and current time. Returning to explicit timing restores the remembered explicit value. When Out timing has no independent value, it inherits the effective fade/delay fallback. Chasers use their single X-fade percentage timing.
 
-**Programmer Fade** controls programming transitions and supplies the GO-time transition for queued Programmer values in Preload. It does not globally override ordinary Cue playback. Preloaded playback actions keep explicit Cue timing; without explicit timing they use the Programmer Fade captured at Preload GO. See [Preload](12-preload.md).
+**Programmer Fade** controls programming transitions and supplies the GO-time transition for queued Programmer values in Preload. It does not globally override ordinary Cue playback. Preloaded playback actions keep explicit Cue timing; without explicit timing they use the Programmer Fade captured at Preload GO unless **Ignore Preload GO fade** is on for that playback. In that case the fallback is zero. See [Preload](12-preload.md).
 
 ## Choose when to advance
 

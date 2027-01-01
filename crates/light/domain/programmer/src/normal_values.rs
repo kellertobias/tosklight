@@ -12,6 +12,13 @@ pub struct NormalProgrammerValueTiming {
     pub delay_millis: Option<u64>,
 }
 
+/// A recalled Color can reach a wheel and an LED in the same live Group.
+/// Leave the Programmer Fade implicit so each head can choose its default
+/// when resolved. Direct input's explicit zero always remains immediate.
+pub fn preset_fade_millis(attribute: &AttributeKey, programmer_fade: u64) -> Option<u64> {
+    (programmer_fade == 0 || attribute != AttributeKey::color_ref()).then_some(programmer_fade)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum NormalProgrammerValueMutation {
     SetFixture {

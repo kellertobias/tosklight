@@ -107,7 +107,11 @@ pub(super) fn apply_command_preset(
         .programming
         .get(session.id)
         .and_then(|programmer| programmer.selection_expression);
-    let programmer_fade_millis = state.installation.configuration().programmer_fade_millis;
+    let programmer_fade_millis = if state.programming.direct_input() {
+        0
+    } else {
+        state.installation.configuration().programmer_fade_millis
+    };
     let live_group_targets = current_expression
         .as_ref()
         .map(light_programmer::SelectionExpression::live_group_owners)
@@ -280,7 +284,7 @@ fn apply_selected_fixture_values(
                     *fixture,
                     attribute.clone(),
                     value.clone(),
-                    Some(programmer_fade_millis),
+                    light_programmer::preset_fade_millis(attribute, programmer_fade_millis),
                     None,
                 );
             }
@@ -292,7 +296,7 @@ fn apply_selected_fixture_values(
                     *fixture,
                     attribute.clone(),
                     value.clone(),
-                    Some(programmer_fade_millis),
+                    light_programmer::preset_fade_millis(attribute, programmer_fade_millis),
                     None,
                 );
             }
@@ -311,7 +315,7 @@ fn apply_selected_fixture_values(
                         *fixture,
                         attribute.clone(),
                         value.clone(),
-                        Some(programmer_fade_millis),
+                        light_programmer::preset_fade_millis(attribute, programmer_fade_millis),
                         None,
                     );
                 }
@@ -334,7 +338,7 @@ fn apply_live_group_values(
                 group_id.clone(),
                 attribute.clone(),
                 value.clone(),
-                Some(programmer_fade_millis),
+                light_programmer::preset_fade_millis(attribute, programmer_fade_millis),
                 None,
             );
         }
@@ -347,7 +351,7 @@ fn apply_live_group_values(
                 group_id.clone(),
                 attribute.clone(),
                 value.clone(),
-                Some(programmer_fade_millis),
+                light_programmer::preset_fade_millis(attribute, programmer_fade_millis),
                 None,
             );
         }

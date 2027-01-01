@@ -15,6 +15,7 @@ pub(crate) struct ProfileProjectionIndex {
     /// Physical root or logical head owner to its root fixture and snapshot position.
     /// The first head wins for an owner shared by several heads, as in channel addressing.
     owners: HashMap<FixtureId, (FixtureId, usize)>,
+    wheel_only: HashSet<FixtureId>,
     pub(crate) physical: crate::physical_projection::PhysicalProjectionIndex,
     /// Color and Focus/Zoom native footprints per root fixture, compiled on the first native
     /// family installation that addresses the fixture in this generation (TL-548 C2).
@@ -63,6 +64,8 @@ impl ProfileProjectionIndex {
     pub(crate) fn compile(snapshot: &EngineSnapshot) -> Result<Self, EngineError> {
         let mut fixtures = HashMap::default();
         let mut owners = HashMap::default();
+        let mut wheels = HashSet::default();
+        let mut continuous = HashSet::default();
         for (index, fixture) in snapshot.fixtures.iter().enumerate() {
             let Some(mode) = profile_mode(fixture) else {
                 continue;
@@ -77,10 +80,40 @@ impl ProfileProjectionIndex {
                 owners
                     .entry(head.owner)
                     .or_insert((fixture.fixture_id, index));
+                for &index in &head.channel_indices {
+                    let key = &mode.channels[index].attribute;
+                    if key.0.strip_prefix("color.wheel").is_some_and(|suffix| {
+                        suffix.is_empty()
+                            || suffix
+                                .strip_prefix('.')
+                                .is_some_and(|n| n.parse::<u16>().is_ok())
+                    }) {
+                        wheels.insert(head.owner);
+                    } else if key.is_color_emitter()
+                        || matches!(key.0.as_ref(), "color.hue" | "color.saturation")
+                    {
+                        continuous.insert(head.owner);
+                    }
+                }
+                for system in mode
+                    .color_systems
+                    .iter()
+                    .filter(|s| s.head_id == head.head_id)
+                {
+                    match system.system {
+                        light_fixture::ColorSystem::DiscreteWheel { .. } => {
+                            wheels.insert(head.owner)
+                        }
+                        _ => continuous.insert(head.owner),
+                    };
+                }
             }
             fixtures.insert(fixture.fixture_id, plan);
         }
+        // A shared owner with an additive or subtractive engine still needs its fade.
+        wheels.retain(|id| !continuous.contains(id));
         Ok(Self {
+            wheel_only: wheels,
             family_footprints: fixtures
                 .keys()
                 .map(|id| (*id, Default::default()))
@@ -125,6 +158,10 @@ impl ProfileProjectionIndex {
     /// Root fixture and its snapshot position for a physical root or logical head owner.
     pub(crate) fn owner(&self, owner: FixtureId) -> Option<(FixtureId, usize)> {
         self.owners.get(&owner).copied()
+    }
+
+    pub(crate) fn wheel_only_color(&self, owner: FixtureId) -> bool {
+        self.wheel_only.contains(&owner)
     }
 }
 

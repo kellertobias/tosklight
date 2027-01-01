@@ -151,6 +151,9 @@ fn adjust_value(
         return Err("Expected a finite value".into());
     }
     let prefix = match attribute {
+        PhoneAttribute::WhiteBlend | PhoneAttribute::Temperature | PhoneAttribute::Duv => {
+            return focus::white_control(state, session, request_id, attribute, value, relative);
+        }
         PhoneAttribute::Fog | PhoneAttribute::Fan => {
             let name = if matches!(attribute, PhoneAttribute::Fog) {
                 "fog"

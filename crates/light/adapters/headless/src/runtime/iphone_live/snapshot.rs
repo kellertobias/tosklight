@@ -508,15 +508,15 @@ fn readouts(
                         engine.declared_default_family(snapshot, id, ProgrammingOwner::Color)?;
                     &default
                 };
-                focus::rgb(source)
+                focus::color_readouts(source)
             })
             .collect::<Vec<_>>();
-        for (index, name) in ["red", "green", "blue"].iter().enumerate() {
+        for (index, (name, range)) in focus::COLOR_FIELDS.iter().enumerate() {
             values.insert(
                 (*name).into(),
                 common(colors.iter().map(|rgb| Some(rgb.as_ref()?[index]))),
             );
-            ranges.insert((*name).into(), [0., 1.]);
+            ranges.insert((*name).into(), *range);
         }
     }
     let intensity = AttributeKey::intensity();

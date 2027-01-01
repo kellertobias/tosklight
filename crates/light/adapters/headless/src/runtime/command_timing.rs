@@ -3,11 +3,15 @@ use super::*;
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct CommandTiming {
     pub(super) fade: bool,
+    pub(super) inherited_fade: bool,
     pub(super) fade_millis: Option<u64>,
     pub(super) delay_millis: Option<u64>,
 }
 
 pub(super) fn programmer_value_timing(state: &AppState, timing: CommandTiming) -> CommandTiming {
+    if state.programming.direct_input() {
+        return CommandTiming::default();
+    }
     if timing.fade {
         return timing;
     }
@@ -17,6 +21,7 @@ pub(super) fn programmer_value_timing(state: &AppState, timing: CommandTiming) -
     }
     CommandTiming {
         fade: true,
+        inherited_fade: true,
         fade_millis: Some(configuration.programmer_fade_millis),
         ..timing
     }
@@ -35,20 +40,7 @@ pub(super) fn set_command_fixture_intensities(
             light_core::AttributeValue::Normalized(value),
         )
     });
-    if timing.fade {
-        state.programming.set_many_faded_with_timing(
-            session.id,
-            assignments,
-            timing.fade_millis,
-            timing.delay_millis,
-        );
-    } else {
-        state.programming.set_many_immediate_with_delay(
-            session.id,
-            assignments,
-            timing.delay_millis,
-        );
-    }
+    set_command_fixture_values(state, session, assignments, timing);
 }
 
 /// Apply arbitrary attribute values with the command's own timing.
@@ -67,6 +59,12 @@ pub(super) fn set_command_fixture_values(
     >,
     timing: CommandTiming,
 ) {
+    // AT (including the phone Dimmer) writes directly to the Programmer.
+    // Expose those edits under HIGH just as an encoder edit would.
+    let mut touched = Vec::new();
+    let assignments = assignments.into_iter().inspect(|(id, key, _)| {
+        touched.push((*id, key.clone()));
+    });
     if timing.fade {
         state.programming.set_many_faded_with_timing(
             session.id,
@@ -80,6 +78,16 @@ pub(super) fn set_command_fixture_values(
             assignments,
             timing.delay_millis,
         );
+    }
+    if state
+        .programming
+        .capture_mode(session.id)
+        .is_some_and(|mode| !mode.blind && !mode.preview)
+        && state
+            .highlight
+            .mark_explicit_fixture_attributes(session.desk.id, touched)
+    {
+        sync_highlight_output(state);
     }
 }
 

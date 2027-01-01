@@ -151,11 +151,6 @@ fn plan_with_positions_and_native_models(
     if selection.selected.is_empty() && live_groups.is_empty() {
         return Ok(Vec::new());
     }
-    let timing = NormalProgrammerValueTiming {
-        fade: true,
-        fade_millis: Some(fade_millis),
-        delay_millis: None,
-    };
     let mut planned = Vec::new();
     if live_groups.is_empty() {
         for attribute in sorted_attributes(&preset.universal_values) {
@@ -179,7 +174,7 @@ fn plan_with_positions_and_native_models(
                         .at_rank(rank)
                         .expect("selection rank compiled")
                         .clone(),
-                    timing,
+                    timing: recall_timing(attribute, fade_millis),
                 });
             }
         }
@@ -188,7 +183,7 @@ fn plan_with_positions_and_native_models(
     let mut sources = preset.values.keys().copied().collect::<Vec<_>>();
     sources.sort_by_key(|id| id.0);
     for fixture_id in sources {
-        append_fixture_values(&mut planned, preset, fixture_id, timing, &selected);
+        append_fixture_values(&mut planned, preset, fixture_id, fade_millis, &selected);
     }
     let mut ids = preset
         .group_values
@@ -235,12 +230,12 @@ fn plan_with_positions_and_native_models(
                     fixture_id,
                     attribute: attribute.clone(),
                     value,
-                    timing,
+                    timing: recall_timing(attribute, fade_millis),
                 });
             }
         }
     }
-    append_live_group_values(&mut planned, preset, &live_groups, timing);
+    append_live_group_values(&mut planned, preset, &live_groups, fade_millis);
     let mut planned = retain_last_address(planned);
     let order = selection
         .selected
@@ -473,11 +468,19 @@ fn live_group_targets(selection: &ProgrammerSelection) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn recall_timing(attribute: &AttributeKey, fade_millis: u64) -> NormalProgrammerValueTiming {
+    NormalProgrammerValueTiming {
+        fade: true,
+        fade_millis: light_programmer::preset_fade_millis(attribute, fade_millis),
+        delay_millis: None,
+    }
+}
+
 fn append_fixture_values(
     planned: &mut Vec<NormalProgrammerValueMutation>,
     preset: &Preset,
     fixture_id: FixtureId,
-    timing: NormalProgrammerValueTiming,
+    fade_millis: u64,
     selected: &HashSet<FixtureId>,
 ) {
     let Some(attributes) = preset.values.get(&fixture_id) else {
@@ -491,7 +494,7 @@ fn append_fixture_values(
             fixture_id,
             attribute: attribute.clone(),
             value: attributes[attribute].clone(),
-            timing,
+            timing: recall_timing(attribute, fade_millis),
         });
     }
 }
@@ -500,7 +503,7 @@ fn append_live_group_values(
     planned: &mut Vec<NormalProgrammerValueMutation>,
     preset: &Preset,
     live_groups: &[String],
-    timing: NormalProgrammerValueTiming,
+    fade_millis: u64,
 ) {
     for group_id in live_groups {
         for attribute in sorted_attributes(&preset.universal_values) {
@@ -508,7 +511,7 @@ fn append_live_group_values(
                 group_id: group_id.clone(),
                 attribute: attribute.clone(),
                 value: preset.universal_values[attribute].clone(),
-                timing,
+                timing: recall_timing(attribute, fade_millis),
             });
         }
         let Some(attributes) = preset.group_values.get(group_id) else {
@@ -519,7 +522,7 @@ fn append_live_group_values(
                 group_id: group_id.clone(),
                 attribute: attribute.clone(),
                 value: attributes[attribute].clone(),
-                timing,
+                timing: recall_timing(attribute, fade_millis),
             });
         }
     }

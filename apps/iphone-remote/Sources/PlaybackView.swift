@@ -144,6 +144,7 @@ struct TouchFader: View {
     let label: String
     let level: Double?
     let vertical: Bool
+    var format: (Double) -> String = { String(format: "%.0f%%", $0 * 100) }
     let send: (Double) -> Void
     @GestureState private var editing: Double?
     @State private var last = Date.distantPast
@@ -152,7 +153,7 @@ struct TouchFader: View {
     var body: some View {
         let value = editing ?? level
         let fraction = CGFloat(min(1, max(0, value ?? 0)))
-        let display = value.map { String(format: "%.0f%%", $0 * 100) } ?? "Mixed"
+        let display = value.map(format) ?? "Mixed"
         GeometryReader { geo in
             let width = max(1, geo.size.width - 12)
             let height = max(1, geo.size.height - 12)

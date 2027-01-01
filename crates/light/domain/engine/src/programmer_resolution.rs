@@ -465,19 +465,20 @@ impl ProgrammerValueResolver<'_, '_> {
             })
             .flatten()
             .map(|(value, _)| value);
-        let preload_start = matches!(
+        let preload = matches!(
             &source,
             ProgrammerTransitionSource::Preload | ProgrammerTransitionSource::PreloadGroup(_)
-        )
-        .then(|| {
-            let key = self
-                .addresser
-                .frame_address(value.fixture_id, &value.attribute)
-                .map(WinnerKey::Address)
-                .unwrap_or_else(|| WinnerKey::Name(value.fixture_id, value.attribute.clone()));
-            self.preload_starts.get(&key)
-        })
-        .flatten();
+        );
+        let preload_start = preload
+            .then(|| {
+                let key = self
+                    .addresser
+                    .frame_address(value.fixture_id, &value.attribute)
+                    .map(WinnerKey::Address)
+                    .unwrap_or_else(|| WinnerKey::Name(value.fixture_id, value.attribute.clone()));
+                self.preload_starts.get(&key)
+            })
+            .flatten();
         let underlying = preload_start
             .map(|start| &start.value)
             .or(group_color_underlay.as_ref())
@@ -498,7 +499,12 @@ impl ProgrammerValueResolver<'_, '_> {
         let snap = self
             .generation
             .attribute_is_snap(value.fixture_id, &value.attribute)
-            || light_playback::attribute_uses_snap_transition(&value.attribute);
+            || light_playback::attribute_uses_snap_transition(&value.attribute)
+            // Preload writes its GO fallback into fade_millis. Only an explicit
+            // live per-value fade should override a wheel's default instant switch.
+            || (value.attribute == *AttributeKey::color_ref()
+                && (preload || value.fade_millis.is_none())
+                && self.generation.wheel_only_color(value.fixture_id));
         let fixture_id = value.fixture_id;
         let attribute = value.attribute.clone();
         let underlay = self.underlay;

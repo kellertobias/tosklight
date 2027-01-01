@@ -420,6 +420,10 @@ impl RuntimeGeneration {
             .is_some_and(|attributes| attributes.contains(attribute))
     }
 
+    pub(crate) fn wheel_only_color(&self, owner: FixtureId) -> bool {
+        self.profile_projections.wheel_only_color(owner)
+    }
+
     pub(crate) fn default_value(
         &self,
         fixture_id: FixtureId,

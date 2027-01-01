@@ -148,7 +148,7 @@ struct ProfileHeadInputs<'v, 'a> {
     head_id: uuid::Uuid,
     output_highlighted: bool,
     legacy_raw_highlight: bool,
-    semantic_highlight_color: Option<HighlightColor>,
+    semantic_highlight_color: Option<HashMap<uuid::Uuid, u32>>,
     suppressed_highlight_attributes: HashSet<AttributeKey>,
     /// Read through the frame's row of this head; only the head's own writes are held here.
     values: HeadValueView<'v, 'a>,
@@ -592,22 +592,21 @@ fn apply_semantic_highlight(
             AttributeValue::Discrete("open".into()),
         );
     }
-    if let Some(color) = look.color
+    // The full head resolves color once. Fitted channels consume those same
+    // writes in resolve_channels, without solving the mix again per channel.
+    if written.is_none()
+        && let Some(color) = look.color
         && !is_highlight_attribute_suppressed(inputs, "color")
     {
-        let supported = !mode
+        let channels = mode
             .resolve_highlight_color(inputs.head_id, color)
-            .map_err(|error| EngineError::Invalid(error.to_string()))?
-            .is_empty();
-        if supported {
-            if let Some(written) = written.as_mut() {
-                written.push(AttributeKey::color());
-            }
+            .map_err(|error| EngineError::Invalid(error.to_string()))?;
+        if !channels.is_empty() {
             inputs.values.insert(
                 AttributeKey::color(),
                 AttributeValue::ColorXyz(color.to_xyz()),
             );
-            inputs.semantic_highlight_color = Some(color);
+            inputs.semantic_highlight_color = Some(channels);
         }
     }
     for (name, value) in [
@@ -733,16 +732,20 @@ fn resolve_requested_color(
     let Some(target) = target else {
         return Ok(());
     };
-    let resolved = match (inputs.semantic_highlight_color, model) {
-        (Some(color), _) => mode.resolve_highlight_color(inputs.head_id, color),
-        // Intent shows one chromaticity at the engine's full reach; Intensity does the dimming.
-        (None, ColorProgrammingModel::Intent) => {
-            Ok(mode.resolve_intent(inputs.head_id, target).channels)
-        }
-        (None, ColorProgrammingModel::Direct) => mode.resolve_color(inputs.head_id, target),
-    }
-    .map_err(|error| EngineError::Invalid(error.to_string()))?;
-    for (channel_id, raw) in resolved {
+    let ordinary;
+    let resolved = if let Some(channels) = &inputs.semantic_highlight_color {
+        channels
+    } else {
+        ordinary = match model {
+            // Intent shows one chromaticity at full reach. Intensity does the dimming.
+            ColorProgrammingModel::Intent => mode.resolve_intent(inputs.head_id, target).channels,
+            ColorProgrammingModel::Direct => mode
+                .resolve_color(inputs.head_id, target)
+                .map_err(|error| EngineError::Invalid(error.to_string()))?,
+        };
+        &ordinary
+    };
+    for (&channel_id, &raw) in resolved {
         let Some((channel_index, channel)) = mode
             .channels
             .iter()
@@ -764,7 +767,17 @@ fn resolve_requested_color(
         } else {
             inputs.values.contains_key(&channel.attribute)
         };
-        if present {
+        // Existing emitter/wheel values win over an ordinary color request. A
+        // temporary identification look wins over them unless the operator
+        // explicitly adjusted this channel while it was highlighted.
+        if inputs.semantic_highlight_color.is_some() {
+            if inputs
+                .suppressed_highlight_attributes
+                .contains(&channel.attribute)
+            {
+                continue;
+            }
+        } else if present {
             continue;
         }
         if channel.behavior != light_fixture::ChannelBehavior::Static
@@ -817,7 +830,25 @@ fn resolve_channels(
                     .native_channels
                     .and_then(|channels| channels[*channel_index].as_ref())
             });
+        // An identification look has already resolved its exact emitter or
+        // wheel channels for this head. Only those replace fitted Color data.
         let inputs = match native {
+            Some(native)
+                if context
+                    .inputs
+                    .semantic_highlight_color
+                    .as_ref()
+                    .is_some_and(|colors| colors.contains_key(&channel.id))
+                    && !native.frozen
+                    && native.family == Some(light_core::programming::ProgrammingOwner::Color)
+                    && context.options.control_loss_progress.is_none()
+                    && !context
+                        .inputs
+                        .suppressed_highlight_attributes
+                        .contains(&channel.attribute) =>
+            {
+                ChannelInputs::Head(context.inputs)
+            }
             Some(native) => {
                 match NativeChannelInputs::plain(&context, &mut overlays, *channel_index, native) {
                     Some(plain) => ChannelInputs::Native(plain),

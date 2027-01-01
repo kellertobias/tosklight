@@ -19,7 +19,7 @@ struct FocusView: View {
                 Spacer()
             } else {
                 if aim || lens {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 6) {
                         ForEach(["pan", "tilt"], id: \.self) { attribute in
                             if state.values.keys.contains(attribute) {
                                 Text("\(attribute.capitalized) \(readout(state.values[attribute] ?? nil, "°"))")
@@ -28,24 +28,28 @@ struct FocusView: View {
                         }
                         Spacer(minLength: 0)
                         Button("Fine ×0.1") { fine.toggle() }
-                            .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
+                            .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                            .frame(width: 76, height: 44)
                             .foregroundStyle(fine ? Color.black : Color.soft)
                             .background(fine ? Color.signal : Color.panel, in: RoundedRectangle(cornerRadius: 8))
                             .accessibilityValue(fine ? "On" : "Off")
+                        if state.hasColor {
+                            ColorSpecialButton(state: state, compact: true)
+                                .frame(width: 80)
+                                .id(state.selected).id(state.preload)
+                        }
                     }
                 }
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
-                        if state.hasColor || aim || lens {
+                        if aim {
+                            RatePad(state: state, fine: fine)
+                        } else if lens {
+                            BeamEditor(state: state, fine: fine)
+                        } else if color {
                             VStack(spacing: 8) {
-                                if state.hasColor { ColorSpecialButton(state: state) }
-                                if color {
-                                    FocusColorPicker(state: state)
-                                } else if aim {
-                                    RatePad(state: state, fine: fine)
-                                } else if lens {
-                                    BeamEditor(state: state, fine: fine)
-                                }
+                                ColorSpecialButton(state: state)
+                                FocusColorPicker(state: state)
                             }
                         }
                         if state.values.keys.contains("dimmer") {
@@ -75,31 +79,36 @@ struct FocusView: View {
 
 private struct ColorSpecialButton: View {
     let state: Snapshot
+    var compact = false
     @EnvironmentObject private var remote: Remote
     @State private var open = false
 
     var body: some View {
         Button { open = true } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: compact ? 4 : 8) {
                 if let r = state.values["red"] ?? nil, let g = state.values["green"] ?? nil,
                    let b = state.values["blue"] ?? nil {
                     RoundedRectangle(cornerRadius: 5).fill(Color(red: r, green: g, blue: b))
-                        .frame(width: 36, height: 26).overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.soft))
+                        .frame(width: compact ? 18 : 36, height: compact ? 18 : 26)
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.soft))
                 } else {
                     Image(systemName: "circle.lefthalf.filled")
                 }
                 Text("Color")
-                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption)
+                if !compact { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption) }
             }.lineLimit(1).minimumScaleFactor(0.75)
+                .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color.raised, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
         }
-        .buttonStyle(DeskButton())
+        .buttonStyle(.plain)
         .accessibilityLabel("Color special dialog")
         .fullScreenCover(isPresented: $open) {
             NavigationStack {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     SelectionLine(state: state)
-                    if let issue = remote.problem { Text(issue).font(.footnote).foregroundStyle(Color.amber) }
-                    FocusColorPicker(state: state)
+                    if let issue = remote.problem { Text(issue).font(.footnote).foregroundStyle(Color.amber).lineLimit(2) }
+                    FocusColorPicker(state: state, expanded: true)
                     HStack(spacing: 4) {
                         ForEach(0..<7, id: \.self) { index in
                             let point = PickerPoint(hue: Double(index) / 6, saturation: index == 6 ? 0 : 1)
@@ -139,67 +148,98 @@ private struct FocusFader: View {
 
 private struct FocusColorPicker: View {
     let state: Snapshot
+    var expanded = false
     @EnvironmentObject private var remote: Remote
     @GestureState private var editing: PickerPoint?
     @State private var last = Date.distantPast
     @State private var submitted: PickerPoint?
+    @State private var rememberedHue: Double = 0
 
     var body: some View {
-        let current = editing ?? PickerPoint(values: state.values)
+        let color = PickerPoint(values: state.values, previousHue: rememberedHue)
+        let current = editing ?? color
         VStack(spacing: 6) {
             GeometryReader { geo in
-                let size = geo.size
-                ZStack {
-                    LinearGradient(colors: (0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) },
-                                   startPoint: .leading, endPoint: .trailing)
-                    LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom)
-                    if let current {
-                        Circle().strokeBorder(.black, lineWidth: 4)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                            .frame(width: 24, height: 24)
-                            .position(x: max(12, min(size.width - 12, size.width * current.hue)),
-                                      y: max(12, min(size.height - 12, size.height * (1 - current.saturation))))
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .updating($editing) { drag, value, _ in value = PickerPoint(drag.location, in: size) }
-                    .onChanged { drag in
-                        if Date().timeIntervalSince(last) >= 1.0 / 30 {
-                            send(PickerPoint(drag.location, in: size))
-                        }
-                    }
-                    .onEnded { drag in
-                        let final = PickerPoint(drag.location, in: size)
-                        if submitted != final { send(final) }
-                        submitted = nil
-                        last = .distantPast
-                    })
-                .accessibilityLabel("Color picker")
-                .accessibilityHint("Hue increases to the right, saturation increases upwards.")
+                let diameter = max(1, min(geo.size.width, geo.size.height) - 12)
+                let size = CGSize(width: diameter, height: diameter)
+                wheel(current, size)
+                    .frame(width: diameter, height: diameter)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
                 Text(current.map { String(format: "Hue %.0f°", $0.hue * 360) } ?? "Mixed")
                     .accessibilityAdjustableAction { direction in
-                        send(PickerPoint(hue: (current?.hue ?? 0) + (direction == .increment ? 1 : -1) / 360,
-                                         saturation: current?.saturation ?? 1))
+                        let hue = (current?.hue ?? rememberedHue) + (direction == .increment ? 1 : -1) / 360
+                        send(PickerPoint(hue: hue - floor(hue), saturation: current?.saturation ?? 1))
                     }
                 Spacer(minLength: 4)
-                Text(current.map { String(format: "Sat %.0f%%", $0.saturation * 100) } ?? "Sat —")
-                    .accessibilityAdjustableAction { direction in
-                        send(PickerPoint(hue: current?.hue ?? 0,
-                                         saturation: (current?.saturation ?? 0) + (direction == .increment ? 0.01 : -0.01)))
-                    }
+                if let current {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(hue: current.hue, saturation: current.saturation, brightness: 1))
+                        .frame(width: 56, height: 18)
+                }
             }.font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+            TouchFader(label: "Saturation", level: current?.saturation, vertical: false) { amount in
+                send(PickerPoint(hue: current?.hue ?? rememberedHue, saturation: amount))
+            }.frame(height: 44)
+            if expanded {
+                ForEach(ColorFader.available(state)) { fader in
+                    TouchFader(label: fader.label, level: fader.fraction, vertical: false, format: fader.format) { amount in
+                        if let action = fader.action(state, fraction: amount) { dispatch(action) }
+                    }.frame(height: 44)
+                }
+            }
+        }
+        .onChange(of: color, initial: true) { _, point in
+            if let point, point.saturation > 0 { rememberedHue = point.hue }
         }
     }
 
+    private func wheel(_ current: PickerPoint?, _ size: CGSize) -> some View {
+        func point(_ drag: DragGesture.Value) -> PickerPoint {
+            PickerPoint(drag.location, in: size, previousHue: rememberedHue)
+        }
+        let spectrum = (0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) }
+        return ZStack {
+            Circle().fill(AngularGradient(colors: spectrum, center: .center, angle: .degrees(-90)))
+            Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center,
+                                         startRadius: 0, endRadius: size.width / 2))
+            if let current {
+                Circle().strokeBorder(.black, lineWidth: 4)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .frame(width: 20, height: 20)
+                    .position(current.position(in: size))
+            }
+        }
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .updating($editing) { drag, value, _ in value = point(drag) }
+            .onChanged { drag in
+                if Date().timeIntervalSince(last) >= 1.0 / 30 {
+                    let pick = point(drag)
+                    last = Date()
+                    submitted = pick
+                    send(pick)
+                }
+            }
+            .onEnded { drag in
+                let final = point(drag)
+                if submitted != final { send(final) }
+                submitted = nil
+                last = .distantPast
+            })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Color picker")
+        .accessibilityHint("Red at the top. Hue increases clockwise and saturation increases towards the edge.")
+    }
+
     private func send(_ point: PickerPoint) {
-        guard let action = point.action(state), remote.snapshot?.selected == state.selected,
-              remote.snapshot?.preload == state.preload else { return }
-        submitted = point
-        last = Date()
+        rememberedHue = point.hue
+        if let action = point.action(state) { dispatch(action) }
+    }
+
+    private func dispatch(_ action: Action) {
+        guard remote.snapshot?.selected == state.selected, remote.snapshot?.preload == state.preload else { return }
         remote.send(action)
     }
 }

@@ -96,7 +96,8 @@ pub trait HighlightPorts: Send + Sync {
     ) -> Result<(), ActionError>;
 
     /// Installs the complete Highlight/Low Light projection. The compatibility default keeps
-    /// existing adapters source-compatible until they adopt roles and attribute suppression.
+    /// existing adapters source-compatible. Those accepting only a list of
+    /// highlighted fixtures must never turn a Low Light entry into full HIGH.
     fn synchronize_output_layers(
         &self,
         context: &ActionContext,
@@ -106,6 +107,7 @@ pub trait HighlightPorts: Send + Sync {
             context,
             &layers
                 .iter()
+                .filter(|layer| layer.role == light_programmer::HighlightOutputRole::Highlight)
                 .map(|layer| layer.fixture_id)
                 .collect::<Vec<_>>(),
         )

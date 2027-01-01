@@ -27,23 +27,56 @@ class FocusTest {
         }
     }
 
-    @Test fun colorPlaneMatchesDeskHueAndSaturationWithoutChangingDimmer() {
+    @Test fun wheelIsClockwiseFromRedWithWhiteAtTheCenter() {
         val expected = listOf(
             DeskRgb(1f, 0f, 0f), DeskRgb(1f, 1f, 0f), DeskRgb(0f, 1f, 0f),
             DeskRgb(0f, 1f, 1f), DeskRgb(0f, 0f, 1f), DeskRgb(1f, 0f, 1f)
         )
         for ((i, color) in expected.withIndex()) {
-            val point = Offset(i / 6f, 0f)
-            assertEquals(color, DeskRgb.at(point))
+            val point = WheelPoint(i / 6f, 1f)
+            assertEquals(color, point.rgb())
             assertEquals(point, color.point())
             val action = color.action()
             assertEquals("color", action.getString("type"))
             assertEquals(color, DeskRgb.read(action))
             assertFalse(action.has("dimmer"))
+            assertFalse(action.has("white_blend"))
         }
-        assertEquals(DeskRgb(1f, .5f, .5f), DeskRgb.at(Offset(1f, .5f)))
-        assertEquals(DeskRgb(1f, 1f, 1f), DeskRgb.at(Offset(.7f, 1.4f)))
-        assertEquals(expected.first(), DeskRgb.at(Offset(-1f, -.3f)))
-        assertEquals(Offset(0f, 1f), DeskRgb(0f, 0f, 0f).point())
+        assertEquals(expected.first(), WheelPoint.at(Offset(0f, -100f), 100f, 0f).rgb())
+        assertEquals(WheelPoint(.25f, .5f), WheelPoint.at(Offset(50f, 0f), 100f, 0f))
+        assertEquals(WheelPoint(.5f, 1f), WheelPoint.at(Offset(0f, 200f), 100f, 0f))
+        assertEquals(WheelPoint(.75f, 1f), WheelPoint.at(Offset(-100f, 0f), 100f, 0f))
+        assertEquals(WheelPoint(.7f, 0f), WheelPoint.at(Offset.Zero, 100f, .7f))
+        val white = DeskRgb(1f, 1f, 1f)
+        assertEquals(white, WheelPoint.at(Offset.Zero, 100f, .7f).rgb())
+        val neutral = white.point(.5f)
+        assertEquals(DeskRgb(.5f, 1f, 1f), neutral.copy(saturation = .5f).rgb())
+        assertEquals(WheelPoint(0f, 0f), DeskRgb(0f, 0f, 0f).point())
+        val marker = WheelPoint(.875f, .67f)
+        val recovered = WheelPoint.at(marker.offset(80f), 80f, 0f)
+        assertEquals(marker.hue, recovered.hue, .0001f)
+        assertEquals(marker.saturation, recovered.saturation, .0001f)
+    }
+
+    @Test fun whiteControlsAreOptionalUseDeskUnitsAndPreserveMixedReadouts() {
+        val values = JSONObject("""{"white_blend":null,"duv":0,"temperature":4000}""")
+        val ranges = JSONObject("""{"temperature":[2000,10000],"duv":[0,0]}""")
+        assertTrue(ColorChannel.available(JSONObject(), ranges).isEmpty())
+        val controls = ColorChannel.available(values, ranges)
+        assertEquals(listOf("white_blend", "temperature", "duv"), controls.map { it.key })
+        val (blend, temperature, duv) = controls
+        assertNull(blend.level(values))
+        assertEquals(.25f, temperature.level(values)!!, 0f)
+        assertEquals(.5f, duv.level(values)!!, 0f)
+        assertEquals("4000 K", temperature.display(.25f))
+        assertEquals(2000.0, temperature.amount(-.2f), 0.0)
+        assertEquals(10000.0, temperature.amount(1.1f), 0.0)
+        for ((channel, expected) in controls.zip(listOf(25.0, 4000.0, -.015))) {
+            val change = channel.action(.25f)
+            assertEquals("value", change.getString("type"))
+            assertEquals(channel.key, change.getString("attribute"))
+            assertFalse(change.getBoolean("relative"))
+            assertEquals(expected, change.getDouble("value"), .000001)
+        }
     }
 }

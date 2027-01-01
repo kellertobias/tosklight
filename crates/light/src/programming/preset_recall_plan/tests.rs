@@ -38,6 +38,22 @@ fn a_universal_colour_reaches_selected_fixtures_the_preset_never_named() {
         0,
     )
     .unwrap();
+    assert!(
+        planned
+            .iter()
+            .all(|edit| timing(edit).unwrap().fade_millis == Some(0))
+    );
+    let inherited = plan(
+        &selection(vec![named, unnamed]),
+        &preset,
+        &HashMap::new(),
+        2_000,
+    )
+    .unwrap();
+    assert!(inherited.iter().all(|edit| {
+        let timing = timing(edit).unwrap();
+        timing.fade && timing.fade_millis.is_none()
+    }));
     assert_eq!(
         fixture_writes(&planned),
         vec![

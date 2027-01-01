@@ -13,6 +13,15 @@ impl FixtureMode {
         head_id: Uuid,
         color: HighlightColor,
     ) -> Result<HashMap<Uuid, u32>, ProfileError> {
+        // As with Color Intent, profiles without a declared system can still
+        // identify a lamp through the color channels on this specific head.
+        if !self
+            .color_systems
+            .iter()
+            .any(|system| system.head_id == head_id)
+        {
+            return Ok(self.resolve_intent(head_id, color.to_xyz()).channels);
+        }
         if let Some(ColorSystem::DiscreteWheel { channel_id, slots }) = self
             .color_systems
             .iter()

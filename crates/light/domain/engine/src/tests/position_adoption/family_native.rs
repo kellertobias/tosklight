@@ -484,6 +484,23 @@ fn masters_and_blackout_leave_native_colour_writes_and_highlight_replaces_them()
         );
     }
     assert_eq!(&highlighted.universes[&1][39..43], &[10, 20, 30, 40]);
+    rig.engine
+        .set_highlight_layers([light_programmer::HighlightOutputLayer {
+            fixture_id: rig.wash.fixture_id,
+            role: light_programmer::HighlightOutputRole::LowLight,
+            suppressed_attributes: Default::default(),
+        }]);
+    let low = render(Default::default());
+    for start in [19, 29] {
+        let channels = wash(&low, start);
+        assert_eq!(channels[0], 26);
+        assert!(
+            channels[3] > channels[1] && channels[3] > channels[2],
+            "{channels:?}"
+        );
+        assert_eq!(channels[4..], [77, 33], "leave Focus and Zoom alone");
+    }
+    assert_eq!(&low.universes[&1][39..43], &[10, 20, 30, 40]);
     rig.engine.clear_highlighted_fixtures();
     assert_eq!(
         wash(&render(Default::default()), 19)[1..],

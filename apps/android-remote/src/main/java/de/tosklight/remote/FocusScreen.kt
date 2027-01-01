@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,20 +31,20 @@ internal fun changeValue(attribute: String, amount: Double, relative: Boolean) =
     JSONObject().put("type", "value").put("attribute", attribute)
         .put("value", amount).put("relative", relative)
 
-/** PositionDialog uses independent squared axes after the shared circular travel limit. */
+/** Limit diagonal travel first, then ease each axis independently near the dead zone. */
 internal fun aimChanges(x: Float, y: Float, elapsedMs: Long, fine: Boolean): List<JSONObject> {
     val radius = hypot(x, y).coerceAtLeast(1f)
     val seconds = elapsedMs.coerceIn(0, 50) / 1000.0 * if (fine) 0.1 else 1.0
     fun axis(v: Float): Double {
         val normalized = v / radius
         val speed = ((abs(normalized) - .08) / .92).coerceAtLeast(0.0)
-        return sign(normalized) * speed * speed * seconds
+        return sign(normalized) * speed.pow(4) * seconds
     }
     val pan = axis(x) * 120
     val tilt = axis(-y) * 90
     return buildList {
-        if (abs(pan) >= 0.001) add(changeValue("pan", pan, true))
-        if (abs(tilt) >= 0.001) add(changeValue("tilt", tilt, true))
+        if (abs(pan) >= 0.0001) add(changeValue("pan", pan, true))
+        if (abs(tilt) >= 0.0001) add(changeValue("tilt", tilt, true))
     }
 }
 
@@ -70,13 +72,25 @@ fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
                 Text(if (selected.isEmpty()) "Choose fixtures or a group in Select."
                      else "No adjustable attributes for this selection.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else key(selected, snapshot.optBoolean("preload")) {
+        } else key(snapshot.optString("show_id"), selected, snapshot.optBoolean("preload")) {
+            val picker = rememberFocusColor(values, ranges, send)
             if (diagram) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (values.has("pan")) Text("Pan " + displayValue(values.readout("pan"), "°"), fontSize = 14.sp)
-                    if (values.has("tilt")) Text("Tilt " + displayValue(values.readout("tilt"), "°"), fontSize = 14.sp)
-                    Spacer(Modifier.weight(1f))
-                    FilterChip(selected = fine, onClick = { fine = !fine }, label = { Text("Fine ×0.1") })
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (axis in listOf("pan", "tilt")) if (values.has(axis)) {
+                            BasicText(axis.replaceFirstChar { it.uppercase() } + " " + displayValue(values.readout(axis), "°"),
+                                modifier = Modifier.weight(1f), maxLines = 1,
+                                style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
+                        }
+                    }
+                    val colors = MaterialTheme.colorScheme
+                    DeskButton("Fine ×0.1", Modifier.width(78.dp), singleLine = true,
+                        fill = if (fine) colors.primary else colors.surfaceVariant,
+                        ink = if (fine) colors.onPrimary else colors.onSurface,
+                        description = if (fine) "Fine ×0.1 on" else "Fine ×0.1 off") { fine = !fine }
+                    if (color) ColorButton(picker, Modifier.width(80.dp))
                 }
             }
             Row(Modifier.fillMaxWidth().weight(if (aim && beam) 1.25f else 1f),
@@ -93,18 +107,14 @@ fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
                     BeamDiagram(Modifier.weight(1f).fillMaxHeight(), values, ranges, fine, send)
                 }
                 if (diagram) {
-                    if (color || "dimmer" in levels) Column(
-                        Modifier.width(80.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-                    ) {
-                        if (color) ColorButton(values, Modifier.fillMaxWidth(), send)
-                        if ("dimmer" in levels) LevelFader("dimmer", values, Modifier.fillMaxWidth().weight(1f), send)
+                    if ("dimmer" in levels) {
+                        LevelFader("dimmer", values, Modifier.width(80.dp).fillMaxHeight(), send)
                     }
                 } else {
                     if (color) {
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ColorButton(values, Modifier.fillMaxWidth(), send)
-                            InlineColor(values, send)
+                            ColorButton(picker, Modifier.fillMaxWidth())
+                            InlineColor(picker)
                         }
                     }
                     for (attribute in levels) key(attribute) {

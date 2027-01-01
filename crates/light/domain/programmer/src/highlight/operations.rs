@@ -182,18 +182,27 @@ pub(super) fn output_layers(operator: &OperatorState) -> Vec<HighlightOutputLaye
         .remembered
         .iter()
         .copied()
-        .map(|fixture_id| HighlightOutputLayer {
-            fixture_id,
-            role: if !operator.stepping || operator.active_fixture == Some(fixture_id) {
-                HighlightOutputRole::Highlight
-            } else {
-                HighlightOutputRole::LowLight
-            },
-            suppressed_attributes: operator
-                .explicit_attributes
-                .get(&fixture_id)
-                .cloned()
-                .unwrap_or_default(),
+        .map(|fixture_id| {
+            let focused = !operator.stepping || operator.active_fixture == Some(fixture_id);
+            HighlightOutputLayer {
+                fixture_id,
+                role: if focused {
+                    HighlightOutputRole::Highlight
+                } else {
+                    HighlightOutputRole::LowLight
+                },
+                // Edits are visible while focused. Keep them for the next visit,
+                // but never let them punch through Low Light on the way past.
+                suppressed_attributes: if focused {
+                    operator
+                        .explicit_attributes
+                        .get(&fixture_id)
+                        .cloned()
+                        .unwrap_or_default()
+                } else {
+                    Default::default()
+                },
+            }
         })
         .collect()
 }

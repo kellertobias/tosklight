@@ -87,6 +87,9 @@ pub enum PhoneAttribute {
     Focus,
     Zoom,
     Dimmer,
+    WhiteBlend,
+    Temperature,
+    Duv,
     Fog,
     Fan,
 }
