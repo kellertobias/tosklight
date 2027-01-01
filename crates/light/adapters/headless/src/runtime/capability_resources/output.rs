@@ -836,6 +836,10 @@ impl OutputResource {
         &self,
         surface_id: &str,
     ) -> Result<light_engine::EnginePlaybackOutcome, String> {
+        self.control
+            .lock()
+            .grand_master_flashes
+            .retain(|source| source.surface_id != surface_id);
         self.engine.cancel_group_flash_surface(surface_id);
         self.execute_playback(EnginePlaybackCommand::CancelControlSurface(
             surface_id.into(),

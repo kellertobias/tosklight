@@ -158,7 +158,7 @@ pub(super) struct ControlUiAssets;
 pub(super) struct OutputControl {
     pub(super) options: RenderOptions,
     pub(super) revision: u64,
-    pub(super) grand_master_flash: bool,
+    pub(super) grand_master_flashes: HashSet<light_playback::PlaybackControlSource>,
     // Legacy transition setter, retained until activation routes use owned leases.
     pub(super) hold: bool,
     pub(super) transitions: Vec<OutputTransitionOverlay>,
@@ -294,10 +294,10 @@ impl OutputControl {
             .filter_map(|overlay| overlay.fade_gain)
             .product();
         RenderOptions {
-            grand_master: (if self.grand_master_flash {
-                1.0
-            } else {
+            grand_master: (if self.grand_master_flashes.is_empty() {
                 self.options.grand_master
+            } else {
+                1.0
             }) * fade_gain,
             blackout: self.options.blackout
                 || self.transitions.iter().any(|overlay| overlay.blackout),

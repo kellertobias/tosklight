@@ -1,4 +1,4 @@
-//! Compact, paired iPhone views of the desk. A request is one live gesture and is never replayed.
+//! Compact, paired phone views of the desk. A request is one live gesture and is never replayed.
 use super::preset_recording::PresetRecordingFamily;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,18 @@ pub enum PhoneAction {
         value: f32,
         #[serde(default)]
         relative: bool,
+    },
+    PlaybackButton {
+        page: u8,
+        slot: u16,
+        number: u8,
+        pressed: bool,
+    },
+    PlaybackFader {
+        page: u8,
+        slot: u16,
+        number: u8,
+        value: f32,
     },
     Playback {
         page: u8,
@@ -101,12 +113,28 @@ pub struct PhonePreset {
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct PhoneButton {
+    pub number: u8,
+    pub label: String,
+    pub momentary: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
+pub struct PhoneFader {
+    pub number: u8,
+    pub label: String,
+    pub value: f32,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize, TS)]
 pub struct PhonePlayback {
     pub page: u8,
     pub slot: u16,
     pub name: String,
     pub active: bool,
     pub actions: Vec<PhonePlaybackAction>,
+    pub buttons: Vec<PhoneButton>,
+    pub faders: Vec<PhoneFader>,
 }
 
 /// Identify the logical fixture only if its displayed DMX block still matches.
@@ -135,6 +163,8 @@ pub enum PhoneServerMessage {
         presets: Vec<PhonePreset>,
         playbacks: Vec<PhonePlayback>,
         selected: Vec<u32>,
+        selected_groups: Vec<u32>,
+        selected_fixture_count: u32,
         address_highlight: PhoneAddressHighlight,
         command: String,
         values: BTreeMap<String, Option<f32>>,
@@ -145,7 +175,12 @@ pub enum PhoneServerMessage {
     /// Complete controls when the patch and pool lists are unchanged on this socket.
     State {
         show_id: Uuid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional = nullable)]
+        playbacks: Option<Vec<PhonePlayback>>,
         selected: Vec<u32>,
+        selected_groups: Vec<u32>,
+        selected_fixture_count: u32,
         address_highlight: PhoneAddressHighlight,
         command: String,
         values: BTreeMap<String, Option<f32>>,

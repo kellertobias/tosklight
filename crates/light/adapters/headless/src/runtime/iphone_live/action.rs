@@ -15,6 +15,7 @@ pub(super) async fn dispatch(
     state: &AppState,
     session: &Session,
     frame: PhoneActionFrame,
+    surface: &held::Surface,
 ) -> Result<(), String> {
     // Pin the show through target resolution AND dispatch. A tap already in flight must
     // never operate on a different show's fixture, preset or playback with the same number.
@@ -24,7 +25,21 @@ pub(super) async fn dispatch(
     }
     check_session(state, session)?;
     let value_edit = matches!(frame.action, PhoneAction::Value { .. });
-    let action = match resolve(state, session, frame.action, &frame.request_id)? {
+    let release = match frame.action {
+        PhoneAction::PlaybackButton {
+            page,
+            slot,
+            number,
+            pressed: false,
+        } => {
+            if surface.reassigned() {
+                return Err("The held playback has been reassigned.".into());
+            }
+            Some((page, slot, number))
+        }
+        _ => None,
+    };
+    let action = match resolve(state, session, frame.action, &frame.request_id, surface)? {
         Gesture::AddressHighlight(request) => {
             let state = state.clone();
             let session = session.clone();
@@ -53,18 +68,19 @@ pub(super) async fn dispatch(
         }
         Gesture::Live(action) => action,
     };
-    let response = ws_dispatch::dispatch_live_action_live(
-        state,
-        session,
-        LiveActionFrame {
-            message_type: LiveActionMessageType::Action,
-            protocol_version: 2,
-            request_id: frame.request_id,
-            session_id: session.id.0,
-            action,
-        },
-    )
-    .await;
+    let request = LiveActionFrame {
+        message_type: LiveActionMessageType::Action,
+        protocol_version: 2,
+        request_id: frame.request_id,
+        session_id: session.id.0,
+        action,
+    };
+    let response = if matches!(request.action, LiveAction::Playback(_)) {
+        ws_dispatch::dispatch_live_action_on_socket(state, session, request, Some(&surface.socket))
+            .await
+    } else {
+        ws_dispatch::dispatch_live_action_live(state, session, request).await
+    };
     if !response.ok {
         return Err(response.error.unwrap_or_else(|| "Action failed".into()));
     }
@@ -84,6 +100,9 @@ pub(super) async fn dispatch(
         if value_edit && payload["applied"] == 0 {
             return Err("No selected fixture supports this adjustment.".into());
         }
+    }
+    if let Some(key) = release {
+        surface.release(key);
     }
     Ok(())
 }
@@ -111,6 +130,7 @@ fn resolve(
     session: &Session,
     action: PhoneAction,
     request_id: &str,
+    surface: &held::Surface,
 ) -> Result<Gesture, String> {
     match action {
         PhoneAction::AddressHighlight(request) => {
@@ -143,42 +163,7 @@ fn resolve(
         | PhoneAction::Group { id: 0, .. }
         | PhoneAction::Preset { id: 0, .. } => Err("Numbers start at 1".into()),
         PhoneAction::Fixture { id, add, remove } => {
-            let snapshot = state.output.snapshot();
-            let fixture = command_parse::fixture_by_number(&snapshot.fixtures, id)
-                .ok_or_else(|| format!("Fixture {id} does not exist"))?;
-            if !remove {
-                return execute(if add {
-                    format!("+ {id}")
-                } else {
-                    format!("FIXTURE {id}")
-                })
-                .map(Gesture::Live);
-            }
-            let selection = state
-                .programming
-                .selection(session.id)
-                .ok_or("No selection")?;
-            let fixtures = selection
-                .selected
-                .iter()
-                .filter(|&&other| {
-                    other != fixture.fixture_id
-                        && !fixture
-                            .logical_heads
-                            .iter()
-                            .any(|head| head.fixture_id == other)
-                })
-                .map(|id| id.0)
-                .collect();
-            Ok(LiveAction::ProgrammingSelection(
-                ProgrammingSelectionActionRequest {
-                    request_id: request_id.into(),
-                    action: ProgrammingSelectionAction::Replace {
-                        fixtures,
-                        expected_revision: selection.revision,
-                    },
-                },
-            ))
+            fixture_action(state, session, id, add, remove, request_id)
         }
         PhoneAction::Group { id, add } => execute(if add {
             format!("+ GROUP {id}")
@@ -220,38 +205,143 @@ fn resolve(
             } else {
                 value.abs().to_string()
             };
-            execute(format!("{prefix} {number}"))
+            // Bare dotted numbers after AT are preset addresses. Preserve the
+            // fractional percentage reported by both touch faders.
+            let unit = if matches!(attribute, PhoneAttribute::Dimmer) {
+                "%"
+            } else {
+                ""
+            };
+            execute(format!("{prefix} {number}{unit}"))
         }
-        PhoneAction::Playback { page, slot, action } => {
-            light_playback::PlaybackAddress::new(page, slot)?;
-            let snapshot = state.output.snapshot();
-            let definition = snapshot
-                .playback_pages
-                .iter()
-                .find(|candidate| candidate.number == page)
-                .and_then(|page| page.assignments.get(&slot))
-                .ok_or("Playback is no longer assigned.")?;
-            if !playback_actions(&definition.target).contains(&action) {
-                return Err("This playback does not support that action.".into());
+        PhoneAction::PlaybackButton {
+            page,
+            slot,
+            number,
+            pressed,
+        } => playback(state, surface, page, slot, |definition| {
+            let button = controls::button(definition, number)
+                .ok_or("This playback button is no longer available.")?;
+            if !pressed && !button.momentary {
+                return Err("Only Flash and Swap buttons take a release.".into());
             }
-            Ok(LiveAction::Playback(playback::PlaybackActionRequest {
-                address: playback::PlaybackAddress::Playback {
-                    page,
-                    position: slot,
+            if pressed && button.momentary {
+                surface.press((page, slot, number), &definition.target, button);
+            }
+            Ok((
+                u16::from(number),
+                playback::PlaybackAction::ConfiguredButton { number, pressed },
+            ))
+        }),
+        PhoneAction::PlaybackFader {
+            page,
+            slot,
+            number,
+            value,
+        } => playback(state, surface, page, slot, |definition| {
+            controls::fader(definition, number)
+                .ok_or("This playback fader is no longer available.")?;
+            if !(0.0..=1.0).contains(&value) {
+                return Err("Fader levels must be within 0–1.".into());
+            }
+            Ok((
+                6 + u16::from(number),
+                playback::PlaybackAction::ConfiguredFaderAbsolute {
+                    number,
+                    level: value,
                 },
-                action: match action {
-                    PhonePlaybackAction::Go => playback::PlaybackAction::Go { pressed: true },
-                    PhonePlaybackAction::On => playback::PlaybackAction::On { pressed: true },
-                    PhonePlaybackAction::Off => playback::PlaybackAction::Off { pressed: true },
-                },
-                control_source: playback::PlaybackControlSource {
-                    surface_id: "iphone".into(),
-                    control_id: slot,
-                },
-            }))
+            ))
+        }),
+        PhoneAction::Playback { page, slot, action } => {
+            playback(state, surface, page, slot, |definition| {
+                if !playback_actions(&definition.target).contains(&action) {
+                    return Err("This playback does not support that action.".into());
+                }
+                Ok((
+                    0,
+                    match action {
+                        PhonePlaybackAction::Go => playback::PlaybackAction::Go { pressed: true },
+                        PhonePlaybackAction::On => playback::PlaybackAction::On { pressed: true },
+                        PhonePlaybackAction::Off => playback::PlaybackAction::Off { pressed: true },
+                    },
+                ))
+            })
         }
     }
     .map(Gesture::Live)
+}
+
+fn fixture_action(
+    state: &AppState,
+    session: &Session,
+    id: u32,
+    add: bool,
+    remove: bool,
+    request_id: &str,
+) -> Result<LiveAction, String> {
+    let snapshot = state.output.snapshot();
+    let fixture = command_parse::fixture_by_number(&snapshot.fixtures, id)
+        .ok_or_else(|| format!("Fixture {id} does not exist"))?;
+    if !remove {
+        return execute(if add {
+            format!("+ {id}")
+        } else {
+            format!("FIXTURE {id}")
+        });
+    }
+    let selection = state
+        .programming
+        .selection(session.id)
+        .ok_or("No selection")?;
+    let fixtures = selection
+        .selected
+        .iter()
+        .filter(|&&other| {
+            other != fixture.fixture_id
+                && !fixture
+                    .logical_heads
+                    .iter()
+                    .any(|head| head.fixture_id == other)
+        })
+        .map(|id| id.0)
+        .collect();
+    Ok(LiveAction::ProgrammingSelection(
+        ProgrammingSelectionActionRequest {
+            request_id: request_id.into(),
+            action: ProgrammingSelectionAction::Replace {
+                fixtures,
+                expected_revision: selection.revision,
+            },
+        },
+    ))
+}
+
+fn playback(
+    state: &AppState,
+    surface: &held::Surface,
+    page: u8,
+    slot: u16,
+    resolve: impl FnOnce(
+        &light_playback::PlaybackDefinition,
+    ) -> Result<(u16, playback::PlaybackAction), String>,
+) -> Result<LiveAction, String> {
+    light_playback::PlaybackAddress::new(page, slot)?;
+    let snapshot = state.output.snapshot();
+    let definition = snapshot
+        .playback_pages
+        .iter()
+        .find(|candidate| candidate.number == page)
+        .and_then(|page| page.assignments.get(&slot))
+        .ok_or("Playback is no longer assigned.")?;
+    let (control, action) = resolve(definition)?;
+    Ok(LiveAction::Playback(playback::PlaybackActionRequest {
+        address: playback::PlaybackAddress::Playback {
+            page,
+            position: slot,
+        },
+        action,
+        control_source: surface.source(page, slot, control),
+    }))
 }
 
 fn keypad(key: &str) -> Result<CommandKey, String> {

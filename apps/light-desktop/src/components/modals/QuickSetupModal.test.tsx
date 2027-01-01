@@ -224,11 +224,11 @@ describe("QuickSetupModal show workflows", () => {
 			? { ...empty, invitationId: id, qr: "private-invitation", expiresAt: Date.now() + 120000 } : empty);
 		const view = render(<QuickSetupModal />);
 		expect(remote.snapshot).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("button", { name: "iPhone Remote" }));
-		const pair = await screen.findByRole("button", { name: "Pair iPhone" });
+		fireEvent.click(screen.getByRole("button", { name: "Connect Remote" }));
+		const pair = await screen.findByRole("button", { name: "Pair Remote" });
 		expect(remote.update).not.toHaveBeenCalled();
 		fireEvent.click(pair);
-		expect(await screen.findByRole("img", { name: "iPhone pairing code" })).toBeVisible();
+		expect(await screen.findByRole("img", { name: "Remote pairing code" })).toBeVisible();
 		const id = remote.update.mock.calls[0][1];
 		expect(remote.update).toHaveBeenCalledWith({ type: "open" }, id);
 		expect(document.body.innerHTML).not.toContain("private-invitation");
@@ -237,7 +237,7 @@ describe("QuickSetupModal show workflows", () => {
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(signal.aborted).toBe(true);
 		await waitFor(() => expect(remote.update).toHaveBeenLastCalledWith({ type: "cancel", id }));
-		expect(screen.queryByRole("dialog", { name: "iPhone Remote" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Connect Remote" })).toBeNull();
 		expect(screen.getByRole("dialog", { name: "Show" })).toBeVisible();
 		view.unmount();
 		await waitFor(() => expect(mocks.server.networkShowMenu.announce).toHaveBeenLastCalledWith(expect.any(String), false));

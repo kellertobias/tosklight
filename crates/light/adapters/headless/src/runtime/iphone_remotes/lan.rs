@@ -12,7 +12,7 @@ pub(super) fn secret() -> Result<String, ApiError> {
     let mut bytes = [0; 32];
     rand::rngs::OsRng
         .try_fill_bytes(&mut bytes)
-        .map_err(|_| ApiError::unavailable("Cannot generate a secure iPhone invitation."))?;
+        .map_err(|_| ApiError::unavailable("Cannot generate a secure pairing invitation."))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
@@ -65,7 +65,7 @@ impl Gateway {
             let listener = match TcpListener::bind((ip, self.port())) {
                 Ok(listener) => listener,
                 Err(error) => {
-                    tracing::warn!(%ip,%error,"cannot offer iPhone connections on this interface");
+                    tracing::warn!(%ip,%error,"cannot offer remote connections on this interface");
                     continue;
                 }
             };
@@ -157,7 +157,7 @@ async fn pair(
         Ok(no_store(response))
     })
     .await
-    .map_err(|_| ApiError::unavailable("Cannot pair the iPhone. Try a new code."))?
+    .map_err(|_| ApiError::unavailable("Cannot pair the phone. Try a new code."))?
 }
 
 impl Registry {
@@ -214,7 +214,7 @@ impl Registry {
         });
         if let Err(error) = identity.save(&path(state)) {
             identity.devices.pop();
-            tracing::warn!(%error, "could not save the iPhone connection");
+            tracing::warn!(%error, "could not save the remote connection");
             return Err(ApiError::unavailable(
                 "Could not save this phone. Check desk storage.",
             ));
@@ -248,7 +248,7 @@ impl Registry {
                     .iter()
                     .find(|x| bool::from(x.token_hash.ct_eq(&hash)))
             })
-            .ok_or_else(|| ApiError::unauthorized("Pair this iPhone in Show."))?;
+            .ok_or_else(|| ApiError::unauthorized("Pair this phone in Show."))?;
         let cancel = state.lifecycle.child_cancellation();
         if let Some(previous) = self.phones.insert(device.device.id, cancel.clone()) {
             previous.cancel();
@@ -266,7 +266,7 @@ async fn live(
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .ok_or_else(|| ApiError::unauthorized("Missing iPhone credential."))?;
+        .ok_or_else(|| ApiError::unauthorized("Missing remote credential."))?;
     let gateway = &state.iphone_remotes.0;
     let cancel = gateway.state.lock().authenticate_phone(&state, token)?;
     Ok(crate::runtime::iphone_live::upgrade(state, ws, cancel))

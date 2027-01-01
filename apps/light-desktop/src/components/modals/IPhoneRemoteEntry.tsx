@@ -115,7 +115,7 @@ function PairingCode({ qr, expiresAt }: { qr: string; expiresAt: number }) {
 	if (seconds <= 0) return <p role="status">Code expired. Cancel and request a new code.</p>;
 	return (
 		<div className="iphone-pair-code">
-			<QRCodeSVG value={qr} size={292} marginSize={4} level="M" role="img" aria-label="iPhone pairing code" />
+			<QRCodeSVG value={qr} size={292} marginSize={4} level="M" role="img" aria-label="Remote pairing code" />
 			<div>
 				<strong>Scan in ToskLight Remote</strong>
 				<p>Join the desk’s Wi-Fi and choose “Scan pairing code”. Allow camera and local network access when prompted.</p>
@@ -130,7 +130,7 @@ function IPhoneRemoteDialog({ remote, onClose }: { remote: IPhoneRemotes; onClos
 	const [confirm, setConfirm] = useState<string>();
 	const invitation = status?.invitationId;
 	return (
-		<ModalFrame title="iPhone Remote" ariaLabel="iPhone Remote" closeLabel="Close iPhone Remote"
+		<ModalFrame title="Connect Remote" ariaLabel="Connect Remote" closeLabel="Close remote pairing"
 			dialogClassName="iphone-remote-dialog" bodyClassName="iphone-remote-body" onClose={onClose}>
 			{problem && (
 				<ErrorAlert role="alert" copyText={problem}>
@@ -138,13 +138,13 @@ function IPhoneRemoteDialog({ remote, onClose }: { remote: IPhoneRemotes; onClos
 					<Button disabled={busy} onClick={retry}>Retry</Button>
 				</ErrorAlert>
 			)}
-			{busy && <p role="status">{status ? "Updating access…" : "Loading paired iPhones…"}</p>}
+			{busy && <p role="status">{status ? "Updating access…" : "Loading paired remotes…"}</p>}
 			{notice && <p role="status">{notice}</p>}
 			{status && <>
 				{status.qr && status.expiresAt ? (
 					<PairingCode qr={status.qr} expiresAt={status.expiresAt} />
 				) : (
-					<p>A paired iPhone can change the live show and trigger playbacks. Only pair trusted phones on the lighting network.</p>
+					<p>A paired remote can change the live show and trigger playbacks. Only pair trusted phones on the lighting network.</p>
 				)}
 				{invitation ? (
 					<>
@@ -152,10 +152,10 @@ function IPhoneRemoteDialog({ remote, onClose }: { remote: IPhoneRemotes; onClos
 						<Button disabled={busy} onClick={() => void update({ type: "cancel", id: invitation })}>Cancel pairing</Button>
 					</>
 				) : (
-					<Button variant="primary" disabled={busy} onClick={() => void update({ type: "open" })}>Pair iPhone</Button>
+					<Button variant="primary" disabled={busy} onClick={() => void update({ type: "open" })}>Pair Remote</Button>
 				)}
-				<h3>Paired iPhones</h3>
-				{!status.devices.length && <small>No iPhones paired.</small>}
+				<h3>Paired remotes</h3>
+				{!status.devices.length && <small>No remotes paired.</small>}
 				{status.devices.map(({ name, id }) => (
 					<div key={id} className="iphone-remote-device">
 						<div><strong>{name}</strong><small>{id.slice(0, 8)}</small></div>
@@ -186,7 +186,7 @@ export function IPhoneRemoteEntry({ remote }: { remote: IPhoneRemotes }) {
 					<rect x="6" y="2" width="12" height="20" rx="3" />
 					<path d="M10 5h4M10 19h4" strokeLinecap="round" />
 				</svg>
-				iPhone Remote
+				Connect Remote
 			</Button>
 			{open && <IPhoneRemoteDialog remote={remote} onClose={() => setOpen(false)} />}
 		</>

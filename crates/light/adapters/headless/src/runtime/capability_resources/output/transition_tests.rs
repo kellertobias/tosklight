@@ -9,7 +9,11 @@ fn overlays_preserve_base_controls_revisions_and_compose_after_flash() {
     assert!(fade.set_fade_gain(0.5));
     assert_eq!(output.render_options().grand_master, 0.2);
     assert!(output.render_options().blackout);
-    assert!(output.set_grand_master_flash(true));
+    let source = light_playback::PlaybackControlSource {
+        surface_id: "main".into(),
+        control_id: 1,
+    };
+    assert!(output.set_grand_master_flash(&source, true));
     assert_eq!(output.render_options().grand_master, 0.5);
     let nested = output.begin_transition_fade();
     assert!(nested.set_fade_gain(0.5));
@@ -23,7 +27,7 @@ fn overlays_preserve_base_controls_revisions_and_compose_after_flash() {
     assert_eq!(base.revision, revision);
     drop(fade);
     assert_eq!(output.render_options().grand_master, 0.5);
-    output.set_grand_master_flash(false);
+    output.set_grand_master_flash(&source, false);
     drop(nested);
     assert_eq!(output.render_options().grand_master, 0.4);
     assert!(output.render_options().blackout);

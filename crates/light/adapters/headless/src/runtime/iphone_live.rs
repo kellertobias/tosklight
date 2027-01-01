@@ -1,5 +1,5 @@
-//! An authenticated iPhone is an extra control surface of the local operator desk.
-//! It owns neither a session nor a programmer. Connecting and disconnecting are read-only.
+//! A paired phone shares the operator desk's session and programmer. Only the controls
+//! held by this connection are released when the remote goes away.
 use super::*;
 use axum::extract::{
     WebSocketUpgrade,
@@ -10,6 +10,8 @@ use std::collections::VecDeque;
 use tokio_util::sync::CancellationToken;
 
 mod action;
+mod controls;
+mod held;
 mod limits;
 pub(super) mod patch;
 mod snapshot;
@@ -94,6 +96,7 @@ fn subscribe(state: &AppState, session: &Session) -> Result<event_transport::Eve
 
 async fn serve(state: &AppState, socket: &mut WebSocket) -> Result<(), String> {
     let session = operator(state)?;
+    let mut surface = held::Surface::new(state, &session);
     // Subscribe before reading the initial state, so changes during the read cannot be lost.
     let mut stream = subscribe(state, &session)?;
     let mut cache = snapshot::Projection::default();
@@ -101,14 +104,20 @@ async fn serve(state: &AppState, socket: &mut WebSocket) -> Result<(), String> {
     send(socket, &sent).await?;
     let mut recent = VecDeque::new();
     let mut refresh = None;
+    // Both clients ping every two seconds. A dead Wi-Fi link need not send a TCP close.
+    let mut deadline = tokio::time::Instant::now() + Duration::from_secs(8);
     loop {
         // Coalesce bursts of associated programmer and playback events. Idle connections
         // read nothing from the engine or the show store.
         tokio::select! {
             biased;
+            _ = tokio::time::sleep_until(deadline) => return Err("Remote heartbeat lost.".into()),
             _ = tokio::time::sleep_until(refresh.unwrap_or_else(tokio::time::Instant::now)), if refresh.is_some() => {
                 refresh = None;
                 let next = cache.read(state, &session).await?;
+                if held::invalidated(&sent, &next) || surface.reassigned() {
+                    surface = held::Surface::new(state, &session);
+                }
                 if next != sent {
                     send(socket, &next).await?;
                     sent = next;
@@ -116,13 +125,15 @@ async fn serve(state: &AppState, socket: &mut WebSocket) -> Result<(), String> {
                 continue;
             }
             incoming = socket.recv() => {
+                deadline = tokio::time::Instant::now() + Duration::from_secs(8);
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
-                        let response = receive(state, &session, &mut recent, &text).await;
+                        let response = receive(state, &session, &mut recent, &text, &surface).await;
                         send(socket, &response).await?;
                     }
                     Some(Ok(Message::Ping(bytes))) => {
-                        socket.send(Message::Pong(bytes)).await.map_err(|e| e.to_string())?;
+                        tokio::time::timeout(Duration::from_secs(3), socket.send(Message::Pong(bytes)))
+                            .await.map_err(|_| "Remote connection stalled")?.map_err(|e| e.to_string())?;
                         continue;
                     }
                     Some(Ok(Message::Pong(_))) => continue,
@@ -156,6 +167,7 @@ async fn receive(
     session: &Session,
     recent: &mut VecDeque<String>,
     text: &str,
+    surface: &held::Surface,
 ) -> PhoneServerMessage {
     let raw = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
     let request_id = raw["request_id"]
@@ -178,7 +190,7 @@ async fn receive(
                     recent.pop_front();
                 }
                 recent.push_back(request_id.clone());
-                action::dispatch(state, session, request).await
+                action::dispatch(state, session, request, surface).await
             }
             Err(_) => Err("Invalid remote action.".into()),
         }

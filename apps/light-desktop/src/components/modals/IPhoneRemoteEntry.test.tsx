@@ -21,7 +21,7 @@ function desk() {
 		update: vi.fn(async (action, id) => action.type === "open" ? pending(id) : empty),
 	};
 	const view = render(<IPhoneRemoteEntry remote={remote} />);
-	fireEvent.click(screen.getByRole("button", { name: "iPhone Remote" }));
+	fireEvent.click(screen.getByRole("button", { name: "Connect Remote" }));
 	return { wait, remote, view };
 }
 
@@ -30,11 +30,11 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("iPhone Remote", () => {
+describe("Connect Remote", () => {
 	it("hides a consumed invitation, names the new device and requires confirmation to revoke", async () => {
 		const { wait, remote, view } = desk();
-		fireEvent.click(await screen.findByRole("button", { name: "Pair iPhone" }));
-		await screen.findByRole("img", { name: "iPhone pairing code" });
+		fireEvent.click(await screen.findByRole("button", { name: "Pair Remote" }));
+		await screen.findByRole("img", { name: "Remote pairing code" });
 		await act(async () => wait.resolve(paired));
 		expect(screen.queryByRole("img")).toBeNull();
 		expect(screen.getByText("Deck left paired.")).toBeVisible();
@@ -53,9 +53,9 @@ describe("iPhone Remote", () => {
 		const { remote } = desk();
 		const open = deferred();
 		remote.update.mockReturnValueOnce(open.promise);
-		fireEvent.click(await screen.findByRole("button", { name: "Pair iPhone" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Pair Remote" }));
 		const id = remote.update.mock.calls[0][1];
-		fireEvent.click(screen.getByRole("button", { name: "Close iPhone Remote" }));
+		fireEvent.click(screen.getByRole("button", { name: "Close remote pairing" }));
 		expect(remote.update).toHaveBeenCalledTimes(1);
 		await act(async () => open.resolve(pending(id)));
 		expect(remote.update).toHaveBeenLastCalledWith({ type: "cancel", id });
@@ -65,10 +65,10 @@ describe("iPhone Remote", () => {
 	it("removes the QR on expiry even if the long poll is interrupted", async () => {
 		const { remote } = desk();
 		remote.snapshot.mockRejectedValueOnce(new Error("Connection interrupted"));
-		const pair = await screen.findByRole("button", { name: "Pair iPhone" });
+		const pair = await screen.findByRole("button", { name: "Pair Remote" });
 		vi.useFakeTimers();
 		await act(async () => { fireEvent.click(pair); });
-		expect(screen.getByRole("img", { name: "iPhone pairing code" })).toBeVisible();
+		expect(screen.getByRole("img", { name: "Remote pairing code" })).toBeVisible();
 		expect(screen.getByRole("alert")).toHaveTextContent("Connection interrupted");
 		await act(async () => { await vi.advanceTimersByTimeAsync(121000); });
 		expect(screen.queryByRole("img")).toBeNull();

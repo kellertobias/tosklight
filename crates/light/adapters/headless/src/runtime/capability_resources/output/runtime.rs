@@ -135,7 +135,7 @@ impl OutputResource {
             revision: control.revision,
             grand_master: control.options.grand_master,
             blackout: control.options.blackout,
-            grand_master_flash: control.grand_master_flash,
+            grand_master_flash: !control.grand_master_flashes.is_empty(),
         }
     }
 
@@ -207,14 +207,20 @@ impl OutputResource {
         control.grand_master_write = Arc::new(());
     }
 
-    pub(in crate::runtime) fn set_grand_master_flash(&self, pressed: bool) -> bool {
+    pub(in crate::runtime) fn set_grand_master_flash(
+        &self,
+        source: &light_playback::PlaybackControlSource,
+        pressed: bool,
+    ) -> bool {
         let mut control = self.control.lock();
-        if control.grand_master_flash == pressed {
-            false
+        let held = &mut control.grand_master_flashes;
+        let idle = held.is_empty();
+        if pressed {
+            held.insert(source.clone());
         } else {
-            control.grand_master_flash = pressed;
-            true
+            held.remove(source);
         }
+        idle != held.is_empty()
     }
 
     pub(in crate::runtime) fn set_dmx_override(

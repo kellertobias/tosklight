@@ -2,7 +2,11 @@ use super::*;
 use crate::runtime::output_scheduler::position_test_support as physical;
 use serde_json::{Value, json};
 
+#[path = "held_tests.rs"]
+mod held_tests;
+
 struct Desk {
+    surface: held::Surface,
     state: AppState,
     session: Session,
     show: Uuid,
@@ -66,6 +70,7 @@ impl Desk {
             })
             .unwrap();
         Self {
+            surface: held::Surface::new(&state, &session),
             state,
             session,
             show: id.0,
@@ -80,6 +85,7 @@ impl Desk {
             &self.state,
             &self.session,
             serde_json::from_value(action).unwrap(),
+            &self.surface,
         )
         .await
     }
@@ -137,7 +143,10 @@ async fn desk_keypad_and_ordered_selection_survive_reconnection() {
     assert_eq!(desk.live().await["selected"], json!([3]));
     desk.apply(json!({"type":"group","id":1})).await;
     desk.apply(json!({"type":"group","id":2,"add":true})).await;
-    assert_eq!(desk.live().await["selected"], json!([7, 3]));
+    let after = desk.live().await;
+    assert_eq!(after["selected"], json!([7, 3]));
+    assert_eq!(after["selected_groups"], json!([1, 2]));
+    assert_eq!(after["selected_fixture_count"], 0);
 }
 
 #[tokio::test]
@@ -158,6 +167,9 @@ async fn position_and_intensity_use_the_active_programmer_in_display_units() {
     assert_eq!(current["values"]["pan"], -45.);
     assert_eq!(current["values"]["tilt"], 25.);
     assert_eq!(current["values"]["dimmer"], 50.);
+    desk.apply(json!({"type":"value","attribute":"dimmer","value":49.5}))
+        .await;
+    assert_eq!(desk.live().await["values"]["dimmer"], 49.5);
     desk.apply(json!({"type":"key","key":"full"})).await;
     assert_eq!(desk.live().await["values"]["dimmer"], 100.);
     desk.apply(json!({"type":"fixture","id":7,"add":true}))
@@ -182,7 +194,14 @@ async fn stale_duplicate_and_locked_actions_do_not_edit_the_desk() {
             write_desk_lock(&desk.state, &lock).unwrap();
         }
         frame["request_id"] = json!(id);
-        let reply = receive(&desk.state, &desk.session, &mut recent, &frame.to_string()).await;
+        let reply = receive(
+            &desk.state,
+            &desk.session,
+            &mut recent,
+            &frame.to_string(),
+            &desk.surface,
+        )
+        .await;
         assert!(
             matches!(reply,PhoneServerMessage::Result{ ok: result,.. } if result==ok),
             "{reply:?}"
@@ -275,7 +294,7 @@ async fn playback_go_and_off_are_explicitly_addressed() {
     }))
     .unwrap();
     let definition = serde_json::from_value(json!({
-        "name":"House","target":light_playback::PlaybackTarget::CueList {cue_list_id:id}
+        "name":"House","buttons":["none","go","off"],"target":light_playback::PlaybackTarget::CueList {cue_list_id:id}
     }))
     .unwrap();
     let master = serde_json::from_value(json!({
@@ -311,10 +330,44 @@ async fn playback_go_and_off_are_explicitly_addressed() {
     for (action, active) in [("go", true), ("off", false)] {
         desk.apply(json!({"type":"playback","page":2,"slot":9,"action":action}))
             .await;
+        let view = desk.live().await;
+        let house = &view["playbacks"][1];
+        assert_eq!(house["name"], "House");
+        assert_eq!(house["active"], active);
+        assert_eq!(house["actions"], json!(["go", "off"]));
         assert_eq!(
-            desk.live().await["playbacks"][0],
-            json!({"name":"House","page":2,"slot":9,"active":active,"actions":["go","off"]})
+            house["buttons"][0],
+            json!({"number":2,"label":"GO +","momentary":false})
         );
+        assert_eq!(view["playbacks"][0]["faders"][0]["label"], "Group master");
+    }
+    let mut projection = snapshot::Projection::default();
+    projection.read(&desk.state, &desk.session).await.unwrap();
+    desk.apply(json!({"type":"playback_button","page":2,"slot":9,"number":2,"pressed":true}))
+        .await;
+    let started = projection.read(&desk.state, &desk.session).await.unwrap();
+    assert!(matches!(started, PhoneServerMessage::Snapshot { .. }));
+    desk.apply(json!({"type":"playback_fader","page":2,"slot":9,"number":1,"value":0.42}))
+        .await;
+    let update =
+        serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap()).unwrap();
+    assert_eq!(update["type"], "state");
+    assert!(update.get("patch").is_none());
+    assert_eq!(update["playbacks"][1]["active"], true);
+    assert!(
+        (update["playbacks"][1]["faders"][0]["value"]
+            .as_f64()
+            .unwrap()
+            - 0.42)
+            .abs()
+            < 0.001
+    );
+    for invalid in [
+        json!({"type":"playback_button","page":2,"slot":9,"number":1,"pressed":true}),
+        json!({"type":"playback_fader","page":2,"slot":9,"number":1,"value":1.1}),
+        json!({"type":"playback_fader","page":2,"slot":9,"number":2,"value":0.9}),
+    ] {
+        assert!(desk.dispatch(invalid).await.is_err());
     }
 }
 
@@ -363,7 +416,7 @@ async fn address_only_edits_refresh_the_phone_patch() {
 }
 
 #[tokio::test]
-async fn demo_offers_numbered_fixtures_and_only_supported_playback_triggers() {
+async fn demo_offers_numbered_fixtures_and_configured_controls_alongside_legacy_triggers() {
     let mut desk = Desk::new();
     let mut show = current_show(&desk.state).unwrap();
     let path = desk.data.join("shows/demo.show");
@@ -378,9 +431,17 @@ async fn demo_offers_numbered_fixtures_and_only_supported_playback_triggers() {
     let live = desk.live().await;
     assert_eq!(live["fixtures"].as_array().unwrap().len(), 254);
     let playbacks = live["playbacks"].as_array().unwrap();
-    assert_eq!(playbacks.len(), 38);
-    assert_eq!(playbacks[0]["slot"], 101);
-    assert_eq!(playbacks[0]["actions"], json!(["go", "off"]));
+    assert_eq!(playbacks.len(), 44);
+    let triggers: Vec<_> = playbacks
+        .iter()
+        .filter(|p| p["actions"] != json!([]))
+        .collect();
+    assert_eq!(triggers.len(), 38);
+    assert_eq!(triggers[0]["slot"], 101);
+    assert_eq!(triggers[0]["actions"], json!(["go", "off"]));
+    assert_eq!(playbacks[0]["slot"], 1);
+    assert_eq!(playbacks[0]["buttons"][1]["label"], "FLASH");
+    assert_eq!(playbacks[0]["faders"][0]["label"], "Group master");
     let dynamic = playbacks.iter().find(|p| p["slot"] == 401).unwrap();
     assert_eq!(dynamic["actions"], json!(["on", "off"]));
     for action in ["on", "off"] {

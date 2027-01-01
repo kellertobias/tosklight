@@ -43,6 +43,8 @@ impl Projection {
             | ProgrammingLifecycleChanged { .. }
             | PlaybackRuntimeChanged { .. }
             | PlaybackViewChanged { .. }
+            | SpeedGroupsChanged { .. }
+            | OutputRuntimeChanged { .. }
             | DynamicRuntimeChanged { .. }
             | TimecodeRuntimeChanged { .. }
             | ServerConfigurationChanged { .. }
@@ -110,7 +112,18 @@ impl Projection {
         }
         let catalog = self.catalog.as_mut().ok_or("Missing show data")?;
         let playbacks = playbacks(state, &snapshot);
-        full |= self.playbacks != playbacks;
+        let playback_change = self.playbacks != playbacks;
+        // Older phones only update their trigger list on a snapshot. Level changes
+        // travel in a state frame and never require retransmitting the patch.
+        full |= playback_change
+            && (self.playbacks.len() != playbacks.len()
+                || self.playbacks.iter().zip(&playbacks).any(|(old, new)| {
+                    old.page != new.page
+                        || old.slot != new.slot
+                        || old.name != new.name
+                        || old.actions != new.actions
+                        || (!old.actions.is_empty() && old.active != new.active)
+                }));
         self.playbacks = playbacks;
         let mut seen = HashSet::new();
         let selected = programmer
@@ -119,6 +132,8 @@ impl Projection {
             .filter_map(|fixture| catalog.numbers.get(fixture).copied())
             .filter(|number| seen.insert(*number))
             .collect();
+        let (selected_groups, selected_fixture_count) =
+            selection_summary(&programmer, &catalog.numbers);
         let (values, ranges) = readouts(state, &snapshot, &programmer, &mut catalog.limits);
         let locked = read_desk_lock(state).locked;
         let preload = programmer.blind;
@@ -139,6 +154,9 @@ impl Projection {
             return Ok(PhoneServerMessage::State {
                 show_id: show.id.0,
                 selected,
+                selected_groups,
+                selected_fixture_count,
+                playbacks: playback_change.then(|| self.playbacks.clone()),
                 address_highlight,
                 command,
                 values,
@@ -160,6 +178,8 @@ impl Projection {
                 .unwrap_or_default(),
             playbacks: self.playbacks.clone(),
             selected,
+            selected_groups,
+            selected_fixture_count,
             address_highlight,
             command,
             values,
@@ -168,6 +188,50 @@ impl Projection {
             preload,
         })
     }
+}
+
+// Count the operator's sources, not every resolved head of each selected group.
+fn selection_summary(
+    programmer: &light_programmer::ProgrammerState,
+    numbers: &HashMap<FixtureId, u32>,
+) -> (Vec<u32>, u32) {
+    use light_programmer::{SelectionExpression as Expression, SelectionReference as Reference};
+    let mut groups = Vec::new();
+    let mut fixtures = HashSet::new();
+    match &programmer.selection_expression {
+        Some(Expression::LiveGroup { group_id, .. }) => groups.extend(group_id.parse::<u32>()),
+        Some(Expression::Sources { items } | Expression::PlaybackContents { items }) => {
+            for source in items {
+                match source {
+                    Reference::LiveGroup { group_id } => {
+                        if let Ok(id) = group_id.parse::<u32>()
+                            && !groups.contains(&id)
+                        {
+                            groups.push(id);
+                        }
+                    }
+                    Reference::RemoveLiveGroup { group_id } => {
+                        groups.retain(|id| Some(*id) != group_id.parse().ok())
+                    }
+                    Reference::Fixture { fixture_id } => {
+                        fixtures.insert(*fixture_id);
+                    }
+                    Reference::RemoveFixture { fixture_id } => {
+                        fixtures.remove(fixture_id);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    let count = programmer
+        .selected
+        .iter()
+        .filter(|id| groups.is_empty() || fixtures.contains(*id))
+        .filter_map(|id| numbers.get(id))
+        .collect::<HashSet<_>>()
+        .len();
+    (groups, count as u32)
 }
 
 impl Catalog {
@@ -254,22 +318,39 @@ fn playbacks(state: &AppState, snapshot: &EngineSnapshot) -> Vec<PhonePlayback> 
     for page in snapshot.playback_pages.iter() {
         for (&slot, definition) in &page.assignments {
             let actions = action::playback_actions(&definition.target);
-            if actions.is_empty() {
-                continue;
-            }
             let Ok(address) = light_playback::PlaybackAddress::new(page.number, slot) else {
                 continue;
             };
             let running = runtime
                 .iter()
                 .find(|status| status.playback.playback_address == Some(address));
-            let active =
-                playback_indicators(state, address, definition, running, &speed_groups).active;
+            let indicators =
+                playback_indicators(state, address, definition, running, &speed_groups);
+            let buttons: Vec<_> = (1..=6)
+                .filter_map(|n| controls::button(definition, n))
+                .collect();
+            let faders: Vec<_> = (1..=2)
+                .filter_map(|n| {
+                    controls::fader_readout(definition, n, running, |mode| {
+                        if mode == definition.fader {
+                            return indicators.level;
+                        }
+                        let mut right = definition.clone();
+                        right.fader = mode;
+                        playback_indicators(state, address, &right, running, &speed_groups).level
+                    })
+                })
+                .collect();
+            if buttons.is_empty() && faders.is_empty() && actions.is_empty() {
+                continue;
+            }
             list.push(PhonePlayback {
                 page: page.number,
                 slot,
                 name: definition.name.clone(),
-                active,
+                active: indicators.active,
+                buttons,
+                faders,
                 actions: actions.to_vec(),
             });
         }

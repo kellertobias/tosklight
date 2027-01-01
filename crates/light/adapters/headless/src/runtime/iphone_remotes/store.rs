@@ -31,7 +31,7 @@ impl Identity {
         let metadata = path.symlink_metadata().map_err(ApiError::io)?;
         let invalid = || {
             ApiError::unavailable(
-                "Cannot use the saved iPhone connections. Check the private iphone-remotes.json file in the desk data folder.",
+                "Cannot use the saved remote connections. Check the private iphone-remotes.json file in the desk data folder.",
             )
         };
         if !metadata.is_file() || metadata.len() > 128 * 1024 {
@@ -54,7 +54,7 @@ impl Identity {
 
     pub fn create(desk_id: Uuid) -> Result<Self, ApiError> {
         let issued = rcgen::generate_simple_self_signed(vec!["tosklight.local".to_owned()])
-            .map_err(|_| ApiError::unavailable("Cannot issue the iPhone remote certificate."))?;
+            .map_err(|_| ApiError::unavailable("Cannot issue the remote certificate."))?;
         Ok(Self {
             desk_id,
             certificate: issued.cert.der().to_vec(),
@@ -72,9 +72,7 @@ impl Identity {
                     .with_no_client_auth()
                     .with_single_cert(vec![self.certificate.clone().into()], key.into())
             })
-            .map_err(|_| {
-                ApiError::unavailable("Check the saved iPhone remote certificate and key.")
-            })?;
+            .map_err(|_| ApiError::unavailable("Check the saved remote certificate and key."))?;
         Ok(TlsAcceptor::from(std::sync::Arc::new(config)))
     }
 
@@ -90,7 +88,7 @@ impl Identity {
         // including on Windows. The previous file survives a failed write.
         let mut file = tempfile::NamedTempFile::new_in(directory).map_err(ApiError::io)?;
         serde_json::to_writer(file.as_file_mut(), self).map_err(|_| {
-            ApiError::unavailable("Cannot save iPhone connections. Check desk storage.")
+            ApiError::unavailable("Cannot save remote connections. Check desk storage.")
         })?;
         file.as_file().sync_all().map_err(ApiError::io)?;
         file.persist(path)

@@ -294,7 +294,7 @@ fn local(state: &AppState, peer: SocketAddr, headers: &HeaderMap) -> Result<Uuid
         })
     {
         return Err(ApiError::forbidden(
-            "Pair iPhones from Show on the local desk.",
+            "Pair remotes from Show on the local desk.",
         ));
     }
     let session = authenticate(state, headers)?;
@@ -365,7 +365,7 @@ async fn update(
             .map(no_store)
     })
     .await
-    .map_err(|_| ApiError::unavailable("Could not update iPhone connections."))?
+    .map_err(|_| ApiError::unavailable("Could not update remote connections."))?
 }
 
 fn no_store(value: impl serde::Serialize) -> Response {
@@ -382,11 +382,11 @@ pub(super) fn resume(state: &AppState) {
     if path(state).exists()
         && let Err(error) = gateway.restore(state)
     {
-        tracing::warn!(%error, "saved iPhone connections are unavailable");
+        tracing::warn!(%error, "saved remote connections are unavailable");
     }
     let supervisor = maintain(state.clone());
     if let Err(error) = state.lifecycle.schedule(supervisor) {
-        tracing::warn!(%error, "cannot restore iPhone connections");
+        tracing::warn!(%error, "cannot restore remote connections");
     }
 }
 
@@ -404,7 +404,7 @@ async fn maintain(state: AppState) -> anyhow::Result<()> {
                     .is_some_and(|x| !x.devices.is_empty())
             {
                 if let Err(error) = gateway.bind(&state, &mut registry) {
-                    tracing::warn!(%error, "cannot refresh iPhone connections");
+                    tracing::warn!(%error, "cannot refresh remote connections");
                 }
                 let refresh = Instant::now() + Duration::from_secs(3);
                 Some(

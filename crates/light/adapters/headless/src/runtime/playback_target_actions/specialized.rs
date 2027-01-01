@@ -89,7 +89,7 @@ pub(super) fn apply_specialized_target_action(
                 .map(PlaybackTargetOutcome::changed)
         }
         PlaybackTarget::GrandMaster => {
-            apply_grand_master_action(state, context, session, action, pressed)
+            apply_grand_master_action(state, context, session, action, pressed, control_source)
         }
         PlaybackTarget::ProgrammerFade | PlaybackTarget::CueFade => {
             apply_time_master_action(state, definition, action).map(PlaybackTargetOutcome::changed)
@@ -222,6 +222,7 @@ fn apply_grand_master_action(
     session: Option<&Session>,
     action: Action,
     pressed: bool,
+    control_source: &light_playback::PlaybackControlSource,
 ) -> Result<PlaybackTargetOutcome, ApiError> {
     match action {
         Action::Blackout => {
@@ -229,7 +230,7 @@ fn apply_grand_master_action(
             apply_global_output(state, context, session, None, Some(blackout))
         }
         Action::Flash => {
-            let changed = state.output.set_grand_master_flash(pressed);
+            let changed = state.output.set_grand_master_flash(control_source, pressed);
             Ok(PlaybackTargetOutcome::changed(changed))
         }
         Action::PauseDynamics => {
