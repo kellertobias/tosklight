@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,7 @@ private val deskColors = darkColorScheme(
 )
 
 private enum class Tab(val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Command(Icons.Default.Edit), Select(Icons.Default.List), Focus(Icons.Default.LocationOn),
+    Command(Icons.Default.Edit), Select(Icons.AutoMirrored.Filled.List), Focus(Icons.Default.LocationOn),
     Playback(Icons.Default.PlayArrow), Settings(Icons.Default.Settings)
 }
 private enum class Tool { Patch, Calculator }

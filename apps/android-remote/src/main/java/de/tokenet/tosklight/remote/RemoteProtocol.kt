@@ -102,7 +102,7 @@ internal fun applyControl(base: JSONObject?, frame: JSONObject): JSONObject {
     return JSONObject().apply {
         for (key in base.keys()) put(key, base.get(key))
         if (frame.has("playbacks")) put("playbacks", frame.getJSONArray("playbacks"))
-        for (key in listOf("selected", "selected_groups", "selected_fixture_count", "address_highlight", "command", "values", "ranges", "locked", "preload")) {
+        for (key in listOf("selected", "selected_groups", "selected_fixture_count", "can_restore_selection", "address_highlight", "command", "values", "ranges", "locked", "preload")) {
             put(key, frame.opt(key))
         }
     }

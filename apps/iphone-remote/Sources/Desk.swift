@@ -146,6 +146,7 @@ struct Snapshot: Decodable {
     var address_highlight: AddressHighlight?
     var selected_groups: [Int]?
     var selected_fixture_count: Int?
+    var can_restore_selection: Bool?
 
     func limits(_ attribute: String) -> ClosedRange<Double>? {
         guard let pair = ranges[attribute], pair.count == 2, pair[0] < pair[1] else { return nil }
@@ -193,6 +194,7 @@ struct ControlState: Decodable {
     var address_highlight: AddressHighlight?
     var selected_groups: [Int]?
     var selected_fixture_count: Int?
+    var can_restore_selection: Bool?
 
     var playbacks: [Playback]?
 
@@ -201,6 +203,7 @@ struct ControlState: Decodable {
         return Snapshot(show_id: show_id, show_name: base.show_name, fixtures: base.fixtures, patch: base.patch, groups: base.groups,
                         presets: base.presets, playbacks: playbacks ?? base.playbacks, selected: selected, command: command,
                         values: values, ranges: ranges, locked: locked, preload: preload, address_highlight: address_highlight,
-                        selected_groups: selected_groups, selected_fixture_count: selected_fixture_count)
+                        selected_groups: selected_groups, selected_fixture_count: selected_fixture_count,
+                        can_restore_selection: can_restore_selection)
     }
 }

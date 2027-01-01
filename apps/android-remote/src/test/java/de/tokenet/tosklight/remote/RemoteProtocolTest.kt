@@ -99,8 +99,10 @@ class RemoteProtocolTest {
 
     @Test fun groupSelectionsAndPlaybackControlsFollowCompactUpdates() {
         val pools = JSONArray().put(JSONObject().put("page", 4).put("slot", 3).put("active", true))
-        val live = applyControl(snapshot(), state().put("playbacks", pools)
+        val live = applyControl(snapshot(), state().put("can_restore_selection", true).put("playbacks", pools)
             .put("selected_groups", JSONArray().put(7)).put("selected_fixture_count", 27))
+        assertTrue(live.getBoolean("can_restore_selection"))
+        assertFalse(applyControl(live, state().put("can_restore_selection", false)).getBoolean("can_restore_selection"))
         assertEquals(7, live.getJSONArray("selected_groups").getInt(0))
         assertEquals(27, live.getInt("selected_fixture_count"))
         assertSame(pools, live.getJSONArray("playbacks"))

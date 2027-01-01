@@ -105,6 +105,14 @@ impl HighlightRegistry {
         transition
     }
 
+    /// ALL can restore a step until a different selection replaces an unlit
+    /// basis. While HIGH is on, its original selection remains frozen.
+    pub fn can_restore_selection(&self, selection_revision: u64) -> bool {
+        let operator = &self.runtime.lock().operator;
+        operator.stepping
+            && (operator.active || operator.observed_selection_revision == Some(selection_revision))
+    }
+
     /// The full frozen HIGH basis, independent of Programmer changes, temporary output
     /// suppression and Patch Preview. A stepped look cannot be released as a single lamp.
     pub fn whole_target(&self) -> Vec<FixtureId> {

@@ -6,6 +6,8 @@ Join the same trusted lighting network as Control. On the desk, open **Show → 
 
 The phone discovers desks via DNS-SD (`_tosklight._tcp`) and reconnects to the saved endpoint as soon as it returns to the foreground. Pairing pins the desk certificate. The saved token is encrypted using Android Keystore. Actions are never replayed after reconnecting. Revoke a lost phone in Control.
 
+On **Command** and **Focus**, step with **Prev** and **Next**, then tap **All** to restore the full selection in order. **Highlight** stays on if you were using it.
+
 **Patch** and **DIP calculator** are available under Settings or on the pairing screen. Use **Save offline** or open an exported `.show` before leaving the network. The saved copy stays on this device until replaced or deleted, even after revocation.
 
 ## Development

@@ -9,7 +9,7 @@ struct FocusView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            StepFixtures()
+            StepFixtures(canRestore: state.can_restore_selection == true)
             SelectionLine(state: state)
             if state.selected.isEmpty {
                 ContentUnavailableView("Select fixtures first", systemImage: "scope",

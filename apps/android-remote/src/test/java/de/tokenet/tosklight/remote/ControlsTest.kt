@@ -11,7 +11,7 @@ class ControlsTest {
             "Group" to "group", "Thru" to "thru", "+" to "plus", "−" to "minus",
             "At" to "at", "Full" to "full", "⌫" to "backspace", "." to "dot",
             "Clear" to "clear", "Enter" to "enter", "7" to "7",
-            "Prev" to "prev", "Highlight" to "highlight", "Next" to "next"
+            "Prev" to "prev", "Highlight" to "highlight", "Next" to "next", "All" to "all"
         )
         for ((key, name) in expected) {
             assertEquals("key", deskKey(key).getString("type"))

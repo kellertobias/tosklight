@@ -137,6 +137,10 @@ impl Projection {
         let (values, ranges) = readouts(state, &snapshot, &programmer, &mut catalog.limits);
         let locked = read_desk_lock(state).locked;
         let preload = programmer.blind;
+        let can_restore_selection = state
+            .programming
+            .selection(session.id)
+            .is_some_and(|selection| state.highlight.can_restore_selection(selection.revision));
         let target = state.highlight.whole_target();
         let fixture = target
             .first()
@@ -156,6 +160,7 @@ impl Projection {
                 selected,
                 selected_groups,
                 selected_fixture_count,
+                can_restore_selection,
                 playbacks: playback_change.then(|| self.playbacks.clone()),
                 address_highlight,
                 command,
@@ -180,6 +185,7 @@ impl Projection {
             selected,
             selected_groups,
             selected_fixture_count,
+            can_restore_selection,
             address_highlight,
             command,
             values,

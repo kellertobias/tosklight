@@ -204,6 +204,10 @@ impl HighlightResource {
         self.include_patch_previews(self.registry.output_fixtures())
     }
 
+    pub(in crate::runtime) fn can_restore_selection(&self, selection_revision: u64) -> bool {
+        self.registry.can_restore_selection(selection_revision)
+    }
+
     pub(in crate::runtime) fn whole_target(&self) -> Vec<light_core::FixtureId> {
         self.registry.whole_target()
     }

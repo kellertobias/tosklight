@@ -150,6 +150,51 @@ async fn desk_keypad_and_ordered_selection_survive_reconnection() {
 }
 
 #[tokio::test]
+async fn all_restores_the_ordered_selection_with_or_without_highlight() {
+    for (lit, direction, first) in [(false, "next", 7), (true, "prev", 3)] {
+        let desk = Desk::new();
+        desk.apply(json!({"type":"fixture","id":7})).await;
+        desk.apply(json!({"type":"fixture","id":3,"add":true}))
+            .await;
+        if lit {
+            desk.apply(json!({"type":"key","key":"highlight"})).await;
+        }
+        let mut projection = snapshot::Projection::default();
+        let initial =
+            serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap())
+                .unwrap();
+        assert_eq!(initial["can_restore_selection"], false);
+        desk.apply(json!({"type":"key","key":direction})).await;
+        let step = serde_json::to_value(projection.read(&desk.state, &desk.session).await.unwrap())
+            .unwrap();
+        assert_eq!(step["type"], "state");
+        assert_eq!(step["selected"], json!([first]));
+        assert_eq!(step["can_restore_selection"], true);
+        assert_eq!(desk.live().await["can_restore_selection"], true);
+        desk.apply(json!({"type":"key","key":"all"})).await;
+        let restored = desk.live().await;
+        assert_eq!(restored["selected"], json!([7, 3]));
+        assert_eq!(restored["can_restore_selection"], false);
+        assert_eq!(
+            desk.state.highlight.output_fixtures().len(),
+            if lit { 2 } else { 0 }
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_new_unlit_selection_cancels_the_previous_step() {
+    let desk = Desk::new();
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    desk.apply(json!({"type":"fixture","id":3,"add":true}))
+        .await;
+    desk.apply(json!({"type":"key","key":"prev"})).await;
+    assert_eq!(desk.live().await["can_restore_selection"], true);
+    desk.apply(json!({"type":"fixture","id":7})).await;
+    assert_eq!(desk.live().await["can_restore_selection"], false);
+}
+
+#[tokio::test]
 async fn admitted_gesture_finishes_before_a_waiting_show_writer() {
     use light_wire::v2::live_action::{
         CommandLineExecuteLiveActionRequest, LiveAction, LiveActionFrame, LiveActionMessageType,

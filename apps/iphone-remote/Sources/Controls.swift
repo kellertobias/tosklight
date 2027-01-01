@@ -19,13 +19,18 @@ struct SelectionLine: View {
 }
 
 struct StepFixtures: View {
+    let canRestore: Bool
     @EnvironmentObject private var remote: Remote
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(["Prev", "Highlight", "Next"], id: \.self) { key in
+            ForEach(["Prev", "Highlight", "Next", "All"], id: \.self) { key in
+                let restore = key == "All"
                 Button(key) { remote.key(key.lowercased()) }
-                    .buttonStyle(DeskButton()).lineLimit(1).minimumScaleFactor(0.75)
+                    .buttonStyle(DeskButton(fill: restore && canRestore ? .signal : .raised,
+                                           ink: restore && canRestore ? .black : .white))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .disabled(restore && !canRestore)
             }
         }
     }
@@ -96,7 +101,7 @@ struct CommandView: View {
                     }
                 }
             }
-            StepFixtures()
+            StepFixtures(canRestore: state.can_restore_selection == true)
         }.padding(.bottom, 8)
     }
 

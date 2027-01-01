@@ -66,11 +66,12 @@ internal fun DeskButton(
     fill: Color = MaterialTheme.colorScheme.surfaceVariant,
     ink: Color = MaterialTheme.colorScheme.onSurface,
     description: String = label,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
-        shape = RoundedCornerShape(7.dp), color = fill, contentColor = ink, onClick = onClick,
+        shape = RoundedCornerShape(7.dp), color = fill, contentColor = ink, onClick = onClick, enabled = enabled,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Box(Modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
@@ -82,10 +83,22 @@ internal fun DeskButton(
 }
 
 @Composable
-internal fun StepFixtures(send: (JSONObject) -> Unit) {
+internal fun StepFixtures(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (label in listOf("Prev", "Highlight", "Next")) {
-            DeskButton(label, Modifier.weight(if (label == "Highlight") 1.4f else 1f)) {
+        val colors = MaterialTheme.colorScheme
+        val canRestore = snapshot.optBoolean("can_restore_selection")
+        for (label in listOf("Prev", "Highlight", "Next", "All")) {
+            val restore = label == "All"
+            DeskButton(
+                label, Modifier.weight(if (label == "Highlight") 1.6f else 1f),
+                enabled = !restore || canRestore,
+                fill = if (restore && canRestore) colors.primary else colors.surfaceVariant,
+                ink = when {
+                    !restore -> colors.onSurface
+                    canRestore -> colors.onPrimary
+                    else -> colors.onSurface.copy(alpha = 0.36f)
+                }
+            ) {
                 send(deskKey(label))
             }
         }
@@ -175,7 +188,7 @@ fun CommandScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
                     }
                 }
             }
-            StepFixtures(send)
+            StepFixtures(snapshot, send)
         }
     }
 }

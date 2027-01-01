@@ -59,7 +59,7 @@ fun FocusScreen(snapshot: JSONObject, send: (JSONObject) -> Unit) {
     val dimmer = values.has("dimmer")
     var fine by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        StepFixtures(send)
+        StepFixtures(snapshot, send)
         SelectionLine(snapshot, send)
         if (selected.isEmpty() || !(aim || beam || dimmer)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

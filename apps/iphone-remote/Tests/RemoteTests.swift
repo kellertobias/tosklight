@@ -54,7 +54,7 @@ final class RemoteTests: XCTestCase {
     func testControlUpdatesRequireMatchingSnapshotAndRetainLists() throws {
         let state = ControlState(show_id: identity, selected: [4], command: "4", values: ["pan": -22],
                                  ranges: ["pan": [-270, 270]], locked: false, preload: true,
-                                 address_highlight: AddressHighlight(fixture: 7, suppressed: true))
+                                 address_highlight: AddressHighlight(fixture: 7, suppressed: true), can_restore_selection: true)
         XCTAssertThrowsError(try state.applying(to: nil))
         func snapshot(_ id: UUID) -> Snapshot {
             Snapshot(show_id: id, show_name: "Test", fixtures: [NumberedItem(id: 4, name: "Spot")], patch: [],
@@ -64,6 +64,7 @@ final class RemoteTests: XCTestCase {
         XCTAssertThrowsError(try state.applying(to: snapshot(UUID())))
         let updated = try state.applying(to: snapshot(identity))
         XCTAssertEqual(updated.selected, [4])
+        XCTAssertEqual(updated.can_restore_selection, true)
         XCTAssertEqual(updated.patch, [])
         XCTAssertEqual(updated.fixtures.first?.name, "Spot")
         XCTAssertEqual(updated.limits("pan"), -270...270)
